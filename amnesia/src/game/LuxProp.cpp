@@ -29,6 +29,10 @@
 #include "LuxInventory.h"
 #include "LuxHintHandler.h"
 #include "LuxPlayerState.h"
+#include "LuxMapHandler.h"
+#include "LuxEffectRenderer.h"
+#include "LuxCompletionCountHandler.h"
+#include "LuxArea.h"
 
 void OhplA5PropDump(iLuxProp *apProp);
 void OhplA5OnLoad();
@@ -1795,18 +1799,69 @@ static int OhplPropRsKind(eLuxPropType aType)
 	case eLuxPropType_Lever: return kOhplPrsLever;
 	case eLuxPropType_Wheel: return kOhplPrsWheel;
 	case eLuxPropType_MultiSlider: return kOhplPrsMulti;
+	case eLuxPropType_LevelDoor: return kOhplPrsDoor;
+	case eLuxPropType_Item: return kOhplPrsItem;
+	case eLuxPropType_Chest: return kOhplPrsChest;
+	case eLuxPropType_MoveObject: return kOhplPrsMove;
 	default: return kOhplPrsOil;
 	}
 }
 
 static const char *OhplPropRsName(eLuxPropType aType)
 {
-	return aType == eLuxPropType_Lever ? "Lever" : (aType == eLuxPropType_Wheel ? "Wheel" : "MultiSlider");
+	switch(aType)
+	{
+	case eLuxPropType_Lever: return "Lever";
+	case eLuxPropType_Wheel: return "Wheel";
+	case eLuxPropType_LevelDoor: return "LevelDoor";
+	case eLuxPropType_Item: return "Item";
+	default: return "MultiSlider";
+	}
 }
+
+static int OhplItemKind(eLuxItemType aType)
+{
+	switch(aType)
+	{
+	case eLuxItemType_Coins:	return kOhplGa4cItem_Coins;
+	case eLuxItemType_Health:	return kOhplGa4cItem_Health;
+	case eLuxItemType_Sanity:	return kOhplGa4cItem_Sanity;
+	case eLuxItemType_LampOil:	return kOhplGa4cItem_LampOil;
+	case eLuxItemType_Note:		return kOhplGa4cItem_Note;
+	case eLuxItemType_Diary:	return kOhplGa4cItem_Diary;
+	default:					return kOhplGa4cItem_Other;
+	}
+}
+
+class cLuxItemHost
+{
+public:
+	cLuxItemHost(cLuxPropRs *apItem, cCamera *apCamera) : mpMesh(apItem->GetMeshEntity()), mpCamera(apCamera), mType(apItem->GetItemType())
+	{
+		mHost.ctx = this; mHost.show_pickup = &ShowPickup; mHost.sub_mesh_num = &SubMeshNum; mHost.sub_mesh_visible = &SubMeshVisible;
+	}
+	const OhplGa4cItemHost *Host() const { return &mHost; }
+
+private:
+	static cLuxItemHost *Me(void *c) { return (cLuxItemHost*)c; }
+	static bool ShowPickup(void *c) { return ohpl_inv_type_show_pickup(Me(c)->mType) != 0; }
+	static int SubMeshNum(void *c) { return Me(c)->mpMesh->GetSubMeshEntityNum(); }
+	static bool SubMeshVisible(void *c, int i)
+	{
+		cSubMeshEntity *pSubEnt = Me(c)->mpMesh->GetSubMeshEntity(i);
+		return Me(c)->mpCamera->GetFrustum()->CollideBoundingVolume(pSubEnt->GetBoundingVolume()) != eCollision_Outside;
+	}
+
+	cMeshEntity *mpMesh;
+	cCamera *mpCamera;
+	int mType;
+	OhplGa4cItemHost mHost;
+};
 
 cLuxPropLoaderRs::cLuxPropLoaderRs(const tString& asName, eLuxPropType aPropType) : iLuxPropLoader(asName), mPropType(aPropType)
 {
-	if(aPropType == eLuxPropType_Lever || aPropType == eLuxPropType_Wheel || aPropType == eLuxPropType_MultiSlider)
+	if(aPropType == eLuxPropType_MoveObject) mbForceFullGameSave = true;
+	if(aPropType == eLuxPropType_Lever || aPropType == eLuxPropType_Wheel || aPropType == eLuxPropType_MultiSlider || aPropType == eLuxPropType_LevelDoor || aPropType == eLuxPropType_Item)
 		mfDefaultMaxFocusDistance = gpBase->mpGameCfg->GetFloat("Player_Interaction", tString(OhplPropRsName(aPropType)) + "_DefaultMaxFocusDist", 0);
 }
 
@@ -1818,6 +1873,11 @@ iLuxProp *cLuxPropLoaderRs::CreateProp(const tString& asName, int alID, cLuxMap 
 void cLuxPropLoaderRs::LoadVariables(iLuxProp *apProp, cXmlElement *apRootElem)
 {
 	cLuxPropRs *pProp = static_cast<cLuxPropRs*>(apProp);
+	if(mPropType == eLuxPropType_Item)
+	{
+		eLuxItemType type = gpBase->mpInventory->GetItemTypeFromString(msEntitySubType);
+		ohpl_prs_item_set_type(pProp->mpRs, type, OhplItemKind(type));
+	}
 	OhplGa4VarsAdapter vars(this);
 	ohpl_prs_load_vars(pProp->mpRs, vars.Vars());
 
@@ -1830,13 +1890,20 @@ void cLuxPropLoaderRs::LoadVariables(iLuxProp *apProp, cXmlElement *apRootElem)
 		pProp->mSlideData.mfSlideSpeedFactor = vData[2];
 		pProp->mSlideData.mfSlideThrowImpulse = vData[3];
 	}
-	else if(pProp->IsJoint())
+	else if(pProp->IsJoint() || mPropType == eLuxPropType_Chest)
 	{
 		iLuxInteractData_RotateBase *pData = pProp->GetMoveBaseData();
 		pData->mfMoveMaxSpeed = vData[0];
 		pData->mfMoveSlowDownFactor = vData[1];
 		pData->mfMoveSpeedFactor = vData[2];
 		pData->mfMoveThrowImpulse = vData[3];
+	}
+	if(mPropType == eLuxPropType_MoveObject)
+	{
+		if(ohpl_prs_move_info(pProp->mpRs, 1))
+			Error("MoveObjectType '%s' does not exist!\n", GetVarString("MoveObjectType","Linear").c_str());
+		if(ohpl_prs_move_info(pProp->mpRs, 2))
+			Error("Axis '%s' does not exist!\n", GetVarString("MoveAxis", "y").c_str());
 	}
 	if(bFewStates)
 		Warning("MultiSlider '%s' has fewer than 2 states! It will not function properly!\n", pProp->GetName().c_str());
@@ -1858,6 +1925,7 @@ cLuxPropRs::cLuxPropRs(const tString &asName, int alID, cLuxMap *apMap, eLuxProp
 	mpHingeJoint = NULL;
 	mpSliderJoint = NULL;
 	mpJointBody = NULL;
+	mpMessageCallback = aPropType == eLuxPropType_Chest ? hplNew(cLuxChestMessageCallback, (this)) : NULL;
 	mRotatePid.SetErrorNum(10);
 	mRotatePid.p = 10.0f;
 	mRotatePid.i = 0.0f;
@@ -1870,7 +1938,14 @@ cLuxPropRs::cLuxPropRs(const tString &asName, int alID, cLuxMap *apMap, eLuxProp
 
 cLuxPropRs::~cLuxPropRs()
 {
+	if(mpMessageCallback) hplDelete(mpMessageCallback);
 	ohpl_prs_free(mpRs);
+}
+
+void cLuxChestMessageCallback::OnPress(bool abYes)
+{
+	OhplGa4Run run(mpChest);
+	ohpl_prs_chest_press(mpChest->mpRs, abYes, run.Sink());
 }
 
 tString cLuxPropRs::RsStr(int alSlot)
@@ -1889,11 +1964,32 @@ bool cLuxPropRs::IsJoint()
 
 bool cLuxPropRs::CanInteract(iPhysicsBody *apBody)
 {
-	return ohpl_prs_can_interact(mpRs, apBody ? apBody->GetMass() : 0.0f);
+	if(GetPropType() == eLuxPropType_MoveObject) return GetInteractCallback()!="";
+	return ohpl_prs_can_interact(mpRs, apBody ? apBody->GetMass() : 0.0f, GetDestroyMe());
 }
 
 bool cLuxPropRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 {
+	if(GetPropType() == eLuxPropType_MoveObject) return GetInteractCallback()!="";
+	if(GetPropType() == eLuxPropType_Chest)
+	{
+		const int lCoinsNeeded = ChestCoinsNeeded();
+		int lAction = ohpl_prs_chest_interact(mpRs, gpBase->mpPlayer->GetCoins());
+		if(lAction == kOhplGa4cChest_NoInteract) return false;
+		tWString sText = kTranslate("Game", "InteractChest01")+_W(" ")+cString::ToStringW(lCoinsNeeded)+_W(" ")+kTranslate("Game", "InteractChest02")+_W("\n");
+		sText += kTranslate("Game", "InteractChest03")+_W(" ")+cString::ToStringW(gpBase->mpPlayer->GetCoins())+_W("\n");
+		if(lAction == kOhplGa4cChest_NoCoins)
+		{
+			sText += kTranslate("Game", "InteractChest03_NoCoins")+_W("\n");
+			gpBase->mpMessageHandler->StartPauseMessage(sText,false, NULL);
+		}
+		else
+		{
+			sText += kTranslate("Game", "InteractChest03_Question")+_W("\n");
+			gpBase->mpMessageHandler->StartPauseMessage(sText,true, mpMessageCallback);
+		}
+		return true;
+	}
 	if(IsJoint())
 	{
 		bool bPickMoving = apBody->GetMass()==0 && ohpl_prs_flag(mpRs, 0);
@@ -1937,6 +2033,12 @@ bool cLuxPropRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 
 	OhplA5OilHost host = { this, &HostHardMode, &HostLampOil, &HostTotalOil };
 	OhplGa4Run run(this);
+	if(GetPropType() == eLuxPropType_Item)
+	{
+		cLuxItemHost itemHost(this, gpBase->mpPlayer->GetCamera());
+		ohpl_prs_item_interact(mpRs, itemHost.Host(), run.Sink());
+		return true;
+	}
 	bool bRet = ohpl_prs_interact(mpRs, &host, run.Sink());
 	if(GetPropType() == eLuxPropType_EmotionStone)
 		gpBase->mpEffectHandler->GetEmotionFlash()->Start(RsStr(kOhplPrsStrTextCat), RsStr(kOhplPrsStrTextEntry), RsStr(kOhplPrsStrSound));
@@ -1946,6 +2048,8 @@ bool cLuxPropRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 eLuxFocusCrosshair cLuxPropRs::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
 	int lKind = ohpl_prs_crosshair(mpRs);
+	if(lKind == 3) return eLuxFocusCrosshair_Pick;
+	if(lKind == 4) return eLuxFocusCrosshair_LevelDoor;
 	if(lKind == 2) lKind = CanInteract(apBody) ? 1 : 0;
 	return lKind == 1 ? eLuxFocusCrosshair_Grab : eLuxFocusCrosshair_Default;
 }
@@ -1955,6 +2059,11 @@ tWString cLuxPropRs::GetFocusText()
 	OhplA5OilHost host = { this, &HostHardMode, &HostLampOil, &HostTotalOil };
 	switch(GetPropType())
 	{
+	case eLuxPropType_Chest:
+		if(GetLocked()) return _W("Locked. Costs ")+cString::ToStringW(ChestCoinsNeeded())+_W(" Thalers to open.");
+		return _W("");
+	case eLuxPropType_LevelDoor:
+		return kTranslate("Levels", RsStr(kOhplPrsDoorTextEntry)) + _W("\n");
 	case eLuxPropType_EmotionStone:
 		if(ohpl_prs_focus(mpRs, &host) == 0) return _W("");
 		return gpBase->mpHelpFuncs->ParseString(kTranslate(RsStr(kOhplPrsStrDescCat), RsStr(kOhplPrsStrDescEntry)));
@@ -1971,6 +2080,36 @@ tWString cLuxPropRs::GetFocusText()
 
 void cLuxPropRs::OnSetupAfterLoad(cWorld *apWorld)
 {
+	if(GetPropType() == eLuxPropType_MoveObject)
+	{
+		iPhysicsBody *pBody = GetMainBody();
+		cVector3f vLocalMin(0), vLocalMax(0);
+		if(ohpl_prs_move_info(mpRs, 0) == eLuxMoveObjectType_Linear)
+		{
+			vLocalMin = pBody->GetBoundingVolume()->GetLocalMin();
+			vLocalMax = pBody->GetBoundingVolume()->GetLocalMax();
+		}
+		ohpl_prs_move_setup(mpRs, pBody->GetLocalMatrix().v, vLocalMin.v, vLocalMax.v);
+		return;
+	}
+	if(GetPropType() == eLuxPropType_Chest)
+	{
+		for(size_t i=0; i< mvJoints.size(); ++i)
+		{
+			iPhysicsJoint *pJoint = mvJoints[i];
+			if(pJoint->GetType() != ePhysicsJointType_Hinge) continue;
+			iPhysicsJointHinge *pHingeJoint = static_cast<iPhysicsJointHinge*>(pJoint);
+			pHingeJoint->SetStickyMinLimit(true);
+			pHingeJoint->SetStickyMaxLimit(true);
+			cLuxChestJointData data;
+			data.mpHingeJoint = pHingeJoint;
+			data.mpChildBody = pJoint->GetChildBody();
+			data.mfMaxAngle = pHingeJoint->GetMaxAngle();
+			mvChestJoints.push_back(data);
+		}
+		SetLocked(true,false);
+		return;
+	}
 	if(IsJoint() == false) return;
 	const bool bSlider = GetPropType() == eLuxPropType_MultiSlider;
 	iPhysicsJoint *pJoint = mvJoints[0];
@@ -1997,9 +2136,45 @@ void cLuxPropRs::OnSetupAfterLoad(cWorld *apWorld)
 void cLuxPropRs::UpdatePropSpecific(float afTimeStep)
 {
 	OhplGa4Run run(this);
+	if(GetPropType() == eLuxPropType_MoveObject)
+	{
+		tString sArea = RsStr(kOhplPrsMoveArea);
+		if(sArea != "")
+		{
+			iLuxArea *pArea = static_cast<iLuxArea*>(GetMap()->GetEntityByName(sArea));
+			if(pArea)
+			{
+				SetAngularOffsetPos(pArea->GetPosition());
+			}
+			else
+			{
+				Error("Angular offset area '%s' does not exist!\n", sArea.c_str());
+			}
+			ohpl_prs_set_str(mpRs, kOhplPrsMoveArea, NULL, 0);
+		}
+		ohpl_prs_move_update(mpRs, &Base(), GetMainBody()->GetLocalMatrix().v, run.Sink());
+		return;
+	}
 	if(IsJoint())
 	{
 		ohpl_prs_joint_update(mpRs, afTimeStep, IsInteractedWith(), run.Host(), run.Sink());
+		return;
+	}
+	if(GetPropType() == eLuxPropType_Item)
+	{
+		if(GetInteractionDisabled()) return;
+		cCamera *pCam = gpBase->mpPlayer->GetCamera();
+		cVector3f vCameraPos = pCam->GetPosition();
+		cVector3f vBodyPos = mvBodies[0]->GetLocalPosition();
+		vCameraPos.y=0;
+		vBodyPos.y =0;
+		cLuxItemHost itemHost(this, pCam);
+		ohpl_prs_item_update(mpRs, afTimeStep, vCameraPos.v, vBodyPos.v, itemHost.Host(), run.Sink());
+		return;
+	}
+	if(GetPropType() == eLuxPropType_LevelDoor)
+	{
+		ohpl_prs_update(mpRs, afTimeStep, NULL, run.Sink());
 		return;
 	}
 	if(GetPropType() != eLuxPropType_Photocell) return;
@@ -2019,6 +2194,17 @@ float cLuxPropRs::OnInteractDebugDraw(cGuiSet *apSet,iFontData *apFont, float af
 
 void cLuxPropRs::OnConnectionStateChange(iLuxEntity *apEntity, int alState)
 {
+	if(GetPropType() == eLuxPropType_MoveObject)
+	{
+		OhplGa4Run run(this);
+		ohpl_prs_move_conn(mpRs, &Base(), GetMainBody()->GetLocalMatrix().v, alState, run.Sink());
+		return;
+	}
+	if(GetPropType() == eLuxPropType_Chest)
+	{
+		SetLocked(ohpl_prs_chest_conn_locked(alState), true);
+		return;
+	}
 	OhplGa4Run run(this);
 	ohpl_prs_conn(mpRs, alState, run.Host(), run.Sink());
 }
@@ -2081,6 +2267,87 @@ void cLuxPropRs::SetChangeStateCallback(const tString &asCallback)
 {
 	ohpl_prs_set_str(mpRs, kOhplPrsStrMultiCallback, (const unsigned char*)asCallback.data(), asCallback.size());
 }
+
+void cLuxPropRs::MoveToState(float afState, float afAcc, float afMaxSpeed, float afSlowdownDist, bool abResetSpeed)
+{
+	OhplGa4Run run(this);
+	ohpl_prs_move_to_state(mpRs, &Base(), afState, afAcc, afMaxSpeed, afSlowdownDist, abResetSpeed, run.Sink());
+}
+
+void cLuxPropRs::MoveToState(float afState)
+{
+	OhplGa4Run run(this);
+	ohpl_prs_move_to_state_auto(mpRs, &Base(), GetMainBody()->GetLocalMatrix().v, afState, run.Sink());
+}
+
+void cLuxPropRs::SetAngularOffsetPos(const cVector3f& avWorldPos)
+{
+	ohpl_prs_move_set_offset(mpRs, avWorldPos.v);
+}
+
+float cLuxPropRs::GetMoveState()
+{
+	return ohpl_prs_move_get_state(mpRs, GetMainBody()->GetLocalMatrix().v);
+}
+
+void cLuxPropRs::OnStartMove()
+{
+	ohpl_prs_move_start(mpRs);
+}
+
+void cLuxPropRs::SetLocked(bool abLocked, bool abEffects)
+{
+	if(GetPropType() != eLuxPropType_Chest)
+	{
+		ohpl_prs_door_set_locked(mpRs, abLocked);
+		return;
+	}
+	std::vector<float> vMaxAngles;
+	for(size_t i=0; i<mvChestJoints.size(); ++i) vMaxAngles.push_back(mvChestJoints[i].mfMaxAngle);
+	OhplGa4Run run(this);
+	ohpl_prs_chest_set_locked(mpRs, abLocked, vMaxAngles.empty() ? NULL : &vMaxAngles[0], (int)vMaxAngles.size(), run.Sink());
+}
+
+bool cLuxPropRs::GetLocked()
+{
+	return ohpl_prs_door_locked(mpRs);
+}
+
+void cLuxPropRs::SetLockedSound(const tString& asSound)
+{
+	ohpl_prs_set_str(mpRs, kOhplPrsDoorLockedSound, (const unsigned char*)asSound.data(), asSound.size());
+}
+
+void cLuxPropRs::SetLockedText(const tString& asCat, const tString& asEntry)
+{
+	ohpl_prs_set_str(mpRs, kOhplPrsDoorLockedCat, (const unsigned char*)asCat.data(), asCat.size());
+	ohpl_prs_set_str(mpRs, kOhplPrsDoorLockedEntry, (const unsigned char*)asEntry.data(), asEntry.size());
+}
+
+eLuxItemType cLuxPropRs::GetItemType()
+{
+	return (eLuxItemType)(int)ohpl_prs_item_get(mpRs, 0);
+}
+
+float cLuxPropRs::GetAmount()
+{
+	return ohpl_prs_item_get(mpRs, 1);
+}
+
+int cLuxPropRs::GetSpawnContainerID()
+{
+	return (int)ohpl_prs_item_get(mpRs, 2);
+}
+
+void cLuxPropRs::SetSpawnContainerID(int alX)
+{
+	ohpl_prs_item_set_spawn(mpRs, alX);
+}
+
+tString cLuxPropRs::GetStringVal(){ return RsStr(kOhplPrsItemVal); }
+tString cLuxPropRs::GetImageFile(){ return RsStr(kOhplPrsItemImage); }
+tString cLuxPropRs::GetPickSound(){ return RsStr(kOhplPrsItemPickSound); }
+tString cLuxPropRs::GetSubItemTypeName(){ return RsStr(kOhplPrsItemSubType); }
 
 //-----------------------------------------------------------------------
 
@@ -2190,6 +2457,62 @@ void cLuxPropRs::Ga4ApplyOp(const OhplGa4Op &aOp)
 			gpBase->mpMessageHandler->SetMessage(kTranslate("Game", sEntry), 0);
 		}
 		break;
+	case kOhplA5Op_DoorLockedFeedback:
+		gpBase->mpHelpFuncs->PlayGuiSoundData(RsStr(kOhplPrsDoorLockedSound),eSoundEntryType_World);
+		if(RsStr(kOhplPrsDoorLockedCat) != "" && RsStr(kOhplPrsDoorLockedEntry) != "")
+		{
+			gpBase->mpMessageHandler->SetMessage(kTranslate(RsStr(kOhplPrsDoorLockedCat), RsStr(kOhplPrsDoorLockedEntry)), 0);
+		}
+		break;
+	case kOhplA5Op_DoorChangeMap:
+		gpBase->mpMapHandler->ChangeMap(RsStr(kOhplPrsDoorMapFile),RsStr(kOhplPrsDoorStartPos), RsStr(kOhplPrsDoorEnter), RsStr(kOhplPrsDoorExit));
+		break;
+	case kOhplGa4cOp_ChestHingeMin:
+		mvChestJoints[aOp.i].mpHingeJoint->SetMinAngle(aOp.f[0]);
+		break;
+	case kOhplGa4cOp_ChestHingeMax:
+		mvChestJoints[aOp.i].mpHingeJoint->SetMaxAngle(aOp.f[0]);
+		break;
+	case kOhplGa4cOp_ChestHingeSticky:
+		mvChestJoints[aOp.i].mpHingeJoint->SetStickyMinLimit(false);
+		mvChestJoints[aOp.i].mpHingeJoint->SetStickyMaxLimit(false);
+		break;
+	case kOhplGa4cOp_ChestAddForce:
+		mvChestJoints[aOp.i].mpChildBody->AddForce(cVector3f(0,1,0));
+		break;
+	case kOhplGa4cOp_ChestPay:
+		gpBase->mpPlayer->AddCoins(aOp.i);
+		break;
+	case kOhplGa4cOp_ChestUnlock:
+		SetLocked(false, true);
+		break;
+	case kOhplGa4cOp_ChestLog:
+		ProgLog(eLuxProgressLogLevel_Medium, "Opened chest "+ GetName());
+		break;
+	case kOhplGa4cOp_ChestCompletion:
+		GetMap()->AddCompletionAmount(gpBase->mpCompletionCountHandler->mlChestCompletionValue);
+		break;
+	case kOhplGa4cOp_ChestSound:
+		gpBase->mpHelpFuncs->PlayGuiSoundData("gameplay_open_chest", eSoundEntryType_Gui);
+		break;
+	case kOhplGa4cOp_ItemAdd:
+		gpBase->mpInventory->AddItem(GetName(), GetItemType(), RsStr(kOhplPrsItemSubType), RsStr(kOhplPrsItemImage), GetAmount(), RsStr(kOhplPrsItemVal), RsStr(kOhplPrsItemExtraVal), ohpl_prs_item_remove_ptr(mpRs));
+		break;
+	case kOhplGa4cOp_ItemDestroy:
+		GetMap()->DestroyEntity(this);
+		break;
+	case kOhplGa4cOp_ItemPickSound:
+		gpBase->mpHelpFuncs->PlayGuiSoundData("ui/pick_"+RsStr(kOhplPrsItemPickSound), eSoundEntryType_World);
+		break;
+	case kOhplGa4cOp_ItemPickMessage:
+		gpBase->mpMessageHandler->SetMessage(kTranslate("Inventory", "PickedUp")+_W(" ")+kTranslate("Inventory","ItemName_"+RsStr(kOhplPrsItemSubType)), 0);
+		break;
+	case kOhplGa4cOp_ItemCallback:
+		RunCallbackFunc("OnPickup");
+		break;
+	case kOhplGa4cOp_ItemFlash:
+		gpBase->mpEffectRenderer->AddFlashObject(mpMeshEntity->GetSubMeshEntity(aOp.i), aOp.f[0]);
+		break;
 	case kOhplGa4Op_HingeMin:
 		mpHingeJoint->SetMinAngle(aOp.f[0]);
 		break;
@@ -2270,6 +2593,10 @@ kSerializeRustClassP(cLuxProp_OilBarrel_SaveData, iLuxProp_SaveData)
 kSerializeRustClassP(cLuxProp_Lever_SaveData, iLuxProp_SaveData)
 kSerializeRustClassP(cLuxProp_Wheel_SaveData, iLuxProp_SaveData)
 kSerializeRustClassP(cLuxProp_MultiSlider_SaveData, iLuxProp_SaveData)
+kSerializeRustClassP(cLuxProp_LevelDoor_SaveData, iLuxProp_SaveData)
+kSerializeRustClassP(cLuxProp_Chest_SaveData, iLuxProp_SaveData)
+kSerializeRustClassP(cLuxProp_MoveObject_SaveData, iLuxProp_SaveData)
+kSerializeRustClassP(cLuxProp_Item_SaveData, iLuxProp_SaveData)
 
 iLuxEntity_SaveData* cLuxPropRs::CreateSaveData()
 {
@@ -2281,6 +2608,10 @@ iLuxEntity_SaveData* cLuxPropRs::CreateSaveData()
 	case eLuxPropType_Lever: return hplNew(cLuxProp_Lever_SaveData, ());
 	case eLuxPropType_Wheel: return hplNew(cLuxProp_Wheel_SaveData, ());
 	case eLuxPropType_MultiSlider: return hplNew(cLuxProp_MultiSlider_SaveData, ());
+	case eLuxPropType_LevelDoor: return hplNew(cLuxProp_LevelDoor_SaveData, ());
+	case eLuxPropType_Item: return hplNew(cLuxProp_Item_SaveData, ());
+	case eLuxPropType_Chest: return hplNew(cLuxProp_Chest_SaveData, ());
+	case eLuxPropType_MoveObject: return hplNew(cLuxProp_MoveObject_SaveData, ());
 	default: return hplNew(cLuxProp_OilBarrel_SaveData, ());
 	}
 }
@@ -2291,6 +2622,32 @@ void cLuxPropRs::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	ohpl_prs_save(mpRs, apSaveData);
 	if(GetPropType() == eLuxPropType_MultiSlider)
 		static_cast<cLuxProp_MultiSlider_SaveData*>(apSaveData)->msChangeStateCallback = RsStr(kOhplPrsStrMultiCallback);
+	if(GetPropType() == eLuxPropType_Chest)
+	{
+		cLuxProp_Chest_SaveData *pChest = static_cast<cLuxProp_Chest_SaveData*>(apSaveData);
+		pChest->mbLocked = GetLocked();
+		pChest->mlCoinsNeeded = ChestCoinsNeeded();
+		return;
+	}
+	if(GetPropType() == eLuxPropType_LevelDoor)
+	{
+		cLuxProp_LevelDoor_SaveData *pDoor = static_cast<cLuxProp_LevelDoor_SaveData*>(apSaveData);
+		pDoor->msTextEntry = RsStr(kOhplPrsDoorTextEntry);
+		pDoor->msStartPos = RsStr(kOhplPrsDoorStartPos);
+		pDoor->msMapFile = RsStr(kOhplPrsDoorMapFile);
+		pDoor->msLockedSound = RsStr(kOhplPrsDoorLockedSound);
+		pDoor->msLockedTextCat = RsStr(kOhplPrsDoorLockedCat);
+		pDoor->msLockedTextEntry = RsStr(kOhplPrsDoorLockedEntry);
+		return;
+	}
+	if(GetPropType() == eLuxPropType_Item)
+	{
+		cLuxProp_Item_SaveData *pItem = static_cast<cLuxProp_Item_SaveData*>(apSaveData);
+		pItem->msVal = RsStr(kOhplPrsItemVal);
+		pItem->msExtraVal = RsStr(kOhplPrsItemExtraVal);
+		pItem->msSubItemTypeName = RsStr(kOhplPrsItemSubType);
+		return;
+	}
 	if(GetPropType() != eLuxPropType_EmotionStone) return;
 	cLuxProp_EmotionStone_SaveData *pData = static_cast<cLuxProp_EmotionStone_SaveData*>(apSaveData);
 	pData->msDescCat = RsStr(kOhplPrsStrDescCat);
@@ -2303,6 +2660,13 @@ void cLuxPropRs::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 void cLuxPropRs::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 {
 	super_class::LoadFromSaveData(apSaveData);
+	if(GetPropType() == eLuxPropType_Chest)
+	{
+		cLuxProp_Chest_SaveData *pChest = static_cast<cLuxProp_Chest_SaveData*>(apSaveData);
+		SetLocked(pChest->mbLocked, false);
+		ohpl_prs_chest_coins(mpRs, true, pChest->mlCoinsNeeded);
+		return;
+	}
 	int lStuck = ohpl_prs_load(mpRs, apSaveData, 0);
 	if(IsJoint()) SetStuckState(lStuck, false);
 	ohpl_prs_load(mpRs, apSaveData, 1);
@@ -2310,6 +2674,22 @@ void cLuxPropRs::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 	{
 		const tString &sCallback = static_cast<cLuxProp_MultiSlider_SaveData*>(apSaveData)->msChangeStateCallback;
 		SetChangeStateCallback(sCallback);
+	}
+	if(GetPropType() == eLuxPropType_LevelDoor)
+	{
+		cLuxProp_LevelDoor_SaveData *pDoor = static_cast<cLuxProp_LevelDoor_SaveData*>(apSaveData);
+		const tString *vDoor[] = {NULL, NULL, &pDoor->msTextEntry, &pDoor->msMapFile, &pDoor->msStartPos, &pDoor->msLockedSound, &pDoor->msLockedTextCat, &pDoor->msLockedTextEntry};
+		for(int i=2; i<8; ++i)
+			ohpl_prs_set_str(mpRs, i, (const unsigned char*)vDoor[i]->data(), vDoor[i]->size());
+		return;
+	}
+	if(GetPropType() == eLuxPropType_Item)
+	{
+		cLuxProp_Item_SaveData *pItem = static_cast<cLuxProp_Item_SaveData*>(apSaveData);
+		const tString *vItem[] = {NULL, NULL, &pItem->msSubItemTypeName, &pItem->msVal, &pItem->msExtraVal};
+		for(int i=2; i<5; ++i)
+			ohpl_prs_set_str(mpRs, i, (const unsigned char*)vItem[i]->data(), vItem[i]->size());
+		return;
 	}
 	if(GetPropType() != eLuxPropType_EmotionStone) return;
 	cLuxProp_EmotionStone_SaveData *pData = static_cast<cLuxProp_EmotionStone_SaveData*>(apSaveData);

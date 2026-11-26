@@ -460,33 +460,6 @@ struct OhplGa4LampLink
 	float effects_alpha;
 };
 
-struct OhplGa4MoveParams
-{
-	int move_type;
-	bool bad_type;
-	float open_amount;
-	int move_axis;
-	bool bad_axis;
-	float open_acc;
-	float open_speed;
-	float close_acc;
-	float close_speed;
-	bool auto_move;
-	float auto_move_state_goal;
-	float auto_move_acc;
-	float auto_move_speed;
-	float auto_move_slowdown_dist;
-};
-
-struct OhplGa4MoveObj
-{
-	float angular_offset_pos[3];
-	bool use_angular_local_offset;
-	bool auto_move_reached_goal;
-	float closed[16];
-	float open[16];
-};
-
 static_assert(sizeof(OhplGa4BaseParams) == 56, "OhplGa4BaseParams layout");
 static_assert(sizeof(OhplGa4BaseInstance) == 5, "OhplGa4BaseInstance layout");
 static_assert(sizeof(OhplGa4LightData) == 24, "OhplGa4LightData layout");
@@ -512,8 +485,6 @@ static_assert(sizeof(OhplGa4DoorJoint) == 8, "OhplGa4DoorJoint layout");
 static_assert(sizeof(OhplGa4LampParams) == 72, "OhplGa4LampParams layout");
 static_assert(sizeof(OhplGa4Lamp) == 12, "OhplGa4Lamp layout");
 static_assert(sizeof(OhplGa4LampLink) == 32, "OhplGa4LampLink layout");
-static_assert(sizeof(OhplGa4MoveParams) == 56, "OhplGa4MoveParams layout");
-static_assert(sizeof(OhplGa4MoveObj) == 144, "OhplGa4MoveObj layout");
 static_assert(sizeof(OhplGa4Hinge) == 112, "OhplGa4Hinge layout");
 static_assert(sizeof(OhplGa4Slider) == 32, "OhplGa4Slider layout");
 static_assert(sizeof(OhplGa4Op) == 104, "OhplGa4Op layout");
@@ -588,15 +559,6 @@ extern "C"
 	void ohpl_ga4_lamp_light_connection_color(const float *default_color, const OhplGa4LampLink *links, int n, float *out);
 
 
-	void ohpl_ga4_move_load(const OhplGa4Vars *v, OhplGa4MoveParams *out);
-	void ohpl_ga4_move_load_instance(const OhplGa4Vars *v);
-	void ohpl_ga4_move_setup(OhplGa4MoveObj *s, const OhplGa4MoveParams *p, const float *body, const float *local_min, const float *local_max);
-	void ohpl_ga4_move_set_angular_offset(OhplGa4MoveObj *s, const OhplGa4MoveParams *p, const float *pos);
-	float ohpl_ga4_move_get_state(const OhplGa4MoveObj *s, const OhplGa4MoveParams *p, const float *body);
-	void ohpl_ga4_move_to_state(const OhplGa4MoveObj *s, const OhplGa4MoveParams *p, OhplGa4Base *base, float state, float acc, float max_speed, float slowdown, bool reset, const OhplGa4Sink *sink);
-	void ohpl_ga4_move_to_state_auto(const OhplGa4MoveObj *s, const OhplGa4MoveParams *p, OhplGa4Base *base, const float *body, float state, const OhplGa4Sink *sink);
-	void ohpl_ga4_move_update_auto_move(OhplGa4MoveObj *s, const OhplGa4MoveParams *p, OhplGa4Base *base, const float *body, const OhplGa4Sink *sink);
-	void ohpl_ga4_move_on_connection_state(const OhplGa4MoveObj *s, const OhplGa4MoveParams *p, OhplGa4Base *base, const float *body, int state, const OhplGa4Sink *sink);
 }
 
 // ---- GA4b: critters, hand objects, interact connections, small props, entity ----
@@ -1076,18 +1038,6 @@ struct OhplGa4cEntityCb
 	bool is_looked_at;
 };
 
-struct OhplGa4cItemAmount
-{
-	bool set;
-	float amount;
-};
-
-struct OhplGa4cItemState
-{
-	bool remove_prop;
-	float flash_alpha;
-};
-
 struct OhplGa4cNpcParams
 {
 	float head_move_speed_mul;
@@ -1153,8 +1103,6 @@ struct OhplGa4cNpcHost
 };
 
 static_assert(sizeof(OhplGa4cEntityCb) == 12, "OhplGa4cEntityCb layout");
-static_assert(sizeof(OhplGa4cItemAmount) == 8, "OhplGa4cItemAmount layout");
-static_assert(sizeof(OhplGa4cItemState) == 8, "OhplGa4cItemState layout");
 static_assert(sizeof(OhplGa4cNpcParams) == 12, "OhplGa4cNpcParams layout");
 static_assert(sizeof(OhplGa4cNpcState) == 12, "OhplGa4cNpcState layout");
 static_assert(sizeof(OhplGa4cNpcBone) == 20, "OhplGa4cNpcBone layout");
@@ -1167,18 +1115,6 @@ extern "C"
 	bool ohpl_ga4c_ent_preload_has_doc(bool doc);
 	bool ohpl_ga4c_ent_preload_has_mesh(bool mesh);
 	bool ohpl_ga4c_ent_connection_missing(bool found);
-	void ohpl_ga4c_chest_load(const OhplGa4Vars *v, OhplGa4MoveData *out);
-	int ohpl_ga4c_chest_load_instance(const OhplGa4Vars *v);
-	int ohpl_ga4c_chest_crosshair(bool locked);
-	int ohpl_ga4c_chest_interact(bool locked, int coins_needed, int coins);
-	void ohpl_ga4c_chest_press(bool yes, int coins_needed, const OhplGa4Sink *sink);
-	void ohpl_ga4c_chest_set_locked(bool *locked, bool new_locked, const float *max_angles, int n, const OhplGa4Sink *sink);
-	bool ohpl_ga4c_chest_conn_locked(int state);
-	void ohpl_ga4c_item_load(const OhplGa4Vars *v, int kind, OhplGa4cItemAmount *out);
-	void ohpl_ga4c_item_load_instance(const OhplGa4Vars *v, int kind, OhplGa4cItemAmount *out);
-	bool ohpl_ga4c_item_can_interact(bool destroy_me);
-	void ohpl_ga4c_item_interact(OhplGa4cItemState *s, const OhplGa4cItemHost *host, const OhplGa4Sink *sink);
-	void ohpl_ga4c_item_update(OhplGa4cItemState *s, float dt, const float *camera, const float *body, const OhplGa4cItemHost *host, const OhplGa4Sink *sink);
 	void ohpl_ga4c_npc_state_new(OhplGa4cNpcState *s);
 	void ohpl_ga4c_npc_load(const OhplGa4Vars *v, const OhplGa4cSkeleton *skel, OhplGa4cNpcParams *out, const OhplGa4Sink *sink);
 	bool ohpl_ga4c_npc_load_instance(const OhplGa4Vars *v);

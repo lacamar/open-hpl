@@ -21,7 +21,6 @@
 
 #include "LuxProp.h"
 #include "LuxProp_SwingDoor.h"
-#include "LuxProp_MoveObject.h"
 #include "LuxMap.h"
 
 
@@ -177,7 +176,7 @@ kSerializeRustClassP(cLuxInteractConnection_Rope_SaveData, iLuxInteractConnectio
 
 //-----------------------------------------------------------------------
 
-cLuxInteractConnection_MoveObject::cLuxInteractConnection_MoveObject(const tString& asName, iLuxProp *apProp, cLuxProp_MoveObject *apMoveObject,
+cLuxInteractConnection_MoveObject::cLuxInteractConnection_MoveObject(const tString& asName, iLuxProp *apProp, cLuxPropRs *apMoveObject,
 																	bool abInvert,  int alStatesUsed)
 : iLuxInteractConnection(asName,apProp, abInvert, alStatesUsed)
 {
@@ -248,7 +247,7 @@ iLuxInteractConnection* cLuxInteractConnection_MoveObject_SaveData::CreateConnec
 {
 	//////////////////
 	//Get the move object
-	cLuxProp_MoveObject *pMoveObject = static_cast<cLuxProp_MoveObject*>(apMap->GetEntityByID(mlMoveObjectId,eLuxEntityType_Prop, eLuxPropType_MoveObject));
+	cLuxPropRs *pMoveObject = static_cast<cLuxPropRs*>(apMap->GetEntityByID(mlMoveObjectId,eLuxEntityType_Prop, eLuxPropType_MoveObject));
 	if(pMoveObject==NULL)
 	{
 		Error("MoveObject with ID %d was not found when creating saved connection '%s'!\n", mlMoveObjectId, msName.c_str());

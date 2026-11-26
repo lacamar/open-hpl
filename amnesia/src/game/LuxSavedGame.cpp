@@ -25,10 +25,7 @@
 #include "LuxMap.h"
 #include "LuxEnemy.h"
 #include "LuxProp_SwingDoor.h"
-#include "LuxProp_LevelDoor.h"
-#include "LuxProp_Item.h"
 #include "LuxProp_Object.h"
-#include "LuxProp_Chest.h"
 #include "LuxProp_Lamp.h"
 #include "LuxPlayer.h"
 #include "LuxInteractConnections.h"
@@ -581,14 +578,14 @@ int cLuxSavedGameMap::Ga6FromCall(void *apCtx, unsigned alOp, int alA, int alB)
 			switch(pProp->GetPropType())
 			{
 			case eLuxPropType_SwingDoor: return static_cast<cLuxProp_SwingDoor*>(pProp)->GetLocked();
-			case eLuxPropType_LevelDoor: return static_cast<cLuxProp_LevelDoor*>(pProp)->GetLocked();
-			case eLuxPropType_Chest: return static_cast<cLuxProp_Chest*>(pProp)->GetLocked();
+			case eLuxPropType_LevelDoor: return static_cast<cLuxPropRs*>(pProp)->GetLocked();
+			case eLuxPropType_Chest: return static_cast<cLuxPropRs*>(pProp)->GetLocked();
 			default: break;
 			}
 		}
 		return 0;
 	case eOhplGa6Op_GmItemContainerId:
-		return static_cast<cLuxProp_Item*>(GmProp(e, alA))->GetSpawnContainerID();
+		return static_cast<cLuxPropRs*>(GmProp(e, alA))->GetSpawnContainerID();
 	case eOhplGa6Op_GmObjectHasContained:
 		return static_cast<cLuxProp_Object*>(GmProp(e, alA))->GetContainedItem() != "";
 	case eOhplGa6Op_GmLampLit:
@@ -601,7 +598,7 @@ int cLuxSavedGameMap::Ga6FromCall(void *apCtx, unsigned alOp, int alA, int alB)
 			case eOhplGa6List_LockedDoors: d.mlstLockedDoors.Add(pEntity->GetID()); break;
 			case eOhplGa6List_LockedLevelDoors: d.mlstLockedLevelDoors.Add(pEntity->GetID()); break;
 			case eOhplGa6List_BrokenWithActiveItem:
-				d.mlstBrokenContainersWithActiveItem.Add(static_cast<cLuxProp_Item*>(pEntity)->GetSpawnContainerID());
+				d.mlstBrokenContainersWithActiveItem.Add(static_cast<cLuxPropRs*>(pEntity)->GetSpawnContainerID());
 				break;
 			case eOhplGa6List_ActiveItems: d.mlstActiveItems.Add(pEntity->GetID()); break;
 			case eOhplGa6List_UnbrokenContainers: d.mlstUnbrokenItemContainers.Add(pEntity->GetID()); break;
@@ -942,7 +939,7 @@ int cLuxSavedGameMap::Ga6ToCall(void *apCtx, unsigned alOp, int alA, int alB)
 		static_cast<cLuxProp_SwingDoor*>(e.mvEntities[alA])->SetLocked(alB != 0, false);
 		return 0;
 	case eOhplGa6Op_GmSetLevelDoorLocked:
-		static_cast<cLuxProp_LevelDoor*>(e.mvEntities[alA])->SetLocked(alB != 0);
+		static_cast<cLuxPropRs*>(e.mvEntities[alA])->SetLocked(alB != 0);
 		return 0;
 	case eOhplGa6Op_GmEntSaved:
 		return e.mvEntities[alA]->IsSaved();
@@ -952,7 +949,7 @@ int cLuxSavedGameMap::Ga6ToCall(void *apCtx, unsigned alOp, int alA, int alB)
 		static_cast<cLuxProp_Object*>(e.mvEntities[alA])->SetContainedItem("");
 		return 0;
 	case eOhplGa6Op_GmSetChestLocked:
-		static_cast<cLuxProp_Chest*>(e.mvEntities[alA])->SetLocked(alB != 0, false);
+		static_cast<cLuxPropRs*>(e.mvEntities[alA])->SetLocked(alB != 0, false);
 		return 0;
 	case eOhplGa6Op_GmSetLampLit:
 		static_cast<cLuxProp_Lamp*>(e.mvEntities[alA])->SetLit(alB != 0, false);

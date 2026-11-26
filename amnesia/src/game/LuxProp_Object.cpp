@@ -23,7 +23,6 @@
 #include "LuxPlayerState.h"
 #include "LuxMap.h"
 #include "LuxEnemy.h"
-#include "LuxProp_Item.h"
 #include "LuxHintHandler.h"
 
 #include <cstring>
@@ -514,7 +513,7 @@ void cLuxProp_Object::BeforePropDestruction()
 			iLuxProp *pProp = static_cast<iLuxProp*>(pEntity);
 			if(pProp->GetPropType() == eLuxPropType_Item)
 			{
-				cLuxProp_Item *pItem = static_cast<cLuxProp_Item*>(pProp);
+				cLuxPropRs *pItem = static_cast<cLuxPropRs*>(pProp);
 				pItem->SetSpawnContainerID(GetID());
 			}
 		}

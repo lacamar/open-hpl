@@ -28,9 +28,6 @@
 #include "LuxProp_Object.h"
 #include "LuxProp_SwingDoor.h"
 #include "LuxProp_Lamp.h"
-#include "LuxProp_MoveObject.h"
-#include "LuxProp_Item.h"
-#include "LuxProp_LevelDoor.h"
 #include "LuxProp.h"
 #include "LuxProp_NPC.h"
 #include "LuxEnemy_ManPig.h"
@@ -412,7 +409,7 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case MAP_DESTROY_ENTITY: CurMap()->DestroyEntity(Ent(a[0])); break;
 	case ITEM_FIELD:
 	{
-		cLuxProp_Item *pItem = static_cast<cLuxProp_Item*>(Prop(a[0]));
+		cLuxPropRs *pItem = static_cast<cLuxPropRs*>(Prop(a[0]));
 		switch(a[1].I())
 		{
 		case 0: r->SetI(pItem->GetItemType()); break;
@@ -501,7 +498,7 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case PROP_CONNECT_MOVE_OBJECT:
 	{
 		cLuxInteractConnection_MoveObject *pConnection = hplNew(cLuxInteractConnection_MoveObject, (OhplA1Str(a[2]), Prop(a[0]),
-			static_cast<cLuxProp_MoveObject*>(Ent(a[1])), a[3].B(), a[4].I()));
+			static_cast<cLuxPropRs*>(Ent(a[1])), a[3].B(), a[4].I()));
 		pConnection->SetInteractionOnly(a[5].B());
 		Prop(a[0])->AddInteractConnection(pConnection);
 		break;
@@ -519,9 +516,9 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case DOOR_GET_LOCKED: r->SetB(static_cast<cLuxProp_SwingDoor*>(Prop(a[0]))->GetLocked()); break;
 	case DOOR_GET_CLOSED: r->SetB(static_cast<cLuxProp_SwingDoor*>(Prop(a[0]))->GetClosed()); break;
 	case DOOR_GET_STATE: r->SetI(static_cast<cLuxProp_SwingDoor*>(Prop(a[0]))->GetDoorState()); break;
-	case LEVEL_DOOR_LOCKED: static_cast<cLuxProp_LevelDoor*>(Prop(a[0]))->SetLocked(a[1].B()); break;
-	case LEVEL_DOOR_SOUND: static_cast<cLuxProp_LevelDoor*>(Prop(a[0]))->SetLockedSound(OhplA1Str(a[1])); break;
-	case LEVEL_DOOR_TEXT: static_cast<cLuxProp_LevelDoor*>(Prop(a[0]))->SetLockedText(OhplA1Str(a[1]), OhplA1Str(a[2])); break;
+	case LEVEL_DOOR_LOCKED: static_cast<cLuxPropRs*>(Prop(a[0]))->SetLocked(a[1].B()); break;
+	case LEVEL_DOOR_SOUND: static_cast<cLuxPropRs*>(Prop(a[0]))->SetLockedSound(OhplA1Str(a[1])); break;
+	case LEVEL_DOOR_TEXT: static_cast<cLuxPropRs*>(Prop(a[0]))->SetLockedText(OhplA1Str(a[1]), OhplA1Str(a[2])); break;
 	case OBJECT_STUCK: static_cast<cLuxProp_Object*>(Prop(a[0]))->SetStuckState(a[1].I()); break;
 	case WHEEL_ANGLE: static_cast<cLuxPropRs*>(Prop(a[0]))->SetAngle(a[1].F(), a[2].B()); break;
 	case WHEEL_STUCK: static_cast<cLuxPropRs*>(Prop(a[0]))->SetStuckState(a[1].I(), a[2].B()); break;
@@ -533,8 +530,8 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case MULTI_SLIDER_CB: static_cast<cLuxPropRs*>(Prop(a[0]))->SetChangeStateCallback(OhplA1Str(a[1])); break;
 	case NPC_AWAKE: static_cast<cLuxProp_NPC*>(Prop(a[0]))->SetAwake(a[1].B(), a[2].B()); break;
 	case NPC_FOLLOW: static_cast<cLuxProp_NPC*>(Prop(a[0]))->SetFollowPlayer(a[1].B()); break;
-	case MOVE_OBJECT_STATE: static_cast<cLuxProp_MoveObject*>(Prop(a[0]))->MoveToState(a[1].F()); break;
-	case MOVE_OBJECT_STATE_EXT: static_cast<cLuxProp_MoveObject*>(Prop(a[0]))->MoveToState(a[1].F(), a[2].F(), a[3].F(), a[4].F(), a[5].B()); break;
+	case MOVE_OBJECT_STATE: static_cast<cLuxPropRs*>(Prop(a[0]))->MoveToState(a[1].F()); break;
+	case MOVE_OBJECT_STATE_EXT: static_cast<cLuxPropRs*>(Prop(a[0]))->MoveToState(a[1].F(), a[2].F(), a[3].F(), a[4].F(), a[5].B()); break;
 
 	// enemies
 	case ENEMY_SET_FEET: Enemy(a[0])->GetCharacterBody()->SetFeetPosition(Vec(a + 1)); break;

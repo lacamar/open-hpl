@@ -29,7 +29,7 @@
 class iLuxEntity;
 class iLuxProp;
 class cLuxProp_SwingDoor;
-class cLuxProp_MoveObject;
+class cLuxPropRs;
 class cLuxMap;
 
 //----------------------------------------------
@@ -163,7 +163,7 @@ public:
 	/**
 	* lStatesUsed, 0=max and min, 1=max only, -1=min only.
 	*/
-	cLuxInteractConnection_MoveObject(const tString& asName, iLuxProp *apProp, cLuxProp_MoveObject *apMoveObject, bool abInvert, int alStatesUsed);
+	cLuxInteractConnection_MoveObject(const tString& asName, iLuxProp *apProp, cLuxPropRs *apMoveObject, bool abInvert, int alStatesUsed);
 	~cLuxInteractConnection_MoveObject();
 
 	///////////////
@@ -181,7 +181,7 @@ public:
 	iLuxInteractConnection_SaveData* CreateSaveData();
 
 private:
-	cLuxProp_MoveObject *mpMoveObject;
+	cLuxPropRs *mpMoveObject;
 	bool mbPropNeedsUpdate;
 };
 
