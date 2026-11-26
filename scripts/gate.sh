@@ -630,11 +630,16 @@ def same(name, a, b):
             for l in open(p, errors="replace"):
                 d.setdefault(l.split(" ", 1)[0], []).append(re.sub(r"a_mtxModel=[0-9a-f,]*", "a_mtxModel=rnd", l))
             return d
+        timed = ("fx=ImageFadeFX", "fx=FearTentacles")
+        def merges(x, y):
+            ox, oy = list(dict.fromkeys(x)), list(dict.fromkeys(y))
+            common = set(ox) & set(oy)
+            return bool(common) and [v for v in ox if v in common] == [v for v in oy if v in common]
         da, db = load(a), load(b)
         n = sum(min(len(da.get(k, [])), len(db.get(k, []))) for k in da)
-        bad = [k for k in set(da) | set(db) if da.get(k, [])[:len(db.get(k, []))] != db.get(k, [])[:len(da.get(k, []))]
+        bad = [k for k in set(da) | set(db) if (not merges(da.get(k, []), db.get(k, [])) if k in timed else da.get(k, [])[:len(db.get(k, []))] != db.get(k, [])[:len(da.get(k, []))])
                or (bool(da.get(k)) != bool(db.get(k)))
-               or (k not in ("fx=ImageFadeFX", "fx=FearTentacles") and len(da.get(k, [])) != len(db.get(k, [])))]
+               or (k not in timed and len(da.get(k, [])) != len(db.get(k, [])))]
         return (not bad and n > 50, f"equal ({n} effect passes)" if not bad else "DIFFER in " + ", ".join(sorted(bad)))
     if name.startswith("a12b-"):
         # camera positions follow the player body, which settles with real time
