@@ -30,6 +30,7 @@ pub mod mhost;
 pub mod mmap;
 mod mmap_ffi;
 
+mod a7b_dump;
 pub mod aupd;
 mod aupd_ffi;
 

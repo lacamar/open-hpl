@@ -6,8 +6,16 @@ use super::a7_area::{A7Area, InsanityS, LiquidS, Pod, SlimeS, StickyS, st};
 use super::mhost::{self, A, S, body, op};
 use super::mmap::M;
 use super::{a7_ffi::Ctx, area};
+use crate::engine_api::body::Body;
+use crate::math::Planef;
 use crate::math::rand_rectf;
 use crate::types::{Matrixf, Vector3f};
+
+const ZERO: Vector3f = Vector3f {
+    x: 0.0,
+    y: 0.0,
+    z: 0.0,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub mod aop {
@@ -15,18 +23,13 @@ pub mod aop {
     pub const ENV: i32 = 101;
     pub const BODIES: i32 = 102;
     pub const LQ_BODY_READ: i32 = 103;
-    pub const LQ_BODY_SET: i32 = 104;
-    pub const BODY_CENTER: i32 = 105;
+    pub const SPLASH: i32 = 104;
     pub const LQ_CHAR_READ: i32 = 106;
     pub const LQ_CHAR_APPLY: i32 = 107;
-    pub const BODY_NAME: i32 = 108;
     pub const BODY_IN_AREA: i32 = 109;
     pub const ST_PRE_ATTACH: i32 = 111;
-    pub const ST_ATTACH_APPLY: i32 = 112;
-    pub const ST_DETACH_APPLY: i32 = 113;
+    pub const ENT_SAVE: i32 = 112;
     pub const FX: i32 = 114;
-    pub const BODY_STATE: i32 = 115;
-    pub const BODY_SET: i32 = 116;
     pub const COLLIDES: i32 = 117;
     pub const SET_ACTIVE: i32 = 118;
     pub const SLIME_DAMAGE: i32 = 119;
@@ -35,6 +38,9 @@ pub mod aop {
     pub const SHAKE: i32 = 122;
     pub const INSANITY: i32 = 123;
     pub const FLASHBACK: i32 = 124;
+    pub const DUMP_AREA: i32 = 130;
+    pub const DUMP_ROPE: i32 = 131;
+    pub const DUMP_PLAYER: i32 = 132;
 }
 
 /// `cLuxArea_Sticky::mbAllowAttachment`: set by `ohpl_ga5_sticky_name` and by the script `SetAllowAttachment`.
@@ -48,15 +54,11 @@ pub fn set_allow_attachment(v: bool) {
     ALLOW_ATTACHMENT.store(v, Ordering::Relaxed);
 }
 
-fn host(o: i32, f: impl FnOnce(&mut A)) -> A {
+pub(super) fn host(o: i32, f: impl FnOnce(&mut A)) -> A {
     let mut a = A::new();
     f(&mut a);
     mhost::call(o, &mut a);
     a
-}
-
-fn text(a: &A) -> Vec<u8> {
-    a.ret_bytes(0)
 }
 
 fn area_str(a: *mut A7Area, which: usize) -> Vec<u8> {
@@ -89,22 +91,6 @@ fn vec_at(a: &A, second: bool) -> Vector3f {
             z: z0,
         }
     }
-}
-
-fn matrix(m: &[f32; 16]) -> Matrixf {
-    let mut r = Matrixf::default();
-    for (row, chunk) in r.m.iter_mut().zip(m.as_chunks::<4>().0.iter()) {
-        row.copy_from_slice(chunk);
-    }
-    r
-}
-
-fn flat(m: &Matrixf) -> [f32; 16] {
-    let mut r = [0.0; 16];
-    for (chunk, row) in r.as_chunks_mut::<4>().0.iter_mut().zip(m.m.iter()) {
-        chunk.copy_from_slice(row);
-    }
-    r
 }
 
 fn pod<'a>(a: *mut A7Area) -> &'a mut Pod {
@@ -142,16 +128,17 @@ struct Env {
 
 fn env(shell: usize) -> Env {
     let e = host(aop::ENV, |a| a.p[0] = shell);
+    let bd = body_at(e.p[1]);
     Env {
         body: e.p[1],
         world: e.p[2],
-        pos: vec_at(&e, false),
+        pos: bd.world_position(),
         size: vec_at(&e, true),
-        mtx: matrix(&e.m),
+        mtx: bd.ent().world_matrix(),
     }
 }
 
-fn bodies_in(world: usize, area_body: usize) -> Vec<usize> {
+pub(super) fn bodies_in(world: usize, area_body: usize) -> Vec<usize> {
     let r = host(aop::BODIES, |a| {
         a.p[0] = world;
         a.p[1] = area_body;
@@ -259,42 +246,42 @@ fn liquid_body(a: *mut A7Area, shell: usize, b: usize, surface_y: f32, inside: b
         r.f[0],
         s.max_wave_distance_sqr,
     );
+    let bd = body_at(b);
     if out.deactivate {
-        host(aop::LQ_BODY_SET, |x| {
-            x.p[0] = b;
-            x.i[0] = 0;
-        });
+        bd.set_buoyancy_active(false);
         return;
     }
     if out.setup {
-        host(aop::LQ_BODY_SET, |x| {
+        let [pa, pb, pc, pd] = s.surface_plane;
+        bd.set_buoyancy_surface(Planef {
+            a: pa,
+            b: pb,
+            c: pc,
+            d: pd,
+        });
+        bd.set_buoyancy_density(s.density);
+        bd.set_buoyancy_linear_viscosity(s.linear_viscosity);
+        bd.set_buoyancy_angular_viscosity(s.angular_viscosity);
+        host(aop::SPLASH, |x| {
             x.p[0] = b;
             x.p[1] = shell;
-            x.i[0] = 1;
-            x.f[0..4].copy_from_slice(&s.surface_plane);
-            x.f[4] = s.density;
-            x.f[5] = s.linear_viscosity;
-            x.f[6] = s.angular_viscosity;
-            x.f[7] = surface_y;
             x.p[2] = material(a);
+            x.f[0] = surface_y;
         });
+        bd.set_buoyancy_active(true);
     }
     if out.waves {
-        let c = host(aop::BODY_CENTER, |x| x.p[0] = b);
+        let c = bd.centre_of_mass_local();
         let wave_y = area::wave_surface_y(
             liquid(a).time_count,
             s.wave_freq,
-            c.f[0],
-            c.f[2],
+            c.x,
+            c.z,
             s.wave_amp,
             surface_y,
         );
-        let p = area::wave_plane(wave_y);
-        host(aop::LQ_BODY_SET, |x| {
-            x.p[0] = b;
-            x.i[0] = 2;
-            x.f[0..4].copy_from_slice(&[p.a, p.b, p.c, p.d]);
-        });
+        bd.set_buoyancy_surface(area::wave_plane(wave_y));
+        bd.enable();
     }
 }
 
@@ -322,25 +309,16 @@ fn sticky_update_attach(a: *mut A7Area, shell: usize, step: f32) {
         return;
     }
     let e = env(shell);
-    let st = host(aop::BODY_STATE, |x| x.p[0] = s.attached_body);
-    // SAFETY: caller contract of `update`.
-    let out =
-        unsafe { (*a).sticky_step(e.mtx, e.pos, vec_at(&st, false), vec_at(&st, true), step) };
+    let bd = body_at(s.attached_body);
+    let (centre, position) = (bd.mass_centre(), bd.world_position());
+    let out = unsafe { (*a).sticky_step(e.mtx, e.pos, centre, position, step) };
     let Some(out) = out else {
         return;
     };
     if out.mode == area::ATTACH_SET_MATRIX {
-        host(aop::BODY_SET, |x| {
-            x.p[0] = s.attached_body;
-            x.i[0] = 1;
-            x.m = flat(&out.mtx);
-        });
+        bd.set_matrix(&out.mtx);
     } else if out.mode == area::ATTACH_SET_POSITION {
-        host(aop::BODY_SET, |x| {
-            x.p[0] = s.attached_body;
-            x.i[0] = 2;
-            x.f[0..3].copy_from_slice(&[out.pos.x, out.pos.y, out.pos.z]);
-        });
+        bd.set_position(out.pos);
     }
     if out.done {
         let sound = area_str(a, st::ATTACH_SOUND);
@@ -354,8 +332,28 @@ fn sticky_update_attach(a: *mut A7Area, shell: usize, step: f32) {
     }
 }
 
+pub(super) fn body_at(b: usize) -> Body {
+    unsafe { Body::from_entity(b) }
+}
+
+fn ent_saved(entity: usize) -> Option<bool> {
+    let r = host(aop::ENT_SAVE, |x| {
+        x.p[0] = entity;
+        x.i[0] = 0;
+    });
+    (r.i[1] >= 0).then_some(r.i[1] != 0)
+}
+
+fn set_ent_saved(entity: usize, v: bool) {
+    host(aop::ENT_SAVE, |x| {
+        x.p[0] = entity;
+        x.i[0] = 1;
+        x.i[1] = i32::from(v);
+    });
+}
+
 fn body_name(b: usize) -> Vec<u8> {
-    text(&host(aop::BODY_NAME, |x| x.p[0] = b))
+    body_at(b).name()
 }
 
 fn callback(func: &[u8], area_name: &[u8], b: usize) -> Vec<u8> {
@@ -426,11 +424,16 @@ pub unsafe fn attach_body(a: *mut A7Area, b: usize) {
     if sticky(a).attached_body != 0 {
         return;
     }
-    let r = host(aop::ST_PRE_ATTACH, |x| x.p[0] = b);
-    let saved = (r.i[1] >= 0).then_some(r.i[1] != 0);
-    // SAFETY: caller contract.
-    unsafe { (*a).sticky_attach(matrix(&r.m), r.i[0] != 0, r.f[0], saved) };
-    host(aop::ST_ATTACH_APPLY, |x| x.p[0] = b);
+    host(aop::ST_PRE_ATTACH, |x| x.p[0] = b);
+    let bd = body_at(b);
+    let entity = bd.user_data();
+    let saved = ent_saved(entity);
+    unsafe { (*a).sticky_attach(bd.local_matrix(), bd.gravity(), bd.mass(), saved) };
+    bd.set_linear_velocity(ZERO);
+    bd.set_angular_velocity(ZERO);
+    bd.set_gravity(false);
+    bd.set_mass(0.0);
+    set_ent_saved(entity, true);
     with_sticky(a, |s| {
         s.attached_body = b;
         s.last_attached = b;
@@ -461,12 +464,11 @@ pub unsafe fn detach_body(a: *mut A7Area, shell: usize, ctx: *mut Ctx) {
         fx(shell, 1, &ps, 1);
     }
     let s = sticky(a);
-    host(aop::ST_DETACH_APPLY, |x| {
-        x.p[0] = attached;
-        x.i[0] = i32::from(s.attached_body_gravity);
-        x.i[1] = i32::from(s.attached_entity_full_game_saved);
-        x.f[0] = s.attached_body_mass;
-    });
+    let bd = body_at(attached);
+    bd.set_gravity(s.attached_body_gravity);
+    bd.set_mass(s.attached_body_mass);
+    bd.enable();
+    set_ent_saved(bd.user_data(), s.attached_entity_full_game_saved);
     with_sticky(a, |s| s.attached_body = 0);
 }
 

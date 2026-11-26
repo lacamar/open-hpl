@@ -75,6 +75,7 @@ namespace hpl {
 			:iEntity3D(asName), mpData(apData)
 		{
 			mpRs = ohpl_sndse_new(apSoundHandler->Rs(), apData->Rs(), apData, this, apWorld, abRemoveWhenOver, alCreationID);
+			mpE->ext = reinterpret_cast<uintptr_t>(mpRs);
 			mBoundingVolume.SetSize(ohpl_sndse_get(mpRs, 2)*2);
 			if(mpEventFactory) ohpl_sndse_set_event(mpRs, mpEventFactory(this));
 		}

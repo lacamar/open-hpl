@@ -9,7 +9,11 @@ use crate::types::{Matrixf, Quaternion, Vector2f, Vector3f};
 use std::mem::{offset_of, size_of};
 
 const _: () = {
-    assert!(size_of::<EntPub>() == 176 && offset_of!(EntPub, owner) == 128);
+    assert!(
+        size_of::<EntPub>() == 184
+            && offset_of!(EntPub, owner) == 128
+            && offset_of!(EntPub, ext) == 176
+    );
     assert!(offset_of!(EntPub, count) == 152 && offset_of!(EntPub, transform_updated) == 164);
     assert!(size_of::<NodePub>() == 336 && offset_of!(NodePub, owner) == 296);
     assert!(

@@ -28,6 +28,7 @@ namespace hpl {
 		bool applyBV;
 		bool active;
 		bool saved;
+		uintptr_t ext;
 	};
 
 	struct OhplNodePod
@@ -88,11 +89,13 @@ namespace hpl {
 		void (*node_delete)(uintptr_t);
 	};
 
-	static_assert(sizeof(OhplEntPod) == 176 && offsetof(OhplEntPod, owner) == 128 && offsetof(OhplEntPod, count) == 152 && offsetof(OhplEntPod, transformUpdated) == 164, "H10 entity pod layout");
+	static_assert(sizeof(OhplEntPod) == 184 && offsetof(OhplEntPod, ext) == 176 && offsetof(OhplEntPod, owner) == 128 && offsetof(OhplEntPod, count) == 152 && offsetof(OhplEntPod, transformUpdated) == 164, "H10 entity pod layout");
 	static_assert(sizeof(OhplNodePod) == 336 && offsetof(OhplNodePod, owner) == 296 && offsetof(OhplNodePod, customFlags) == 320 && offsetof(OhplNodePod, mbTransformUpdated) == 324, "H10 node pod layout");
 	static_assert(sizeof(OhplH10Cam) == 468 && offsetof(OhplH10Cam, mlRotateMode) == 68, "H10 camera layout");
 
 const OhplH10Host* OhplH10GetHost();
+
+extern "C" void ohpl_engine_api_set_host(const OhplH10Host*);
 
 extern "C" {
 

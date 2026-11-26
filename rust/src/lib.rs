@@ -21,6 +21,7 @@ pub mod binary_buffer;
 pub mod bytes;
 pub mod crc;
 pub mod engine;
+pub mod engine_api;
 pub mod entity_loader;
 pub mod ffi;
 pub mod fsb5;

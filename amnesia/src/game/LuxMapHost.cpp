@@ -31,7 +31,6 @@
 void OhplA4bTick(cLuxMap *apMap);
 void OhplA5Tick(cLuxMap *apMap);
 void OhplA13aTick(cLuxMap *apMap);
-void OhplA7bTick(cLuxMap *apMap);
 void OhplAreaHostOp(int32_t alOp, OhplA13A *a);
 
 namespace
@@ -594,7 +593,6 @@ void Host(int32_t alOp, OhplA13A *a)
 		OhplA4bTick(pMap);
 		OhplA5Tick(pMap);
 		OhplA13aTick(pMap);
-		OhplA7bTick(pMap);
 		static const char *sDumpFile = getenv("OHPL_A7_MAPDUMP");
 		if(sDumpFile)
 		{

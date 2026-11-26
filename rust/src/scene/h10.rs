@@ -36,6 +36,7 @@ pub struct EntPub {
     pub apply_bv: bool,
     pub active: bool,
     pub saved: bool,
+    pub ext: usize,
 }
 
 /// An `iEntity3D` pod; `s` is first so the box address is the `EntPub` address.
@@ -114,6 +115,7 @@ pub fn ent_new(owner: usize) -> *mut EntBox {
             apply_bv: true,
             active: true,
             saved: true,
+            ext: 0,
         },
         kids: Vec::new(),
         nodes: Vec::new(),

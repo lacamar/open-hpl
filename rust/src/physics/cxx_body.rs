@@ -9,7 +9,7 @@ pub(super) unsafe fn state<'a>(this: *const u8) -> &'a mut BodyState {
 const MS_OFFSET: usize = 304;
 const FLAG_HAS_COLLISION: i32 = 1;
 
-pub(super) fn enable(s: &mut BodyState) {
+pub(crate) fn enable(s: &mut BodyState) {
     s.freeze_count = 0;
     nb::ohpl_ntb_set_freeze(s.rust, 0);
 }

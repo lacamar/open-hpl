@@ -124,6 +124,14 @@ impl M {
         self.pr().cmap
     }
 
+    pub fn cmap_ptr(&self) -> usize {
+        self.cmap()
+    }
+
+    pub fn entities(&self) -> Vec<usize> {
+        self.map().list_snapshot(W_ENTITIES)
+    }
+
     fn walk(&self, which: u32, mut f: impl FnMut(usize)) {
         let mut cur = self.map().cursor_begin(which);
         loop {
@@ -322,6 +330,7 @@ impl M {
             a.i[0] = frames;
         });
         self.pr().frames = frames.wrapping_add(1);
+        super::a7b_dump::tick(self);
 
         self.update_commentary_icons();
         self.update_dissolve(step);
