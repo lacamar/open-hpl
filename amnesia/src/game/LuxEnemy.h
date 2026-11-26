@@ -847,6 +847,38 @@ public:
 	float mfPlayerDetectionHeight;
 };
 
+class cLuxEnemy_ManPig_SaveData : public iLuxEnemy_SaveData
+{
+	kSerializableClassInit(cLuxEnemy_ManPig_SaveData)
+public:
+	bool mbThreatenOnAlert;
+	bool mbFleeFromPlayer;
+	bool mbAutoDisableAfterFlee;
+	bool mbPlayActivateSound;
+	float mfLanternSensitivity;
+
+	bool mbAllowZeroWaitTime;
+
+	int mIdleBehavior;
+	int mPatrolMoveSpeed;
+
+	float mfInLanternLightCount;
+	float mfHuntPauseTimeMul;
+
+	float mfDamageMul;
+	float mfRunSpeedMul;
+
+	bool mbTeslaTerror;
+	bool mbTeslaFadeDisabled;
+	bool mbTeslaSoundDisabled;
+	bool mbTeslaEasyEscapeDisabled;
+
+	int mlCurrentPose;
+	int mlCurrentMoveType;
+
+	bool mbSkipVisibilityRangeHandicaps;
+};
+
 enum eWaterLurkerSplash
 {
 	eWaterLurkerSplash_Walk,
@@ -865,11 +897,11 @@ public:
 	virtual ~cLuxEnemyRs();
 
 	void OnSetupAfterLoad(cWorld *apWorld) override;
-	void OnAfterWorldLoad(){}
-	void UpdateEnemySpecific(float afTimeStep){}
+	void OnAfterWorldLoad() override;
+	void UpdateEnemySpecific(float afTimeStep) override;
 
 	bool StateEventImplement(int alState, eLuxEnemyStateEvent aEvent, cLuxStateMessage *apMessage) override;
-	bool Ga3RustStateMachine(){ return !IsLurker();}
+	bool Ga3RustStateMachine(){ return GetEnemyType() == eLuxEnemyType_Grunt;}
 	const tString* Ga3SoundName(int alKind) override;
 	bool InRangeOfFood(iPhysicsBody *apFoodBody) override;
 	void OnRenderSolidImplemented(cRendererCallbackFunctions* apFunctions) override;
@@ -878,13 +910,28 @@ public:
 	void SaveToSaveData(iLuxEntity_SaveData* apSaveData) override;
 	void LoadFromSaveData(iLuxEntity_SaveData* apSaveData) override;
 
+	void ChangePose(eLuxEnemyPoseType aPose, bool abSendMessage=true);
+	void ChangeMoveType(eLuxEnemyMoveType aMoveType);
+	void SetTeslaFadeDisabled(bool abX);
+	void SetTeslaSoundDisabled(bool abX);
+	void SetTeslaEasyEscapeDisabled(bool abX);
+	void ForceTeslaSighting();
+
+	const tString &GetBackwardAnimationName() override;
+	const tString &GetIdleAnimationName() override;
+	const tString &GetWalkAnimationName() override;
+	const tString &GetRunAnimationName() override;
+
 private:
 	bool IsLurker(){ return GetEnemyType() == eLuxEnemyType_WaterLurker;}
+	bool IsManPig(){ return GetEnemyType() == eLuxEnemyType_ManPig;}
 	tString Str(size_t alSlot);
-	OhplGa3Host Ga3WlHost();
-	static int Ga3WlCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo);
+	OhplGa3Host Ga3RsHost();
+	static int Ga3RsCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo);
+	int TeslaCall(OhplGa3Io *apIo);
 	void SplashWater(eWaterLurkerSplash aType);
-
+	void PlayHuntSound();
+	bool InsidePlayerView();
 	bool PlayerIsDetected();
 	void OnSetActiveEnemySpecific(bool abX) override;
 	void OnDisableTriggers();
@@ -892,6 +939,10 @@ private:
 
 	OhplEn1 *mpEn;
 	tString msSoundScratch;
+	cSoundEntity *mpHuntSound;
+	int mlHuntSoundId;
+	cSoundEntry *mpMindFuckSound;
+	int mlMindFuckSoundId;
 };
 
 class cLuxEnemyLoaderRs : public iLuxEnemyLoader
