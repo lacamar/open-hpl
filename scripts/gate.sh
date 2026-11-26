@@ -336,8 +336,22 @@ if [ -z "$QUICK" ] && { has amnesia || has amfp; }; then
 		(
 			flock 9
 			for g in amnesia amfp; do has "$g" && OPENHPL_SCRATCH_ROOT=$A5SCR scripts/soma-init.sh "$g" > /dev/null 2>> "$OUT/a5-$impl.log"; done
+			for g in amnesia amfp; do
+				has "$g" || continue
+				c=$A5SCR/$g-scratch/.xdg/cache/open-hpl
+				command rm -rf --one-file-system "$c" && mkdir -p "$c"
+				if [ -d "$CACHE/a5-cache-shared/$g" ]; then
+					cp -a "$CACHE/a5-cache-shared/$g/." "$c/"
+				elif [ -d "$CACHE/map-cache-shared/$g" ]; then
+					cp -a "$CACHE/map-cache-shared/$g/." "$c/"
+				fi
+			done
 			A5_GAMES="$(has amnesia && echo amnesia) $(has amfp && echo amfp)" OPENHPL_SCRATCH_ROOT=$A5SCR OHPL_IMPL="$impl" \
 				scripts/a5-all.sh "$OUT" "-$impl" >> "$OUT/a5-$impl.log" 2>&1
+			for g in amnesia amfp; do
+				has "$g" && [ ! -d "$CACHE/a5-cache-shared/$g" ] && mkdir -p "$CACHE/a5-cache-shared/$g" \
+					&& cp -a "$A5SCR/$g-scratch/.xdg/cache/open-hpl/." "$CACHE/a5-cache-shared/$g/"
+			done
 		) 9> "$CACHE/a5.lock"
 	done
 fi
