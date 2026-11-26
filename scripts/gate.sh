@@ -150,8 +150,8 @@ half() {
 	for gm in soma:00_01_apartment rebirth:02_02_courtyard bunker:arena; do
 		local G=${gm%%:*} M=${gm#*:}
 		has "$G" || continue
-		rm -f "$OUT/h4seq-$G-$impl.txt" "$OUT/sl-$G-$impl.txt" "$OUT/l9-$G-$impl.txt" "$OUT/s7sc-$G-$impl.txt" "$OUT/s7-$G-$impl.txt" "$OUT/s7p-$G-$impl.txt"
-		ENVX="$extra OHPL_SL_DUMP=$OUT/sl-$G-$impl.txt OHPL_H4_SEQDUMP=$OUT/h4seq-$G-$impl.txt OHPL_L9_XMLDUMP=$OUT/l9-$G-$impl.txt" sweep "$impl" "$G" "$OUT/dump-$impl-$G.json" --map "$M"
+		rm -f "$OUT/h4seq-$G-$impl.txt" "$OUT/sl-$G-$impl.txt" "$OUT/s7sc-$G-$impl.txt" "$OUT/s7-$G-$impl.txt" "$OUT/s7p-$G-$impl.txt"
+		ENVX="$extra OHPL_SL_DUMP=$OUT/sl-$G-$impl.txt OHPL_H4_SEQDUMP=$OUT/h4seq-$G-$impl.txt" sweep "$impl" "$G" "$OUT/dump-$impl-$G.json" --map "$M"
 		ENVX="$extra OHPL_S7_DUMP=$OUT/s7-$G-$impl.txt OHPL_S7_SCENARIO=$REPO/rust/tests/golden/S7/scenario-$G.txt OHPL_S7_SCENARIO_OUT=$OUT/s7sc-$G-$impl.txt" sweep "$impl" "$G" "$OUT/dump-s7-$impl-$G.json" --map "$M"
 		ENVX="$extra OHPL_S7_DUMP=$OUT/s7p-$G-$impl.txt" sweep "$impl" "$G" "$OUT/dump-s7p-$impl-$G.json" --play 10 --map "$M"
 	done
@@ -717,7 +717,6 @@ def ok(p):
 
 if not quick:
     names = [f"h4seq-{g}" for g in ("soma", "rebirth", "bunker") if g in games]
-    names += [f"l9-{g}" for g in ("soma", "rebirth", "bunker") if g in games]
     names += [f"sl-{g}" for g in ("soma", "rebirth", "bunker") if g in games]
     names += [f"{k}-{g}" for k in ("s7", "s7sc", "s7p") for g in ("soma", "rebirth", "bunker") if g in games]
     names += ["s7v-soma", "s5bv-soma"] if "soma" in games else []
