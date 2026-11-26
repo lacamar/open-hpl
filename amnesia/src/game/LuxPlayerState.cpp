@@ -511,3 +511,412 @@ void iLuxPlayerState::LoadFromSaveDataAfterEnter(cLuxMap *apMap, iLuxPlayerState
 //-----------------------------------------------------------------------
 
 
+
+
+static bool IsDefaultKind(eLuxPlayerState aType)
+{
+	return aType == eLuxPlayerState_Normal || aType == eLuxPlayerState_HandObject || aType == eLuxPlayerState_UseItem;
+}
+
+static bool IsRotateKind(eLuxPlayerState aType)
+{
+	return aType == eLuxPlayerState_InteractSwingDoor || aType == eLuxPlayerState_InteractLever || aType == eLuxPlayerState_InteractWheel;
+}
+
+static bool IsInteractKind(eLuxPlayerState aType)
+{
+	return aType == eLuxPlayerState_InteractGrab || aType == eLuxPlayerState_InteractPush || aType == eLuxPlayerState_InteractSlide || IsRotateKind(aType);
+}
+
+static_assert(alignof(OhplA3Grab) <= 16 && alignof(OhplA3Push) <= 16 && alignof(OhplA3Slide) <= 16 && alignof(OhplA3Rotate) <= 16 &&
+			  alignof(OhplA3Ladder) <= 16 && alignof(OhplA3UseItem) <= 16, "A3 pod alignment");
+static_assert(sizeof(OhplA3Grab) >= sizeof(OhplA3Push) && sizeof(OhplA3Grab) >= sizeof(OhplA3Slide) && sizeof(OhplA3Grab) >= sizeof(OhplA3Rotate) &&
+			  sizeof(OhplA3Grab) >= sizeof(OhplA3Ladder) && sizeof(OhplA3Grab) >= sizeof(OhplA3UseItem), "A3 pod storage");
+
+OhplA3Store::OhplA3Store(eLuxPlayerState aType)
+{
+	switch(aType)
+	{
+	case eLuxPlayerState_UseItem: new(mBuf) OhplA3UseItem{}; break;
+	case eLuxPlayerState_InteractGrab: new(mBuf) OhplA3Grab{}; break;
+	case eLuxPlayerState_InteractPush: new(mBuf) OhplA3Push{}; break;
+	case eLuxPlayerState_InteractSlide: new(mBuf) OhplA3Slide{}; break;
+	case eLuxPlayerState_InteractSwingDoor:
+	case eLuxPlayerState_InteractLever:
+	case eLuxPlayerState_InteractWheel: new(mBuf) OhplA3Rotate{}; break;
+	case eLuxPlayerState_Ladder: new(mBuf) OhplA3Ladder{}; break;
+	default: new(mBuf) OhplA3Plain{}; break;
+	}
+}
+
+cLuxPlayerStateRs::cLuxPlayerStateRs(cLuxPlayer *apPlayer, eLuxPlayerState aType) : OhplA3Store(aType), iLuxPlayerState(apPlayer, aType, Base())
+{
+	if(IsDefaultKind(mType))
+	{
+		cGui *pGui = gpBase->mpEngine->GetGui();
+		mvFocusCrosshairGfx.resize(eLuxFocusCrosshair_LastEnum, NULL);
+		mvFocusCrosshairGfx[eLuxFocusCrosshair_Grab] = pGui->CreateGfxImage("hud_crosshair_over_grab.tga",eGuiMaterial_Alpha);
+		mvFocusCrosshairGfx[eLuxFocusCrosshair_Push] = pGui->CreateGfxImage("hud_crosshair_over_push.tga",eGuiMaterial_Alpha);
+		mvFocusCrosshairGfx[eLuxFocusCrosshair_Ignite] = pGui->CreateGfxImage("hud_crosshair_over_ignite.tga",eGuiMaterial_Alpha);
+		mvFocusCrosshairGfx[eLuxFocusCrosshair_Pick] = pGui->CreateGfxImage("hud_crosshair_over_pick.tga",eGuiMaterial_Alpha);
+		mvFocusCrosshairGfx[eLuxFocusCrosshair_LevelDoor] = pGui->CreateGfxImage("hud_crosshair_over_leveldoor.tga",eGuiMaterial_Alpha);
+		mvFocusCrosshairGfx[eLuxFocusCrosshair_Ladder] = pGui->CreateGfxImage("hud_crosshair_over_ladder.tga",eGuiMaterial_Alpha);
+	}
+	OhplA3Host h = A3HostTable();
+	ohpl_a3_init(mpA3, &h, mType);
+}
+
+cLuxPlayerStateRs::~cLuxPlayerStateRs()
+{
+	ohpl_a3_free(mpA3);
+}
+
+void cLuxPlayerStateRs::OnEnterState(eLuxPlayerState aPrevState)
+{
+	OhplA3Host h = A3HostTable();
+	ohpl_a3_enter(mpA3, &h, aPrevState);
+}
+
+void cLuxPlayerStateRs::OnLeaveState(eLuxPlayerState aNewState)
+{
+	OhplA3Host h = A3HostTable();
+	ohpl_a3_leave(mpA3, &h, aNewState);
+}
+
+void cLuxPlayerStateRs::OnMapLeave(cLuxMap *apMap)
+{
+	if(IsDefaultKind(mType)) ohpl_a3_map_leave(mpA3);
+}
+
+void cLuxPlayerStateRs::Update(float afTimeStep)
+{
+	if(mType == eLuxPlayerState_InteractGrab) return;
+	OhplA3Host h = A3HostTable();
+	ohpl_a3_update(mpA3, &h, afTimeStep);
+}
+
+void cLuxPlayerStateRs::PostUpdate(float afTimeStep)
+{
+	if(mType != eLuxPlayerState_InteractGrab && mType != eLuxPlayerState_InteractPush) return;
+	OhplA3Host h = A3HostTable();
+	ohpl_a3_post_update(mpA3, &h, afTimeStep);
+}
+
+void cLuxPlayerStateRs::OnDraw(cGuiSet *apGuiSet, float afFrameTime)
+{
+	if(mType == eLuxPlayerState_UseItem || IsDefaultKind(mType) == false) return;
+	OhplA3Host h = A3HostTable();
+	ohpl_a3_draw(mpA3, &h, apGuiSet, afFrameTime);
+}
+
+bool cLuxPlayerStateRs::OnDoAction(eLuxPlayerAction aAction, bool abPressed)
+{
+	OhplA3Host h = A3HostTable();
+	return ohpl_a3_do_action(mpA3, &h, aAction, abPressed);
+}
+
+void cLuxPlayerStateRs::OnScroll(float afAmount)
+{
+	if(mType != eLuxPlayerState_InteractGrab) return;
+	OhplA3Host h = A3HostTable();
+	ohpl_a3_scroll(mpA3, &h, afAmount);
+}
+
+bool cLuxPlayerStateRs::OnMove(eCharDir aDir, float afMul)
+{
+	if(mType == eLuxPlayerState_InteractPush || mType == eLuxPlayerState_InteractSlide || mType == eLuxPlayerState_Ladder || IsRotateKind(mType))
+	{
+		OhplA3Host h = A3HostTable();
+		return ohpl_a3_on_move(mpA3, &h, aDir, afMul);
+	}
+	return true;
+}
+
+bool cLuxPlayerStateRs::OnAddYaw(float afAmount)
+{
+	if(mType == eLuxPlayerState_InteractGrab || mType == eLuxPlayerState_InteractSlide || mType == eLuxPlayerState_Ladder || IsRotateKind(mType))
+	{
+		OhplA3Host h = A3HostTable();
+		return ohpl_a3_add_yaw(mpA3, &h, afAmount);
+	}
+	return true;
+}
+
+bool cLuxPlayerStateRs::OnAddPitch(float afAmount)
+{
+	if(mType == eLuxPlayerState_InteractGrab || mType == eLuxPlayerState_InteractSlide || mType == eLuxPlayerState_Ladder || IsRotateKind(mType))
+	{
+		OhplA3Host h = A3HostTable();
+		return ohpl_a3_add_pitch(mpA3, &h, afAmount);
+	}
+	return true;
+}
+
+bool cLuxPlayerStateRs::OnRun(bool abPressed)
+{
+	if(mType != eLuxPlayerState_Ladder) return true;
+	OhplA3Host h = A3HostTable();
+	return ohpl_a3_on_run(mpA3, &h, abPressed);
+}
+
+bool cLuxPlayerStateRs::OnCrouch(bool abPressed)
+{
+	if(mType != eLuxPlayerState_Ladder) return true;
+	OhplA3Host h = A3HostTable();
+	return ohpl_a3_on_crouch(mpA3, &h, abPressed);
+}
+
+bool cLuxPlayerStateRs::OnJump(bool abPressed)
+{
+	if(mType == eLuxPlayerState_Ladder)
+	{
+		OhplA3Host h = A3HostTable();
+		return ohpl_a3_on_jump(mpA3, &h, abPressed);
+	}
+	return mType != eLuxPlayerState_InteractPush && IsRotateKind(mType) == false;
+}
+
+cGuiGfxElement* cLuxPlayerStateRs::GetCrosshair()
+{
+	if(IsDefaultKind(mType) == false) return NULL;
+	OhplA3Host h = A3HostTable();
+	int32_t lCode = ohpl_a3_crosshair(mpA3, &h);
+	if(mType == eLuxPlayerState_UseItem) return lCode == kOhplA3Crosshair_Item ? OhplInvImage(Pod<OhplA3UseItem>().item) : NULL;
+	if(lCode == kOhplA3Crosshair_None) return NULL;
+	if(lCode == kOhplA3Crosshair_Default) return mpDefaultCrosshairGfx;
+	if(lCode == kOhplA3Crosshair_Simple) return mpSimpleInteractCrosshairGfx;
+	if(lCode == kOhplA3Crosshair_Item) return NULL;
+	return mvFocusCrosshairGfx[lCode];
+}
+
+bool cLuxPlayerStateRs::OnDrawCrossHair(cGuiGfxElement *apGfx, const cVector3f &avPos, const cVector2f &avSize)
+{
+	if(mType != eLuxPlayerState_UseItem) return true;
+	OhplA3Host h = A3HostTable();
+	return ohpl_a3_draw_crosshair(mpA3, &h, apGfx, &avPos, &avSize);
+}
+
+void cLuxPlayerStateRs::OnSaveBody(iPhysicsBody *apBody, float &afMass, bool &abCollideCharacter)
+{
+	if(mType == eLuxPlayerState_InteractGrab) ohpl_a3_save_body(mpA3, apBody, &afMass, &abCollideCharacter);
+}
+
+bool cLuxPlayerStateRs::AllowBuoyancy(iPhysicsBody *apBody)
+{
+	if(mType != eLuxPlayerState_InteractGrab) return true;
+	OhplA3Host h = A3HostTable();
+	return ohpl_a3_allow_buoyancy(mpA3, &h, apBody);
+}
+
+void cLuxPlayerStateRs::OnDestroyEntity(iLuxEntity *apEntity)
+{
+	if(IsInteractKind(mType) == false) return;
+	OhplA3Host h = A3HostTable();
+	ohpl_a3_destroy_entity(mpA3, &h, apEntity);
+}
+
+void cLuxPlayerStateRs::OnAttachBodyToStickyArea(iPhysicsBody *apBody)
+{
+	if(IsInteractKind(mType) == false) return;
+	OhplA3Host h = A3HostTable();
+	ohpl_a3_attach_sticky(mpA3, &h, apBody);
+}
+
+float cLuxPlayerStateRs::DrawDebug(cGuiSet *apSet, iFontData *apFont, float afStartY)
+{
+	OhplA3Host h = A3HostTable();
+	return ohpl_a3_draw_debug(mpA3, &h, apSet, apFont, afStartY);
+}
+
+bool cLuxPlayerStateRs::AllowPlayerMenus()
+{
+	return mType != eLuxPlayerState_Ladder;
+}
+
+bool cLuxPlayerStateRs::AllowLantern()
+{
+	return mType != eLuxPlayerState_Ladder;
+}
+
+bool cLuxPlayerStateRs::IsSaved()
+{
+	return mType != eLuxPlayerState_InteractPush && IsRotateKind(mType) == false;
+}
+
+
+kSerializeRustClassV(iLuxPlayerState_DefaultBase_SaveData, iLuxPlayerState_SaveData)
+kSerializeRustClassP(cLuxPlayerState_Normal_SaveData, iLuxPlayerState_DefaultBase_SaveData)
+kSerializeRustClassP(cLuxPlayerState_HandObject_SaveData, iLuxPlayerState_DefaultBase_SaveData)
+kSerializeRustClassP(cLuxPlayerState_UseItem_SaveData, iLuxPlayerState_DefaultBase_SaveData)
+kSerializeRustClassV(iLuxPlayerState_Interact_SaveData, iLuxPlayerState_SaveData)
+kSerializeRustClassP(cLuxPlayerState_InteractGrab_SaveData, iLuxPlayerState_Interact_SaveData)
+kSerializeRustClassP(cLuxPlayerState_InteractPush_SaveData, iLuxPlayerState_Interact_SaveData)
+kSerializeRustClassP(cLuxPlayerState_InteractSlide_SaveData, iLuxPlayerState_Interact_SaveData)
+kSerializeRustClassV(iLuxPlayerState_InteractRotateBase_SaveData, iLuxPlayerState_Interact_SaveData)
+kSerializeRustClassP(cLuxPlayerState_InteractSwingDoor_SaveData, iLuxPlayerState_InteractRotateBase_SaveData)
+kSerializeRustClassP(cLuxPlayerState_InteractLever_SaveData, iLuxPlayerState_InteractRotateBase_SaveData)
+kSerializeRustClassP(cLuxPlayerState_InteractWheel_SaveData, iLuxPlayerState_InteractRotateBase_SaveData)
+kSerializeRustClassP(cLuxPlayerState_Ladder_SaveData, iLuxPlayerState_SaveData)
+
+iLuxPlayerState_SaveData* cLuxPlayerStateRs::CreateSaveData()
+{
+	switch(mType)
+	{
+	case eLuxPlayerState_Normal: return hplNew(cLuxPlayerState_Normal_SaveData, ());
+	case eLuxPlayerState_HandObject: return hplNew(cLuxPlayerState_HandObject_SaveData, ());
+	case eLuxPlayerState_UseItem: return hplNew(cLuxPlayerState_UseItem_SaveData, ());
+	case eLuxPlayerState_InteractGrab: return hplNew(cLuxPlayerState_InteractGrab_SaveData, ());
+	case eLuxPlayerState_InteractPush: return hplNew(cLuxPlayerState_InteractPush_SaveData, ());
+	case eLuxPlayerState_InteractSlide: return hplNew(cLuxPlayerState_InteractSlide_SaveData, ());
+	case eLuxPlayerState_InteractSwingDoor: return hplNew(cLuxPlayerState_InteractSwingDoor_SaveData, ());
+	case eLuxPlayerState_InteractLever: return hplNew(cLuxPlayerState_InteractLever_SaveData, ());
+	case eLuxPlayerState_InteractWheel: return hplNew(cLuxPlayerState_InteractWheel_SaveData, ());
+	default: return hplNew(cLuxPlayerState_Ladder_SaveData, ());
+	}
+}
+
+void cLuxPlayerStateRs::SaveToSaveData(iLuxPlayerState_SaveData *apSaveData)
+{
+	iLuxPlayerState::SaveToSaveData(apSaveData);
+
+	if(IsInteractKind(mType))
+	{
+		iLuxPlayerState_Interact_SaveData *pData = static_cast<iLuxPlayerState_Interact_SaveData*>(apSaveData);
+		if(mpA3->curProp && mpA3->curBody)
+		{
+			pData->mlCurrentBodyId = mpA3->curBody->GetUniqueID();
+			pData->mlCurrentPropId = mpA3->curProp->GetID();
+		}
+		else
+		{
+			pData->mlCurrentPropId = -1;
+			pData->mlCurrentBodyId = -1;
+		}
+		pData->mvCurrentFocusPos = mpA3->curFocusPos;
+	}
+
+	if(mType == eLuxPlayerState_InteractGrab)
+	{
+		cLuxPlayerState_InteractGrab_SaveData *pData = static_cast<cLuxPlayerState_InteractGrab_SaveData*>(apSaveData);
+		OhplA3Grab &g = Pod<OhplA3Grab>();
+		pData->m_mtxBodyRotation = g.bodyRotation;
+		pData->mvLocalBodyOffset = g.localBodyOffset;
+		pData->mfDepth = g.depth;
+		pData->mfMaxDistance = g.maxDistance;
+	}
+	else if(mType == eLuxPlayerState_Ladder)
+	{
+		cLuxPlayerState_Ladder_SaveData *pData = static_cast<cLuxPlayerState_Ladder_SaveData*>(apSaveData);
+		OhplA3Ladder &l = Pod<OhplA3Ladder>();
+		pData->mlLadderID = l.ladder ? l.ladder->GetID() : -1;
+		pData->mlState = l.state;
+		pData->mvStartPosition = l.startPosition;
+		pData->mfTimeCount = l.timeCount;
+		pData->mvCharPosition = l.charPosition;
+		pData->mvGoalPos = l.goalPos;
+		pData->mvGoalRot = l.goalRot;
+		pData->mvPosAdd = l.posAdd;
+		pData->mvRotAdd = l.rotAdd;
+		pData->mfMoveMul = l.moveMul;
+		pData->mfUpSpeed = l.upSpeed;
+		pData->mfDownSpeed = l.downSpeed;
+		pData->mfStepLength = l.stepLength;
+		pData->mfStepCount = l.stepCount;
+		pData->mbPlayedSound = l.playedSound;
+		pData->mfPitchMaxLimit = l.pitchMaxLimit;
+		pData->mfPitchMinLimit = l.pitchMinLimit;
+		pData->mfLeaveAtTopCount = l.leaveAtTop;
+		pData->mbLanternDrawn = l.lanternDrawn;
+	}
+}
+
+void cLuxPlayerStateRs::LoadFromSaveDataBeforeEnter(cLuxMap *apMap, iLuxPlayerState_SaveData *apSaveData)
+{
+	if(IsInteractKind(mType))
+	{
+		iLuxPlayerState_Interact_SaveData *pData = static_cast<iLuxPlayerState_Interact_SaveData*>(apSaveData);
+
+		iPhysicsBody *pFoucsBody = NULL;
+		iLuxEntity *pEntity = apMap->GetEntityByID(pData->mlCurrentPropId);
+		if(pEntity && pEntity->GetEntityType() == eLuxEntityType_Prop)
+		{
+			iLuxProp *pProp = static_cast<iLuxProp*>(pEntity);
+			pFoucsBody = pProp->GetBodyFromID(pData->mlCurrentBodyId);
+			if(pFoucsBody==NULL)
+			{
+				Error("Could not load body with id %d in prop '%s'\n", pData->mlCurrentBodyId, mpA3->curProp->GetName().c_str());
+			}
+		}
+		else
+		{
+			Error("Could not find prop with id %d\n", pData->mlCurrentPropId);
+		}
+
+		if(pFoucsBody)
+		{
+			cLuxPlayerStateVars::SetupInteraction(pFoucsBody, mpA3->curFocusPos);
+		}
+	}
+	else if(mType == eLuxPlayerState_Ladder)
+	{
+		cLuxPlayerState_Ladder_SaveData *pData = static_cast<cLuxPlayerState_Ladder_SaveData*>(apSaveData);
+		OhplA3Ladder &l = Pod<OhplA3Ladder>();
+		iLuxEntity *pEntity = gpBase->mpMapHandler->GetCurrentMap()->GetEntityByID(pData->mlLadderID,eLuxEntityType_Area, eLuxAreaType_Ladder);
+		if(pEntity)
+		{
+			l.ladder = static_cast<cLuxAreaRs*>(pEntity);
+		}
+		l.startPosition = pData->mvStartPosition;
+		cLuxPlayerStateVars::SetupLadder(l.ladder, l.startPosition);
+	}
+}
+
+void cLuxPlayerStateRs::LoadFromSaveDataAfterEnter(cLuxMap *apMap, iLuxPlayerState_SaveData *apSaveData)
+{
+	iLuxPlayerState::LoadFromSaveDataAfterEnter(apMap, apSaveData);
+
+	if(mType == eLuxPlayerState_InteractGrab)
+	{
+		cLuxPlayerState_InteractGrab_SaveData *pData = static_cast<cLuxPlayerState_InteractGrab_SaveData*>(apSaveData);
+		OhplA3Grab &g = Pod<OhplA3Grab>();
+		g.bodyRotation = pData->m_mtxBodyRotation;
+		g.localBodyOffset = pData->mvLocalBodyOffset;
+		g.depth = pData->mfDepth;
+		g.maxDistance = pData->mfMaxDistance;
+	}
+	else if(mType == eLuxPlayerState_Ladder)
+	{
+		cLuxPlayerState_Ladder_SaveData *pData = static_cast<cLuxPlayerState_Ladder_SaveData*>(apSaveData);
+		OhplA3Ladder &l = Pod<OhplA3Ladder>();
+		l.state = pData->mlState;
+		l.timeCount = pData->mfTimeCount;
+		l.charPosition = pData->mvCharPosition;
+		l.goalPos = pData->mvGoalPos;
+		l.goalRot = pData->mvGoalRot;
+		l.posAdd = pData->mvPosAdd;
+		l.rotAdd = pData->mvRotAdd;
+		l.moveMul = pData->mfMoveMul;
+		l.upSpeed = pData->mfUpSpeed;
+		l.downSpeed = pData->mfDownSpeed;
+		l.stepLength = pData->mfStepLength;
+		l.stepCount = pData->mfStepCount;
+		l.playedSound = pData->mbPlayedSound;
+		l.pitchMaxLimit = pData->mfPitchMaxLimit;
+		l.pitchMinLimit = pData->mfPitchMinLimit;
+		l.leaveAtTop = pData->mfLeaveAtTopCount;
+		l.lanternDrawn = pData->mbLanternDrawn;
+		if(l.state > 0)
+		{
+			SetupHeadTurnLimits();
+		}
+	}
+}
+
+void cLuxPlayerStateRs::SetupHeadTurnLimits()
+{
+	cCamera *pCam = mpPlayer->GetCamera();
+	float vLimits[4];
+	ohpl_ga2b_ladder_head_limits(pCam->GetYaw(), pCam->GetPitch(), vLimits);
+	pCam->SetPitchLimits(vLimits[0], vLimits[1]);
+	pCam->SetYawLimits(vLimits[2], vLimits[3]);
+}

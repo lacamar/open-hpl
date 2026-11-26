@@ -154,14 +154,186 @@ protected:
 //----------------------------------------------
 
 
-inline int32_t OhplGa2bActOf(eLuxPlayerAction aAction)
+
+//----------------------------------------------
+
+class iLuxPlayerState_DefaultBase_SaveData : public iLuxPlayerState_SaveData
 {
-	if(aAction == eLuxPlayerAction_Holster) return kOhplGa2bActHolster;
-	if(aAction == eLuxPlayerAction_Attack) return kOhplGa2bActAttack;
-	if(aAction == eLuxPlayerAction_Interact) return kOhplGa2bActInteract;
-	if(aAction == eLuxPlayerAction_Lantern) return kOhplGa2bActLantern;
-	return kOhplGa2bActOther;
-}
+	kSerializableClassInit(iLuxPlayerState_DefaultBase_SaveData)
+public:
+
+};
+
+class cLuxPlayerState_Normal_SaveData : public iLuxPlayerState_DefaultBase_SaveData
+{
+	kSerializableClassInit(cLuxPlayerState_Normal_SaveData)
+public:
+
+};
+
+class cLuxPlayerState_HandObject_SaveData : public iLuxPlayerState_DefaultBase_SaveData
+{
+	kSerializableClassInit(cLuxPlayerState_HandObject_SaveData)
+public:
+
+};
+
+class cLuxPlayerState_UseItem_SaveData : public iLuxPlayerState_DefaultBase_SaveData
+{
+	kSerializableClassInit(cLuxPlayerState_UseItem_SaveData)
+public:
+
+};
+
+class iLuxPlayerState_Interact_SaveData : public iLuxPlayerState_SaveData
+{
+	kSerializableClassInit(iLuxPlayerState_Interact_SaveData)
+public:
+	int mlCurrentPropId;
+	int mlCurrentBodyId;
+	cVector3f mvCurrentFocusPos;
+};
+
+class cLuxPlayerState_InteractGrab_SaveData : public iLuxPlayerState_Interact_SaveData
+{
+	kSerializableClassInit(cLuxPlayerState_InteractGrab_SaveData)
+public:
+	cMatrixf m_mtxBodyRotation;
+	cVector3f mvLocalBodyOffset;
+	float mfDepth;
+	float mfMaxDistance;
+};
+
+class cLuxPlayerState_InteractPush_SaveData : public iLuxPlayerState_Interact_SaveData
+{
+	kSerializableClassInit(cLuxPlayerState_InteractPush_SaveData)
+public:
+
+};
+
+class cLuxPlayerState_InteractSlide_SaveData : public iLuxPlayerState_Interact_SaveData
+{
+	kSerializableClassInit(cLuxPlayerState_InteractSlide_SaveData)
+public:
+};
+
+class iLuxPlayerState_InteractRotateBase_SaveData : public iLuxPlayerState_Interact_SaveData
+{
+	kSerializableClassInit(iLuxPlayerState_InteractRotateBase_SaveData)
+public:
+
+};
+
+class cLuxPlayerState_InteractSwingDoor_SaveData : public iLuxPlayerState_InteractRotateBase_SaveData
+{
+	kSerializableClassInit(cLuxPlayerState_InteractSwingDoor_SaveData)
+public:
+
+};
+
+class cLuxPlayerState_InteractLever_SaveData : public iLuxPlayerState_InteractRotateBase_SaveData
+{
+	kSerializableClassInit(cLuxPlayerState_InteractLever_SaveData)
+public:
+
+};
+
+class cLuxPlayerState_InteractWheel_SaveData : public iLuxPlayerState_InteractRotateBase_SaveData
+{
+	kSerializableClassInit(cLuxPlayerState_InteractWheel_SaveData)
+public:
+
+};
+
+class cLuxPlayerState_Ladder_SaveData : public iLuxPlayerState_SaveData
+{
+	kSerializableClassInit(cLuxPlayerState_Ladder_SaveData)
+public:
+	int mlState;
+	cVector3f mvStartPosition;
+
+	int mlLadderID;
+
+	float mfTimeCount;
+
+	cVector3f mvCharPosition;
+
+	cVector3f mvGoalPos;
+	cVector3f mvGoalRot;
+
+	cVector3f mvPosAdd;
+	cVector3f mvRotAdd;
+
+	float mfMoveMul;
+
+	float mfUpSpeed;
+	float mfDownSpeed;
+
+	float mfStepLength;
+	float mfStepCount;
+	bool mbPlayedSound;
+
+	float mfPitchMaxLimit;
+	float mfPitchMinLimit;
+
+	float mfLeaveAtTopCount;
+
+	bool mbLanternDrawn;
+};
+
+//----------------------------------------------
+
+class OhplA3Store
+{
+protected:
+	explicit OhplA3Store(eLuxPlayerState aType);
+	OhplA3Base *Base(){ return reinterpret_cast<OhplA3Base*>(mBuf); }
+	template<class T> T &Pod(){ return *reinterpret_cast<T*>(mBuf); }
+private:
+	alignas(16) unsigned char mBuf[sizeof(OhplA3Grab)];
+};
+
+//----------------------------------------------
+
+class cLuxPlayerStateRs : private OhplA3Store, public iLuxPlayerState
+{
+public:
+	cLuxPlayerStateRs(cLuxPlayer *apPlayer, eLuxPlayerState aType);
+	virtual ~cLuxPlayerStateRs();
+
+	void OnEnterState(eLuxPlayerState aPrevState);
+	void OnLeaveState(eLuxPlayerState aNewState);
+	void OnMapLeave(cLuxMap *apMap);
+	void Update(float afTimeStep);
+	void PostUpdate(float afTimeStep);
+	void OnDraw(cGuiSet *apGuiSet, float afFrameTime);
+	bool OnDoAction(eLuxPlayerAction aAction, bool abPressed);
+	void OnScroll(float afAmount);
+	bool OnMove(eCharDir aDir, float afMul);
+	bool OnAddYaw(float afAmount);
+	bool OnAddPitch(float afAmount);
+	bool OnRun(bool abPressed);
+	bool OnCrouch(bool abPressed);
+	bool OnJump(bool abPressed);
+	cGuiGfxElement* GetCrosshair();
+	bool OnDrawCrossHair(cGuiGfxElement *apGfx, const cVector3f &avPos, const cVector2f &avSize);
+	void OnSaveBody(iPhysicsBody *apBody, float &afMass, bool &abCollideCharacter);
+	bool AllowBuoyancy(iPhysicsBody *apBody);
+	void OnDestroyEntity(iLuxEntity *apEntity);
+	void OnAttachBodyToStickyArea(iPhysicsBody *apBody);
+	float DrawDebug(cGuiSet *apSet, iFontData *apFont, float afStartY);
+	bool AllowPlayerMenus();
+	bool AllowLantern();
+
+	bool IsSaved();
+	iLuxPlayerState_SaveData* CreateSaveData();
+	void SaveToSaveData(iLuxPlayerState_SaveData *apSaveData);
+	void LoadFromSaveDataBeforeEnter(cLuxMap *apMap, iLuxPlayerState_SaveData *apSaveData);
+	void LoadFromSaveDataAfterEnter(cLuxMap *apMap, iLuxPlayerState_SaveData *apSaveData);
+
+private:
+	void SetupHeadTurnLimits();
+};
 
 //----------------------------------------------
 

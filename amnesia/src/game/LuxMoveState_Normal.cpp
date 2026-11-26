@@ -126,17 +126,13 @@ cLuxMoveState_Normal::cLuxMoveState_Normal(cLuxPlayer *apPlayer) : iLuxMoveState
 	mfMinHitGroundBounceSpeed = gpBase->mpGameCfg->GetFloat("Player_Movement_Normal","MinHitGroundBounceSpeed",0);
 
 	////////////////////////////
-	// Set up ledge climbing
+	// Set up fall damage
 	mfMaxClimbLedgeCount =  1.0f / gpBase->mpGameCfg->GetFloat("Player_Movement_ClimbLedge","CheckUpdatesPerSecond",0);
-
 	mfClimbLedgeCheckDistForward = gpBase->mpGameCfg->GetFloat("Player_Movement_ClimbLedge","ClimbLedgeCheckDistForward",0);
 	mfClimbLedgeCheckDistFromTop = gpBase->mpGameCfg->GetFloat("Player_Movement_ClimbLedge","ClimbLedgeCheckDistFromTop",0);
 	mfClimbLedgeCheckDistTopToEnd = gpBase->mpGameCfg->GetFloat("Player_Movement_ClimbLedge","ClimbLedgeCheckDistTopToEnd",0);
 	mfClimbLedgeMaxPushDist = gpBase->mpGameCfg->GetFloat("Player_Movement_ClimbLedge","CheckMaxPushDist",0);
 
-
-	////////////////////////////
-	// Set up fall damage
 	mfFallDamageBounceSizeMul = gpBase->mpGameCfg->GetFloat("Player_General","FallDamageBounceSizeMul",0);
 	mfFallDamageBounceSpeedMul = gpBase->mpGameCfg->GetFloat("Player_General","FallDamageBounceSpeedMul",0);
 
@@ -194,7 +190,6 @@ void cLuxMoveState_Normal::OnEnterState(eLuxMoveState aPrevState)
 	mbWasMoving = false;
 	mbWasOnGround = false;
 
-	mfClimbLedgeCount = 0;
 
 	mbHeadGroundBounceActive = false;
 	mfHeadGroundBounce = 0;
@@ -228,10 +223,6 @@ void cLuxMoveState_Normal::OnLeaveState(eLuxMoveState aNewState)
 
 void cLuxMoveState_Normal::OnUpdate(float afTimeStep)
 {
-	////////////////////////////
-	// Check if there is any ledge up ahead.
-	if(UpdateLedgeCheck(afTimeStep)) return;
-
 	////////////////////////////
 	// Update movement related stuff
 	UpdateMovement(afTimeStep);
@@ -321,20 +312,6 @@ void cLuxMoveState_Normal::Jump()
 	pCharBody->AddForce(cVector3f(0, fStartForce,0));
 	mbJumping = true;
 	mfJumpCount = 0;
-}
-
-//-----------------------------------------------------------------------
-
-void cLuxMoveState_Normal::OnDraw(float afFrameTime)
-{
-	return;//Skip for now! Have some special thingy for this!
-	float fY = 70;
-	gpBase->mpGameDebugSet->DrawFont(gpBase->mpDefaultFont, cVector3f(5,70,0),12,cColor(1,1),
-								_W("Crouch: %d Running: %d JumpCount: %f\n"),mbCrouching,mbRunning,mfJumpCount);
-	fY+=13;
-	gpBase->mpGameDebugSet->DrawFont(gpBase->mpDefaultFont, cVector3f(5,fY,0),12,cColor(1,1),
-								_W("Bob: %ls (%f). Bounce: %f\n"),cString::To16Char(mvHeadBob.ToString()).c_str(), cMath::ToDeg(cMath::Wrap(mfHeadBobCount,0, k2Pif)),
-											mfHeadGroundBounce);
 }
 
 //-----------------------------------------------------------------------
@@ -517,109 +494,6 @@ void cLuxMoveState_Normal::UpdateHeadBob(float afTimeStep)
 	mpPlayer->SetHeadPosAdd(eLuxHeadPosAdd_Bob,mvHeadBob);
 }
 
-
-//-----------------------------------------------------------------------
-
-bool cLuxMoveState_Normal::UpdateLedgeCheck(float afTimeStep)
-{
-	//////////////////////////////
-	// Skipping this for now! It messes up puzzles too much!
-	return false;
-
-	iCharacterBody *pCharBody = mpPlayer->GetCharacterBody();
-
-	////////////////////////////
-	//Check player is in the air and pressing jump
-	if(pCharBody->IsOnGround() || mpPlayer->IsPressingJump()==false)
-	{
-		mfClimbLedgeCount =0;
-		return false;
-	}
-
-	////////////////////////////
-	//Check so counter is right
-	mfClimbLedgeCount -= afTimeStep;
-	if(mfClimbLedgeCount > 0) return false;
-	
-	mfClimbLedgeCount = mfMaxClimbLedgeCount;
-	
-	///////////////////////////////
-	//Get the position for the ray
-	//TODO: Should start a little bit above center, (var is specified in config!)
-	cVector3f vStartPos = 	pCharBody->GetFeetPosition() + 
-							cVector3f(0,pCharBody->GetSize().y - mfClimbLedgeCheckDistFromTop,0) + 
-							pCharBody->GetForward()* (pCharBody->GetSize().x*0.5f + mfClimbLedgeCheckDistForward);
-		
-	cVector3f vStartPosAdd = cVector3f(0, -mfClimbLedgeCheckDistTopToEnd, 0);
-
-	//////////////////////////////
-	// Cast the ray and check if there is some ground ahead.
-	float fMinDistance =1000000.0f;
-	cVector3f vRayStart[3];
-	vRayStart[0] = vStartPos;
-	vRayStart[1] = vStartPos + pCharBody->GetRight() * pCharBody->GetSize().x/4;
-	vRayStart[2] = vStartPos - pCharBody->GetRight() * pCharBody->GetSize().x/4;
-	
-	bool bIntersection = false;
-	for(int i=0; i<3; ++i)
-	{
-		float fDistance;
-		if(pCharBody->CheckRayIntersection(vRayStart[i], vRayStart[i]+vStartPosAdd, &fDistance, NULL))
-		{
-			bIntersection = true;
-			if(fDistance < fMinDistance) fMinDistance = fDistance;
-		}
-	}
-	
-	if(bIntersection== false) return false;
-
-	//////////////////////////////
-	// Check if the new position works
-	
-	//Set up variables
-	cVector3f vFeetPos = vStartPos - cVector3f(0,fMinDistance-0.01f,0);
-	cVector3f vPushBack=0;
-	
-	//Check if fit
-	bool bFitting = pCharBody->CheckCharacterFits(vFeetPos, true,-1, &vPushBack);
-
-	//Check if the character will fit after applying push back vector.
-	if(	bFitting==false && vPushBack.y > 0 && vPushBack.Length() <= mfClimbLedgeMaxPushDist)
-	{
-		bFitting = pCharBody->CheckCharacterFits(vFeetPos + vPushBack, true);
-		if(bFitting) vFeetPos += vPushBack;
-    }
-
-	//Check if crouching works
-	if( bFitting==false && mbCrouching==false)
-	{
-		bFitting = pCharBody->CheckCharacterFits(vFeetPos, true,1);
-		if(bFitting) SetCrouch(true);
-	}
-	
-	if(bFitting == false) return false;	
-	
-	//////////////////////////////////////
-	// Player fits! Set up stuff
-
-	//Find out how much the new old position differs from the new one and then translate this into
-	// the local space of the character and set that as a head position add.
-	//This so that it will be possible to fade to the new positon.
-	cVector3f vPosDifference = pCharBody->GetFeetPosition() - vFeetPos;
-	cVector3f vDiff =0;
-	vDiff.y = vPosDifference.y;
-	vDiff.z = cMath::Vector3Dot(pCharBody->GetForward(),vPosDifference);
-	vDiff.x = cMath::Vector3Dot(pCharBody->GetRight(),vPosDifference);
-	mpPlayer->SetHeadPosAdd(eLuxHeadPosAdd_ClimbLedge, vDiff);
-	
-	//Set the new position
-	pCharBody->SetFeetPosition(vFeetPos);
-	
-	//Change the move state
-	mpPlayer->ChangeMoveState(eLuxMoveState_ClimbLedge);
-
-	return false;
-}
 
 //-----------------------------------------------------------------------
 

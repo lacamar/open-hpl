@@ -25,21 +25,12 @@
 #include "LuxMapHandler.h"
 #include "LuxHelpFuncs.h"
 
-#include "LuxPlayerState_Normal.h"
-#include "LuxPlayerState_HandObject.h"
-#include "LuxPlayerState_UseItem.h"
-#include "LuxPlayerState_InteractGrab.h"
-#include "LuxPlayerState_InteractPush.h"
-#include "LuxPlayerState_InteractSlide.h"
-#include "LuxPlayerState_InteractSwingDoor.h"
-#include "LuxPlayerState_InteractLever.h"
-#include "LuxPlayerState_InteractWheel.h"
-#include "LuxPlayerState_Ladder.h"
 #include "LuxHintHandler.h"
 #include "LuxEffectHandler.h"
 
 #include "LuxEntity.h"
 
+#include "LuxPlayerState.h"
 #include "LuxMoveState_Normal.h"
 #include "LuxMoveState_ClimbLedge.h"
 
@@ -115,16 +106,13 @@ cLuxPlayer::cLuxPlayer() : iLuxUpdateable("LuxPlayer"), iLuxCollideCallbackConta
 	// Create states
 	mvStates.resize(eLuxPlayerState_LastEnum);
 
-	mvStates[eLuxPlayerState_Normal] = hplNew( cLuxPlayerState_Normal, (this) );
-	mvStates[eLuxPlayerState_HandObject] = hplNew( cLuxPlayerState_HandObject, (this) );
-	mvStates[eLuxPlayerState_UseItem] = hplNew( cLuxPlayerState_UseItem, (this) );
-	mvStates[eLuxPlayerState_InteractGrab] = hplNew( cLuxPlayerState_InteractGrab, (this) );
-	mvStates[eLuxPlayerState_InteractPush] = hplNew( cLuxPlayerState_InteractPush, (this) );
-	mvStates[eLuxPlayerState_InteractSlide] = hplNew( cLuxPlayerState_InteractSlide, (this) );
-	mvStates[eLuxPlayerState_InteractSwingDoor] = hplNew( cLuxPlayerState_InteractSwingDoor, (this) );
-	mvStates[eLuxPlayerState_InteractLever] = hplNew( cLuxPlayerState_InteractLever, (this) );
-	mvStates[eLuxPlayerState_InteractWheel] = hplNew( cLuxPlayerState_InteractWheel, (this) );
-	mvStates[eLuxPlayerState_Ladder] = hplNew( cLuxPlayerState_Ladder, (this) );
+	const eLuxPlayerState vCreateOrder[] = { eLuxPlayerState_Normal, eLuxPlayerState_HandObject, eLuxPlayerState_UseItem, eLuxPlayerState_InteractGrab,
+		eLuxPlayerState_InteractPush, eLuxPlayerState_InteractSlide, eLuxPlayerState_InteractSwingDoor, eLuxPlayerState_InteractLever,
+		eLuxPlayerState_InteractWheel, eLuxPlayerState_Ladder };
+	for(eLuxPlayerState state : vCreateOrder)
+	{
+		mvStates[state] = hplNew( cLuxPlayerStateRs, (this, state) );
+	}
 
 	//////////////////////////////////
 	// Create move states
