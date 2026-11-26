@@ -1,5 +1,6 @@
 #include "SomaBase.h"
 #include "RustSomaAgentS4.h"
+#include "RustSomaHc.h"
 #include "RustSomaSave.h"
 #include "SomaPostEffects.h"
 #include "SomaSound.h"
@@ -86,49 +87,6 @@ static bool CachedTranspileHpslToGlsl(const tString &asHpsl, eGpuShaderType aTyp
 	if (std::ofstream(sTmp.c_str(), std::ios::binary) << sStamp << asGlsl)
 		rename(sTmp.c_str(), sFile.c_str());
 	return true;
-}
-
-static void cSomaBase_HeadlessCmd_CameraState(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-	if(pBase->GetDebugCamera() == NULL)
-	{
-		aResp.SetError("no camera yet");
-		return;
-	}
-
-	const cVector3f &vPos = pBase->GetDebugCamera()->GetPosition();
-	aResp.Set("pos_x", vPos.x);
-	aResp.Set("pos_y", vPos.y);
-	aResp.Set("pos_z", vPos.z);
-	aResp.Set("pitch", pBase->GetDebugCamera()->GetPitch());
-	aResp.Set("yaw", pBase->GetDebugCamera()->GetYaw());
-	aResp.Set("fps", pBase->mpEngine->GetFPS());
-	aResp.Set("fov_deg", cMath::ToDeg(pBase->GetDebugCamera()->GetFOV()));
-}
-
-static void cSomaBase_HeadlessCmd_PlayerState(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaLuxPlayer *pPlayer = cSomaLuxPlayer::Get();
-	if (pPlayer == NULL)
-	{
-		aResp.SetError("no script player");
-		return;
-	}
-	aResp.Set("active", pPlayer->IsActive());
-	aResp.Set("state", pPlayer->GetState() ? pPlayer->GetState()->msName : tString(""));
-	aResp.Set("move_state", pPlayer->GetMoveState() ? pPlayer->GetMoveState()->msName : tString(""));
-	aResp.Set("health", pPlayer->Health());
-	if (iCharacterBody *pBody = pPlayer->GetCharacterBody())
-	{
-		cVector3f v = pBody->GetFeetPosition();
-		aResp.Set("feet_x", v.x);
-		aResp.Set("feet_y", v.y);
-		aResp.Set("feet_z", v.z);
-		aResp.Set("yaw", pBody->GetYaw());
-		aResp.Set("on_ground", pBody->IsOnGround());
-		aResp.Set("max_fwd_speed", pBody->GetMaxPositiveMoveSpeed(eCharDir_Forward));
-	}
 }
 
 static void cSomaBase_HeadlessCmd_LuxEntity(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
@@ -324,38 +282,6 @@ static void cSomaBase_HeadlessCmd_SoundStats(void *apUserData, const cHeadlessRe
 									  (ohpl_sndch_read(pSong->mpStream, OhplSndCh_Paused) != 0 ? " paused" : ""));
 }
 
-static void cSomaBase_HeadlessCmd_StubReport(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	std::vector<std::pair<int, std::string>> v;
-	for (auto &it : cSomaScriptApi::GetStubCallCounts())
-		v.push_back(std::make_pair(it.second, it.first));
-	std::sort(v.rbegin(), v.rend());
-	tString sOut;
-	for (int i = 0; i < (int)v.size() && i < aReq.GetInt("n", 60); ++i)
-		sOut += cString::ToString(v[i].first) + " " + v[i].second + "\n";
-	aResp.Set("count", (int)v.size());
-	aResp.Set("stubs", sOut);
-}
-
-// on=1 starts (and clears) collection, then report by inclusive time
-static void cSomaBase_HeadlessCmd_ScriptProfile(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaScriptRuntime *pRt = cSomaScriptRuntime::Get();
-	if (aReq.GetInt("on", 0))
-	{
-		pRt->mmapProfile.clear();
-		pRt->mbProfile = true;
-	}
-	std::vector<std::pair<std::pair<double, int>, std::string>> v;
-	for (auto &it : pRt->mmapProfile)
-		v.push_back(std::make_pair(it.second, it.first));
-	std::sort(v.rbegin(), v.rend());
-	tString sOut;
-	for (int i = 0; i < (int)v.size() && i < aReq.GetInt("n", 30); ++i)
-		sOut += cString::ToString((float)(v[i].first.first * 1000), 1) + "ms " + cString::ToString(v[i].first.second) + " " + v[i].second + "\n";
-	aResp.Set("profile", sOut);
-}
-
 static void cSomaBase_HeadlessCmd_BodyContacts(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
 {
 	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
@@ -396,106 +322,6 @@ static void cSomaBase_HeadlessCmd_BodyContacts(void *apUserData, const cHeadless
 		}
 	}
 	aResp.Set("contacts", sOut);
-}
-
-static void cSomaBase_HeadlessCmd_PhysicsStats(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	if (pMap == NULL)
-	{
-		aResp.SetError("no map");
-		return;
-	}
-	int lStatic = 0, lDynamic = 0, lAwake = 0, lChar = 0;
-	std::vector<std::pair<float, tString>> vAwake;
-	std::map<tString, int> mapStatic;
-	cPhysicsBodyIterator it = pMap->GetWorld()->GetPhysicsWorld()->GetBodyIterator();
-	while (it.HasNext())
-	{
-		iPhysicsBody *pBody = it.Next();
-		if (pBody->IsCharacter())
-			++lChar;
-		else if (pBody->GetMass() == 0)
-		{
-			++lStatic;
-			tString sName = pBody->GetName();
-			sName.erase(sName.find_last_not_of("0123456789_") + 1);
-			++mapStatic[sName];
-		}
-		else
-		{
-			++lDynamic;
-			if (pBody->GetEnabled())
-			{
-				++lAwake;
-				vAwake.push_back(std::make_pair(pBody->GetLinearVelocity().Length() + pBody->GetAngularVelocity().Length(), pBody->GetName()));
-			}
-		}
-	}
-	std::sort(vAwake.rbegin(), vAwake.rend());
-	tString sOut;
-	for (size_t i = 0; i < vAwake.size() && i < (size_t)aReq.GetInt("n", 20); ++i)
-		sOut += cString::ToString(vAwake[i].first) + " " + vAwake[i].second + "\n";
-	aResp.Set("static", lStatic);
-	aResp.Set("dynamic", lDynamic);
-	aResp.Set("awake", lAwake);
-	aResp.Set("character", lChar);
-	aResp.Set("awake_top", sOut);
-	std::vector<std::pair<int, tString>> vStatic;
-	for (auto &[sName, lCount] : mapStatic)
-		vStatic.push_back(std::make_pair(lCount, sName));
-	std::sort(vStatic.rbegin(), vStatic.rend());
-	sOut = "";
-	for (size_t i = 0; i < vStatic.size() && i < (size_t)aReq.GetInt("n", 20); ++i)
-		sOut += cString::ToString(vStatic[i].first) + " " + vStatic[i].second + "\n";
-	aResp.Set("static_top", sOut);
-}
-
-static void cSomaBase_HeadlessCmd_Raycast(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	if (pMap == NULL)
-	{
-		aResp.SetError("no map");
-		return;
-	}
-	cVector3f vFrom(aReq.GetFloat("x", 0), aReq.GetFloat("y", 0), aReq.GetFloat("z", 0));
-	cVector3f vTo(aReq.GetFloat("x2", vFrom.x), aReq.GetFloat("y2", vFrom.y - 10), aReq.GetFloat("z2", vFrom.z));
-	std::map<iPhysicsBody *, tString> mapOwner;
-	for (cSomaLuxEntity *pEnt : pMap->GetEntities())
-		for (iPhysicsBody *pBody : pEnt->mvBodies)
-			mapOwner[pBody] = pEnt->GetName();
-	struct cHits : iPhysicsRayCallback
-	{
-		std::vector<std::pair<float, iPhysicsBody *>> mvHits;
-		bool OnIntersect(iPhysicsBody *pBody, cPhysicsRayParams *apParams) override
-		{
-			mvHits.push_back(std::make_pair(apParams->mfDist, pBody));
-			return true;
-		}
-	} hits;
-	pMap->GetWorld()->GetPhysicsWorld()->CastRay(&hits, vFrom, vTo, true, false, false, aReq.GetInt("prefilter", 1) != 0);
-	std::sort(hits.mvHits.begin(), hits.mvHits.end());
-	tString sOut;
-	for (auto &h : hits.mvHits)
-		sOut += cString::ToString(h.first) + " " + h.second->GetName() + " entity=" + mapOwner[h.second] + " mass=" +
-				cString::ToString(h.second->GetMass()) + " collide=" + cString::ToString(h.second->GetCollide()) +
-				" char=" + cString::ToString(h.second->GetCollideCharacter()) + "\n";
-	aResp.Set("hits", sOut);
-	if (aReq.GetInt("bodies", 0) == 0)
-		return;
-	cVector3f vMin = cMath::Vector3Min(vFrom, vTo), vMax = cMath::Vector3Max(vFrom, vTo);
-	sOut = "";
-	cPhysicsBodyIterator it = pMap->GetWorld()->GetPhysicsWorld()->GetBodyIterator();
-	while (it.HasNext())
-	{
-		iPhysicsBody *pBody = it.Next();
-		cBoundingVolume *pBV = pBody->GetBoundingVolume();
-		if (cMath::CheckAABBIntersection(vMin, vMax, pBV->GetMin(), pBV->GetMax()))
-			sOut += pBody->GetName() + " active=" + cString::ToString(pBody->IsActive()) + " collide=" + cString::ToString(pBody->GetCollide()) +
-					" bv=" + pBV->GetMin().ToString() + ".." + pBV->GetMax().ToString() + "\n";
-	}
-	aResp.Set("bodies", sOut);
 }
 
 static tString GridNavPath(const cVector3f &vStart, const cVector3f &avGoal, int alMaxExpand)
@@ -545,64 +371,6 @@ static tString GridNavPath(const cVector3f &vStart, const cVector3f &avGoal, int
 	probe.mpPhys->DestroyShape(probe.mpCrouch);
 	probe.mpPhys->DestroyShape(probe.mpSlab);
 	return sOut;
-}
-
-static void cSomaBase_HeadlessCmd_NavPath(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cVector3f vFrom(aReq.GetFloat("x", 0), aReq.GetFloat("y", 0), aReq.GetFloat("z", 0));
-	cVector3f vTo(aReq.GetFloat("x2", 0), aReq.GetFloat("y2", 0), aReq.GetFloat("z2", 0));
-	tString sPath = aReq.GetString("grid", "") == "1" ? "" : SomaNavPath(vFrom, vTo);
-	if (sPath.empty())
-		sPath = GridNavPath(vFrom, vTo, aReq.GetInt("max", 200000));
-	aResp.Set("path", sPath);
-}
-
-static void cSomaBase_HeadlessCmd_ScriptExec(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaScriptRuntime *pRuntime = cSomaScriptRuntime::Get();
-	if (pRuntime == NULL)
-	{
-		aResp.SetError("no script runtime");
-		return;
-	}
-	std::string sError;
-	gsSomaExecOutput.clear();
-	bool bOk = pRuntime->Exec(aReq.GetString("code", ""), aReq.GetString("module", ""), sError);
-	aResp.Set("output", gsSomaExecOutput);
-	if (bOk == false)
-		aResp.SetError(sError);
-}
-
-static std::string gsTickCode, gsTickModule, gsTickOutput;
-static int glTickSteps = 0, glTickStep = 0;
-
-void SomaScriptTick()
-{
-	if (glTickStep >= glTickSteps)
-		return;
-	std::string sError;
-	gsSomaExecOutput.clear();
-	if (cSomaScriptRuntime::Get()->Exec("int n = " + std::to_string(glTickStep++) + ";\n" + gsTickCode, gsTickModule, sError) == false)
-	{
-		gsTickOutput += sError + "\n";
-		glTickSteps = 0;
-	}
-	gsTickOutput += gsSomaExecOutput;
-}
-
-static void cSomaBase_HeadlessCmd_ScriptTick(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	if (aReq.HasKey("code"))
-	{
-		gsTickCode = aReq.GetString("code", "");
-		gsTickModule = aReq.GetString("module", "");
-		glTickSteps = aReq.GetInt("steps", 60);
-		glTickStep = 0;
-		gsTickOutput.clear();
-	}
-	aResp.Set("step", std::to_string(glTickStep));
-	aResp.Set("output", gsTickOutput);
-	gsTickOutput.clear();
 }
 
 static std::string ScriptValueString(asIScriptEngine *apEngine, int alTypeId, void *apAddr)
@@ -719,43 +487,6 @@ static void cSomaBase_HeadlessCmd_ScriptVars(void *apUserData, const cHeadlessRe
 	aResp.Set("output", sOut);
 }
 
-static void cSomaBase_HeadlessCmd_DumpTarget(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-	cRendererDeferred *pDeferred = static_cast<cRendererDeferred*>(pBase->mpEngine->GetGraphics()->GetRenderer(eRenderer_Main));
-	iTexture *pTex = pDeferred ? pDeferred->GetDebugGBufferTexture(aReq.GetInt("target", 4)) : NULL;
-	if (aReq.HasKey("light") && pDeferred)
-	{
-		cWorld *pWorld = pBase->GetCurrentWorld();
-		iLight *pLight = pWorld ? pWorld->GetLight(aReq.GetString("light", "")) : NULL;
-		pTex = pLight ? pDeferred->GetDebugShadowTexture(pLight) : NULL;
-	}
-	if (aReq.HasKey("screen"))
-	{
-		cSomaLuxEntity *pEnt = cSomaLuxMap::GetCurrent() ? cSomaLuxMap::GetCurrent()->GetEntity(aReq.GetString("screen", "")) : NULL;
-		cMaterial *pMat = pEnt && pEnt->mpGuiSubMesh ? pEnt->mpGuiSubMesh->GetCustomMaterial() : NULL;
-		pTex = pMat ? pMat->GetTexture(eMaterialTexture_Diffuse) : NULL;
-	}
-	if (aReq.HasKey("camera"))
-		pTex = SomaGetCameraTexture(aReq.GetString("camera", ""));
-	std::vector<float> vPixels;
-	if(pTex == NULL || pTex->GetRawPixelsRGBAFloat(vPixels) == false) { aResp.SetError("no such target or no GPU data"); return; }
-	tString sPath = aReq.GetString("path", "");
-	FILE *pFile = sPath != "" ? fopen(sPath.c_str(), "wb") : NULL;
-	if(pFile == NULL) { aResp.SetError("cannot open path"); return; }
-	int lW = pTex->GetWidth(), lH = pTex->GetHeight();
-	fprintf(pFile, "PF\n%d %d\n-1.0\n", lW, lH);
-	int lCh = aReq.GetInt("channel", -1);
-	for(size_t i=0; i<(size_t)lW*lH; ++i)
-	{
-		if(lCh < 0) fwrite(&vPixels[i*4], sizeof(float), 3, pFile);
-		else for(int c=0; c<3; ++c) fwrite(&vPixels[i*4+lCh], sizeof(float), 1, pFile);
-	}
-	fclose(pFile);
-	aResp.Set("width", lW);
-	aResp.Set("height", lH);
-}
-
 static void cSomaBase_HeadlessCmd_Translucents(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
 {
 	cSomaBase *pBase = (cSomaBase*)apUserData;
@@ -803,160 +534,6 @@ static void cSomaBase_HeadlessCmd_Uniforms(void *apUserData, const cHeadlessRequ
 		return;
 	}
 	aResp.SetError("no such translucent");
-}
-
-static void cSomaBase_HeadlessCmd_ReadGbufferStats(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-
-	iRenderer *pRenderer = pBase->mpEngine->GetGraphics()->GetRenderer(eRenderer_Main);
-	cRendererDeferred *pDeferred = static_cast<cRendererDeferred*>(pRenderer);
-	if(pDeferred == NULL)
-	{
-		aResp.SetError("no deferred renderer yet");
-		return;
-	}
-
-	int lTarget = aReq.GetInt("target", 1);
-	iTexture *pTex = pDeferred->GetDebugGBufferTexture(lTarget);
-	if(pTex == NULL)
-	{
-		aResp.SetError("no such G-buffer target");
-		return;
-	}
-
-	std::vector<float> vPixels;
-	if(pTex->GetRawPixelsRGBAFloat(vPixels) == false)
-	{
-		aResp.SetError("G-buffer target has no GPU data yet");
-		return;
-	}
-
-	int lWidth = pTex->GetWidth();
-	int lHeight = pTex->GetHeight();
-
-	float fMin[4], fMax[4], fSum[4];
-	int lNanCount[4], lZeroCount[4];
-	for(int i=0; i<4; ++i)
-	{
-		fMin[i] = std::numeric_limits<float>::max();
-		fMax[i] = -std::numeric_limits<float>::max();
-		fSum[i] = 0;
-		lNanCount[i] = 0;
-		lZeroCount[i] = 0;
-	}
-
-	size_t lNumPixels = (size_t)lWidth * (size_t)lHeight;
-	for(size_t lPix=0; lPix<lNumPixels; ++lPix)
-	{
-		for(int c=0; c<4; ++c)
-		{
-			float fVal = vPixels[lPix*4 + c];
-			if(std::isnan(fVal)) { ++lNanCount[c]; continue; }
-			if(fVal == 0.0f) ++lZeroCount[c];
-			if(fVal < fMin[c]) fMin[c] = fVal;
-			if(fVal > fMax[c]) fMax[c] = fVal;
-			fSum[c] += fVal;
-		}
-	}
-
-	aResp.Set("width", lWidth);
-	aResp.Set("height", lHeight);
-
-	const char *pChannelNames[4] = {"r", "g", "b", "a"};
-	for(int c=0; c<4; ++c)
-	{
-		size_t lFiniteCount = lNumPixels - lNanCount[c];
-		aResp.Set(tString(pChannelNames[c]) + "_min", fMin[c]);
-		aResp.Set(tString(pChannelNames[c]) + "_max", fMax[c]);
-		aResp.Set(tString(pChannelNames[c]) + "_mean", lFiniteCount > 0 ? (fSum[c] / (float)lFiniteCount) : 0.0f);
-		aResp.Set(tString(pChannelNames[c]) + "_nan_count", lNanCount[c]);
-		aResp.Set(tString(pChannelNames[c]) + "_zero_count", lZeroCount[c]);
-	}
-
-	int lSampleX = aReq.GetInt("x", lWidth/2);
-	int lSampleY = aReq.GetInt("y", lHeight/2);
-	if(lSampleX >= 0 && lSampleX < lWidth && lSampleY >= 0 && lSampleY < lHeight)
-	{
-		size_t lIdx = ((size_t)lSampleY * lWidth + lSampleX) * 4;
-		aResp.Set("sample_r", vPixels[lIdx+0]);
-		aResp.Set("sample_g", vPixels[lIdx+1]);
-		aResp.Set("sample_b", vPixels[lIdx+2]);
-		aResp.Set("sample_a", vPixels[lIdx+3]);
-	}
-}
-
-static void cSomaBase_HeadlessCmd_SetCamera(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-	if(pBase->GetDebugCamera() == NULL)
-	{
-		aResp.SetError("no camera yet");
-		return;
-	}
-
-	if(aReq.HasKey("x") || aReq.HasKey("y") || aReq.HasKey("z"))
-	{
-		const cVector3f &vCur = pBase->GetDebugCamera()->GetPosition();
-		cVector3f vPos(aReq.GetFloat("x", vCur.x), aReq.GetFloat("y", vCur.y), aReq.GetFloat("z", vCur.z));
-		pBase->GetDebugCamera()->SetPosition(vPos);
-	}
-	if(aReq.HasKey("pitch")) pBase->GetDebugCamera()->SetPitch(aReq.GetFloat("pitch", 0));
-	if(aReq.HasKey("yaw")) pBase->GetDebugCamera()->SetYaw(aReq.GetFloat("yaw", 0));
-}
-
-static void cSomaBase_HeadlessCmd_StartMap(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-	tString sMap = aReq.GetString("map", "");
-	if(sMap == "")
-	{
-		aResp.SetError("missing 'map' field");
-		return;
-	}
-
-	cVector3f vPos(aReq.GetFloat("x", 0), aReq.GetFloat("y", 1.7f), aReq.GetFloat("z", 0));
-	tString sStartPosName = aReq.GetString("pos", aReq.HasKey("x") ? "" : "*");
-
-	tString sError;
-	if(pBase->LoadMap(sMap, vPos, sError, sStartPosName) == false)
-	{
-		aResp.SetError(sError);
-		return;
-	}
-
-	aResp.SetRaw("load_report", gsLoadReport);
-}
-
-static void cSomaBase_HeadlessCmd_LoadReport(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	if(gsLoadReport == "") { aResp.SetError("no hpm map loaded yet"); return; }
-	aResp.SetRaw("load_report", gsLoadReport);
-}
-
-static void cSomaBase_HeadlessCmd_WorldStats(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-	if(pBase->GetCurrentWorld() == NULL) { aResp.SetError("no world loaded"); return; }
-	aResp.SetRaw("world", cEngineDiagnostics::GetWorldStatsJson(pBase->GetCurrentWorld()));
-}
-
-static void cSomaBase_HeadlessCmd_RenderStats(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-	if(pBase->GetCurrentViewport() == NULL) { aResp.SetError("no viewport yet"); return; }
-	if(aReq.HasKey("gpu")) cEngineDiagnostics::mbGpuTiming = aReq.GetInt("gpu", 0) != 0;
-	aResp.SetRaw("render", cEngineDiagnostics::GetRenderStatsJson(pBase->GetCurrentViewport(), pBase->mpEngine->GetGraphics()));
-	aResp.Set("fps", pBase->mpEngine->GetFPS());
-}
-
-static void cSomaBase_HeadlessCmd_EntityInfo(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-	if(pBase->GetCurrentWorld() == NULL) { aResp.SetError("no world loaded"); return; }
-	tString sInfo = cEngineDiagnostics::GetEntityInfoJson(pBase->GetCurrentWorld(), aReq.GetString("name", ""));
-	if(sInfo == "") { aResp.SetError("no mesh entity with that name"); return; }
-	aResp.SetRaw("entity", sInfo);
 }
 
 static void cSomaBase_HeadlessCmd_PickEntity(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
@@ -1037,24 +614,6 @@ static void cSomaBase_HeadlessCmd_PickEntity(void *apUserData, const cHeadlessRe
 	aResp.Set("hits", sOut);
 }
 
-static void cSomaBase_HeadlessCmd_Lights(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-	if(pBase->GetCurrentWorld() == NULL || pBase->GetDebugCamera() == NULL) { aResp.SetError("no world loaded"); return; }
-	iRenderer *pRenderer = pBase->mpEngine->GetGraphics()->GetRenderer(eRenderer_Main);
-	aResp.SetRaw("lights", cEngineDiagnostics::GetLightsJson(pBase->GetCurrentWorld(), pBase->GetDebugCamera()->GetPosition(), aReq.GetInt("n", 8), pRenderer ? pRenderer->GetCurrentRenderList() : NULL));
-}
-
-static void cSomaBase_HeadlessCmd_SetLight(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-	if(pBase->GetCurrentWorld() == NULL) { aResp.SetError("no world loaded"); return; }
-	iLight *pLight = pBase->GetCurrentWorld()->GetLight(aReq.GetString("name", ""));
-	if(pLight == NULL) { aResp.SetError("no light with that name"); return; }
-	pLight->SetVisible(aReq.GetBool("visible", true));
-	if(aReq.HasKey("shadows")) pLight->SetCastShadows(aReq.GetBool("shadows", true));
-}
-
 static void cSomaBase_HeadlessCmd_SetEntity(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
 {
 	cSomaBase *pBase = (cSomaBase*)apUserData;
@@ -1076,73 +635,300 @@ static void cSomaBase_HeadlessCmd_SetEntity(void *apUserData, const cHeadlessReq
 	aResp.Set("count", lCount);
 }
 
-static void cSomaBase_HeadlessCmd_SetRenderSetting(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
+static void HcEmit(OhplSoHcSink apSink, void *apCtx, const tString &asText)
 {
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-	if(pBase->GetCurrentViewport() == NULL) { aResp.SetError("no viewport yet"); return; }
-	cRenderSettings *pSettings = pBase->GetCurrentViewport()->GetRenderSettings();
-
-	tString sName = aReq.GetString("name", "");
-	bool bValue = aReq.GetBool("value", true);
-	if(sName == "occlusion_culling") pSettings->mbUseOcclusionCulling = bValue;
-	else if(sName == "delayed_occlusion") pSettings->mbUseDelayedOcclusionCulling = bValue;
-	else if(sName == "ssao") pSettings->mbSSAOActive = bValue;
-	else if(sName == "shadows") pSettings->mbRenderShadows = bValue;
-	else if(sName == "edge_smooth") pSettings->mbUseEdgeSmooth = bValue;
-	else if(sName == "fxaa") pSettings->mbUseFxaa = bValue;
-	else if(sName == "light_depth_cull") cRendererDeferred::SetDepthCullLights(bValue);
-	else if(sName == "log") pSettings->mbLog = bValue;
-	else if(sName == "shadow_cull") iRenderer::SetShadowCull(bValue);
-	else if(sName == "sun_caster_cull") iRenderer::SetSunCasterCull(bValue);
-	else if(sName == "shadow_depth_clamp") iRenderer::SetShadowDepthClamp(bValue);
-	else if(sName == "shadow_bias") pSettings->mfShadowMapBias = aReq.GetFloat("value", 4);
-	else if(sName == "shadow_slope_bias") pSettings->mfShadowMapSlopeScaleBias = aReq.GetFloat("value", 2);
-	else if(sName == "decals" || sName == "illumination" || sName == "skybox" || sName == "translucent" || sName == "image_trail" || sName == "dof_pass")
-	{
-		int lBit = sName == "decals" ? 1 : sName == "illumination" ? 2 : sName == "skybox" ? 4 : sName == "translucent" ? 8 : sName == "image_trail" ? 16 : 32;
-		cRendererDeferred::mlDebugSkipPasses = bValue ? (cRendererDeferred::mlDebugSkipPasses & ~lBit) : (cRendererDeferred::mlDebugSkipPasses | lBit);
-	}
-	else if(sName == "fog" && pBase->GetCurrentWorld()) pBase->GetCurrentWorld()->SetFogActive(bValue);
-	else if(sName == "dof" && pBase->GetCurrentWorld()) pBase->GetCurrentWorld()->SetDepthOfFieldActive(bValue);
-	else aResp.SetError("unknown setting '" + sName + "'");
+	apSink(apCtx, (const unsigned char *)asText.data(), asText.size());
 }
 
-static void cSomaBase_HeadlessCmd_Pick(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
+static bool HcCamera(void *, float *apOut)
 {
-	cSomaBase *pBase = (cSomaBase*)apUserData;
-	cRendererDeferred *pDeferred = static_cast<cRendererDeferred*>(pBase->mpEngine->GetGraphics()->GetRenderer(eRenderer_Main));
-	if(pDeferred == NULL) { aResp.SetError("no deferred renderer yet"); return; }
+	cCamera *pCam = gpSomaBase->GetDebugCamera();
+	if (pCam == NULL)
+		return false;
+	apOut[0] = pCam->GetPosition().x;
+	apOut[1] = pCam->GetPosition().y;
+	apOut[2] = pCam->GetPosition().z;
+	apOut[3] = pCam->GetPitch();
+	apOut[4] = pCam->GetYaw();
+	apOut[5] = pCam->GetFOV();
+	return true;
+}
 
-	tString sOut = "[";
-	static const int vTargets[] = {0, 1, 2, 4};
-	for(int t=0; t<4; ++t)
+static void HcCameraSet(void *, const float *apPos, const float *apPitch, const float *apYaw)
+{
+	cCamera *pCam = gpSomaBase->GetDebugCamera();
+	if (apPos)
+		pCam->SetPosition(cVector3f(apPos[0], apPos[1], apPos[2]));
+	if (apPitch)
+		pCam->SetPitch(*apPitch);
+	if (apYaw)
+		pCam->SetYaw(*apYaw);
+}
+
+static bool HcPlayer(void *, OhplSoPlayer *apOut)
+{
+	cSomaLuxPlayer *pPlayer = cSomaLuxPlayer::Get();
+	if (pPlayer == NULL)
+		return false;
+	static const tString sNone;
+	const tString &sState = pPlayer->GetState() ? pPlayer->GetState()->msName : sNone;
+	const tString &sMove = pPlayer->GetMoveState() ? pPlayer->GetMoveState()->msName : sNone;
+	apOut->active = pPlayer->IsActive();
+	apOut->state = (const unsigned char *)sState.data();
+	apOut->state_len = sState.size();
+	apOut->move_state = (const unsigned char *)sMove.data();
+	apOut->move_len = sMove.size();
+	apOut->health = pPlayer->Health();
+	iCharacterBody *pBody = pPlayer->GetCharacterBody();
+	apOut->has_body = pBody != NULL;
+	if (pBody)
 	{
-		int lTarget = vTargets[t];
-		iTexture *pTex = pDeferred->GetDebugGBufferTexture(lTarget);
-		std::vector<float> vPixels;
-		if(pTex == NULL || pTex->GetRawPixelsRGBAFloat(vPixels) == false) { aResp.SetError("G-buffer target has no GPU data yet"); return; }
+		cVector3f v = pBody->GetFeetPosition();
+		apOut->feet[0] = v.x;
+		apOut->feet[1] = v.y;
+		apOut->feet[2] = v.z;
+		apOut->yaw = pBody->GetYaw();
+		apOut->on_ground = pBody->IsOnGround();
+		apOut->max_fwd = pBody->GetMaxPositiveMoveSpeed(eCharDir_Forward);
+	}
+	return true;
+}
 
-		tString sX = aReq.GetString("x", "0.5"), sY = aReq.GetString("y", "0.5");
-		float fX = cString::ToFloat(sX.c_str(), 0), fY = cString::ToFloat(sY.c_str(), 0);
-		if(sX.find('.') != tString::npos) fX *= pTex->GetWidth();
-		if(sY.find('.') != tString::npos) fY *= pTex->GetHeight();
-		int lX = cMath::Clamp((int)fX, 0, pTex->GetWidth()-1);
-		int lY = cMath::Clamp((int)fY, 0, pTex->GetHeight()-1);
-		// GL rows are bottom-up, request coordinates are top-down.
-		size_t lIdx = ((size_t)(pTex->GetHeight()-1-lY) * pTex->GetWidth() + lX) * 4;
+static int HcTexture(void *, const OhplSoTexQuery *apQ, OhplSoTex *apOut)
+{
+	static std::vector<float> vPixels;
+	cRendererDeferred *pDeferred = static_cast<cRendererDeferred *>(gpSomaBase->mpEngine->GetGraphics()->GetRenderer(eRenderer_Main));
+	iTexture *pTex = pDeferred ? pDeferred->GetDebugGBufferTexture(apQ->target) : NULL;
+	if (apQ->has_light && pDeferred)
+	{
+		cWorld *pWorld = gpSomaBase->GetCurrentWorld();
+		iLight *pLight = pWorld ? pWorld->GetLight(tString((const char *)apQ->light, apQ->light_len)) : NULL;
+		pTex = pLight ? pDeferred->GetDebugShadowTexture(pLight) : NULL;
+	}
+	if (apQ->has_screen)
+	{
+		cSomaLuxEntity *pEnt = cSomaLuxMap::GetCurrent() ? cSomaLuxMap::GetCurrent()->GetEntity(tString((const char *)apQ->screen, apQ->screen_len)) : NULL;
+		cMaterial *pMat = pEnt && pEnt->mpGuiSubMesh ? pEnt->mpGuiSubMesh->GetCustomMaterial() : NULL;
+		pTex = pMat ? pMat->GetTexture(eMaterialTexture_Diffuse) : NULL;
+	}
+	if (apQ->has_camera)
+		pTex = SomaGetCameraTexture(tString((const char *)apQ->camera, apQ->camera_len));
+	if (pTex == NULL)
+		return pDeferred ? 2 : 1;
+	if (pTex->GetRawPixelsRGBAFloat(vPixels) == false)
+		return 3;
+	apOut->width = pTex->GetWidth();
+	apOut->height = pTex->GetHeight();
+	apOut->pixels = vPixels.data();
+	return 0;
+}
 
-		if(lTarget>0) sOut += ",";
-		sOut += "[";
-		for(int c=0; c<4; ++c)
+static int HcJson(void *, int alKind, const unsigned char *apName, size_t alLen, int alN, OhplSoHcSink apSink, void *apCtx)
+{
+	cWorld *pWorld = gpSomaBase->GetCurrentWorld();
+	cViewport *pViewport = gpSomaBase->GetCurrentViewport();
+	iRenderer *pRenderer = gpSomaBase->mpEngine->GetGraphics()->GetRenderer(eRenderer_Main);
+	switch (alKind)
+	{
+	case 0:
+		if (pWorld == NULL)
+			return 1;
+		HcEmit(apSink, apCtx, cEngineDiagnostics::GetWorldStatsJson(pWorld));
+		return 0;
+	case 1:
+		if (pViewport == NULL)
+			return 2;
+		if (alN >= 0)
+			cEngineDiagnostics::mbGpuTiming = alN != 0;
+		HcEmit(apSink, apCtx, cEngineDiagnostics::GetRenderStatsJson(pViewport, gpSomaBase->mpEngine->GetGraphics()));
+		return 0;
+	case 2:
+	{
+		if (pWorld == NULL)
+			return 1;
+		tString sInfo = cEngineDiagnostics::GetEntityInfoJson(pWorld, tString((const char *)apName, alLen));
+		if (sInfo == "")
+			return 3;
+		HcEmit(apSink, apCtx, sInfo);
+		return 0;
+	}
+	default:
+		if (pWorld == NULL || gpSomaBase->GetDebugCamera() == NULL)
+			return 1;
+		HcEmit(apSink, apCtx, cEngineDiagnostics::GetLightsJson(pWorld, gpSomaBase->GetDebugCamera()->GetPosition(), alN, pRenderer ? pRenderer->GetCurrentRenderList() : NULL));
+		return 0;
+	}
+}
+
+static int HcSetLight(void *, const unsigned char *apName, size_t alLen, bool abVisible, int alShadows)
+{
+	if (gpSomaBase->GetCurrentWorld() == NULL)
+		return 1;
+	iLight *pLight = gpSomaBase->GetCurrentWorld()->GetLight(tString((const char *)apName, alLen));
+	if (pLight == NULL)
+		return 2;
+	pLight->SetVisible(abVisible);
+	if (alShadows >= 0)
+		pLight->SetCastShadows(alShadows != 0);
+	return 0;
+}
+
+static int HcRenderSetting(void *, int alId, bool abValue, float afValue)
+{
+	if (gpSomaBase->GetCurrentViewport() == NULL)
+		return 1;
+	cRenderSettings *pSettings = gpSomaBase->GetCurrentViewport()->GetRenderSettings();
+	cWorld *pWorld = gpSomaBase->GetCurrentWorld();
+	switch (alId)
+	{
+	case 0: pSettings->mbUseOcclusionCulling = abValue; break;
+	case 1: pSettings->mbUseDelayedOcclusionCulling = abValue; break;
+	case 2: pSettings->mbSSAOActive = abValue; break;
+	case 3: pSettings->mbRenderShadows = abValue; break;
+	case 4: pSettings->mbUseEdgeSmooth = abValue; break;
+	case 5: pSettings->mbUseFxaa = abValue; break;
+	case 6: cRendererDeferred::SetDepthCullLights(abValue); break;
+	case 7: pSettings->mbLog = abValue; break;
+	case 8: iRenderer::SetShadowCull(abValue); break;
+	case 9: iRenderer::SetSunCasterCull(abValue); break;
+	case 10: iRenderer::SetShadowDepthClamp(abValue); break;
+	case 11: pSettings->mfShadowMapBias = afValue; break;
+	case 12: pSettings->mfShadowMapSlopeScaleBias = afValue; break;
+	case 13: case 14: case 15: case 16: case 17: case 18:
+	{
+		int lBit = 1 << (alId - 13);
+		cRendererDeferred::mlDebugSkipPasses = abValue ? (cRendererDeferred::mlDebugSkipPasses & ~lBit) : (cRendererDeferred::mlDebugSkipPasses | lBit);
+		break;
+	}
+	case 19:
+		if (pWorld == NULL)
+			return 2;
+		pWorld->SetFogActive(abValue);
+		break;
+	case 20:
+		if (pWorld == NULL)
+			return 2;
+		pWorld->SetDepthOfFieldActive(abValue);
+		break;
+	default: return 2;
+	}
+	return 0;
+}
+
+static bool HcRaycast(void *, const float *apFrom, const float *apTo, bool abPrefilter, bool abBodies, OhplSoHcHitCb apHit, OhplSoHcBodyCb apBody, void *apCtx)
+{
+	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
+	if (pMap == NULL)
+		return false;
+	cVector3f vFrom(apFrom[0], apFrom[1], apFrom[2]), vTo(apTo[0], apTo[1], apTo[2]);
+	std::map<iPhysicsBody *, tString> mapOwner;
+	for (cSomaLuxEntity *pEnt : pMap->GetEntities())
+		for (iPhysicsBody *pBody : pEnt->mvBodies)
+			mapOwner[pBody] = pEnt->GetName();
+	struct cHits : iPhysicsRayCallback
+	{
+		std::vector<std::pair<float, iPhysicsBody *>> mvHits;
+		bool OnIntersect(iPhysicsBody *pBody, cPhysicsRayParams *apParams) override
 		{
-			float fVal = vPixels[lIdx+c];
-			if(c>0) sOut += ",";
-			sOut += std::isnan(fVal) ? tString("null") : cString::ToString(fVal, 6, true);
+			mvHits.push_back(std::make_pair(apParams->mfDist, pBody));
+			return true;
 		}
-		sOut += "]";
+	} hits;
+	iPhysicsWorld *pPhys = pMap->GetWorld()->GetPhysicsWorld();
+	pPhys->CastRay(&hits, vFrom, vTo, true, false, false, abPrefilter);
+	std::sort(hits.mvHits.begin(), hits.mvHits.end());
+	for (auto &h : hits.mvHits)
+	{
+		const tString &sName = h.second->GetName(), &sOwner = mapOwner[h.second];
+		apHit(apCtx, h.first, (const unsigned char *)sName.data(), sName.size(), (const unsigned char *)sOwner.data(), sOwner.size(),
+			  h.second->GetMass(), h.second->GetCollide(), h.second->GetCollideCharacter());
 	}
-	aResp.SetRaw("gbuffer", sOut + "]");
+	if (abBodies == false)
+		return true;
+	cVector3f vMin = cMath::Vector3Min(vFrom, vTo), vMax = cMath::Vector3Max(vFrom, vTo);
+	cPhysicsBodyIterator it = pPhys->GetBodyIterator();
+	while (it.HasNext())
+	{
+		iPhysicsBody *pBody = it.Next();
+		cBoundingVolume *pBV = pBody->GetBoundingVolume();
+		if (cMath::CheckAABBIntersection(vMin, vMax, pBV->GetMin(), pBV->GetMax()))
+			apBody(apCtx, (const unsigned char *)pBody->GetName().data(), pBody->GetName().size(), pBody->IsActive(), pBody->GetCollide(), &pBV->GetMin().x, &pBV->GetMax().x);
+	}
+	return true;
 }
+
+static bool HcBodies(void *, OhplSoHcPhysCb apRow, void *apCtx)
+{
+	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
+	if (pMap == NULL)
+		return false;
+	cPhysicsBodyIterator it = pMap->GetWorld()->GetPhysicsWorld()->GetBodyIterator();
+	while (it.HasNext())
+	{
+		iPhysicsBody *pBody = it.Next();
+		int lKind = pBody->IsCharacter() ? 0 : pBody->GetMass() == 0 ? 1 : pBody->GetEnabled() ? 3 : 2;
+		float fSpeed = lKind == 3 ? pBody->GetLinearVelocity().Length() + pBody->GetAngularVelocity().Length() : 0;
+		apRow(apCtx, (const unsigned char *)pBody->GetName().data(), pBody->GetName().size(), lKind, fSpeed);
+	}
+	return true;
+}
+
+static void HcStubs(void *, OhplSoHcStubCb apRow, void *apCtx)
+{
+	for (auto &it : cSomaScriptApi::GetStubCallCounts())
+		apRow(apCtx, it.second, (const unsigned char *)it.first.data(), it.first.size());
+}
+
+static bool HcProfile(void *, bool abReset, OhplSoHcProfCb apRow, void *apCtx)
+{
+	cSomaScriptRuntime *pRt = cSomaScriptRuntime::Get();
+	if (pRt == NULL)
+		return false;
+	if (abReset)
+	{
+		pRt->mmapProfile.clear();
+		pRt->mbProfile = true;
+	}
+	for (auto &it : pRt->mmapProfile)
+		apRow(apCtx, it.second.first, it.second.second, (const unsigned char *)it.first.data(), it.first.size());
+	return true;
+}
+
+static int HcExec(void *, const unsigned char *apCode, size_t alCode, const unsigned char *apModule, size_t alModule, OhplSoHcSink apErr, void *apErrCtx, OhplSoHcSink apOut, void *apOutCtx)
+{
+	cSomaScriptRuntime *pRuntime = cSomaScriptRuntime::Get();
+	if (pRuntime == NULL)
+		return -1;
+	std::string sError;
+	gsSomaExecOutput.clear();
+	bool bOk = pRuntime->Exec(std::string((const char *)apCode, alCode), std::string((const char *)apModule, alModule), sError);
+	HcEmit(apErr, apErrCtx, sError);
+	HcEmit(apOut, apOutCtx, gsSomaExecOutput);
+	return bOk;
+}
+
+static void HcNav(void *, bool abGrid, const float *apFrom, const float *apTo, int alMax, OhplSoHcSink apSink, void *apCtx)
+{
+	cVector3f vFrom(apFrom[0], apFrom[1], apFrom[2]), vTo(apTo[0], apTo[1], apTo[2]);
+	HcEmit(apSink, apCtx, abGrid ? GridNavPath(vFrom, vTo, alMax) : SomaNavPath(vFrom, vTo));
+}
+
+static bool HcLoadMap(void *, const unsigned char *apMap, size_t alMap, const float *apPos, const unsigned char *apPosName, size_t alPosName, OhplSoHcSink apErr, void *apErrCtx)
+{
+	tString sError;
+	if (gpSomaBase->LoadMap(tString((const char *)apMap, alMap), cVector3f(apPos[0], apPos[1], apPos[2]), sError, tString((const char *)apPosName, alPosName)))
+		return true;
+	HcEmit(apErr, apErrCtx, sError);
+	return false;
+}
+
+static void HcLoadReport(void *, OhplSoHcSink apSink, void *apCtx)
+{
+	HcEmit(apSink, apCtx, gsLoadReport);
+}
+
+static OhplSoHc gSomaHc = {NULL, HcCamera, HcCameraSet, [](void *) { return gpSomaBase->mpEngine->GetFPS(); }, HcPlayer, HcTexture, HcJson, HcSetLight,
+						   HcRenderSetting, HcRaycast, HcBodies, HcStubs, HcProfile, HcExec, HcNav, HcLoadMap, HcLoadReport};
 
 cSomaBase::cSomaBase()
 {
@@ -1243,38 +1029,18 @@ bool cSomaBase::Init(const tString &asCommandline)
 	if (mpEngine->GetHeadlessControl())
 	{
 		cHeadlessControlServer *pCtrl = mpEngine->GetHeadlessControl();
-		pCtrl->RegisterHandler("camera_state", cSomaBase_HeadlessCmd_CameraState, this);
-		pCtrl->RegisterHandler("player_state", cSomaBase_HeadlessCmd_PlayerState, this);
+		ohpl_so_hc_install(&gSomaHc);
 		pCtrl->RegisterHandler("lux_entity", cSomaBase_HeadlessCmd_LuxEntity, this);
-		pCtrl->RegisterHandler("script_exec", cSomaBase_HeadlessCmd_ScriptExec, this);
-	pCtrl->RegisterHandler("script_tick", cSomaBase_HeadlessCmd_ScriptTick, this);
 		pCtrl->RegisterHandler("script_vars", cSomaBase_HeadlessCmd_ScriptVars, this);
 		pCtrl->RegisterHandler("imgui_stats", cSomaBase_HeadlessCmd_ImGuiStats, this);
 		pCtrl->RegisterHandler("imgui_ops", cSomaBase_HeadlessCmd_ImGuiOps, this);
 		pCtrl->RegisterHandler("imgui_cursor", cSomaBase_HeadlessCmd_ImGuiCursor, this);
 		pCtrl->RegisterHandler("sound_stats", cSomaBase_HeadlessCmd_SoundStats, this);
 		pCtrl->RegisterHandler("body_contacts", cSomaBase_HeadlessCmd_BodyContacts, this);
-		pCtrl->RegisterHandler("raycast", cSomaBase_HeadlessCmd_Raycast, this);
-		pCtrl->RegisterHandler("nav_path", cSomaBase_HeadlessCmd_NavPath, this);
-		pCtrl->RegisterHandler("physics_stats", cSomaBase_HeadlessCmd_PhysicsStats, this);
-		pCtrl->RegisterHandler("stub_report", cSomaBase_HeadlessCmd_StubReport, this);
-		pCtrl->RegisterHandler("script_profile", cSomaBase_HeadlessCmd_ScriptProfile, this);
-		pCtrl->RegisterHandler("read_gbuffer_stats", cSomaBase_HeadlessCmd_ReadGbufferStats, this);
-		pCtrl->RegisterHandler("dump_target", cSomaBase_HeadlessCmd_DumpTarget, this);
 		pCtrl->RegisterHandler("translucents", cSomaBase_HeadlessCmd_Translucents, this);
 		pCtrl->RegisterHandler("uniforms", cSomaBase_HeadlessCmd_Uniforms, this);
-		pCtrl->RegisterHandler("set_camera", cSomaBase_HeadlessCmd_SetCamera, this);
-		pCtrl->RegisterHandler("start_map", cSomaBase_HeadlessCmd_StartMap, this);
-		pCtrl->RegisterHandler("load_report", cSomaBase_HeadlessCmd_LoadReport, this);
-		pCtrl->RegisterHandler("world_stats", cSomaBase_HeadlessCmd_WorldStats, this);
-		pCtrl->RegisterHandler("render_stats", cSomaBase_HeadlessCmd_RenderStats, this);
-		pCtrl->RegisterHandler("entity_info", cSomaBase_HeadlessCmd_EntityInfo, this);
-		pCtrl->RegisterHandler("lights", cSomaBase_HeadlessCmd_Lights, this);
-		pCtrl->RegisterHandler("pick", cSomaBase_HeadlessCmd_Pick, this);
 		pCtrl->RegisterHandler("pick_entity", cSomaBase_HeadlessCmd_PickEntity, this);
-		pCtrl->RegisterHandler("set_light", cSomaBase_HeadlessCmd_SetLight, this);
 		pCtrl->RegisterHandler("set_entity", cSomaBase_HeadlessCmd_SetEntity, this);
-		pCtrl->RegisterHandler("set_render_setting", cSomaBase_HeadlessCmd_SetRenderSetting, this);
 	}
 
 	mpEngine->GetUpdater()->AddGlobalUpdate(hplNew(cSomaToneMapping, ()));

@@ -3,6 +3,7 @@
 #include "SomaCritter.h"
 #include "SomaLux.h"
 #include "SomaScriptApi.h"
+#include "RustSomaHc.h"
 #include <type_traits>
 #include <cstring>
 #include <functional>
@@ -415,8 +416,6 @@ void cSomaLuxMap::OnLeave()
 	gbSomaUnderwaterEffects = false;
 }
 
-void SomaScriptTick();
-
 void cSomaLuxMap::AddDissolveEntity(cMeshEntity *apMeshEntity, float afTime)
 {
 	if (apMeshEntity == NULL)
@@ -538,7 +537,7 @@ static int32_t MapOp(cSomaLuxMap *apMap, OhplS5Io *io, const tString &asIn)
 	case kOhplS9Map_LIGHT_CONN: SomaUpdateLightConnections(); return 0;
 	case kOhplS9Map_SOUNDSCAPE: cSomaSoundscape::Get()->Update(apMap, io->f[0]); return 0;
 	case kOhplS9Map_PENDING: apMap->FlushPending(); return 0;
-	case kOhplS9Map_TICK: SomaScriptTick(); return 0;
+	case kOhplS9Map_TICK: ohpl_so_hc_script_tick(); return 0;
 	case kOhplS9Map_LOOK_CAMERA:
 	{
 		cSomaLuxPlayer *pPlayer = cSomaLuxPlayer::Get();
