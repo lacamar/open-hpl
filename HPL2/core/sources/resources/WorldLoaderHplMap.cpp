@@ -849,8 +849,22 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	static bool SortStaticSubMeshesForMeshes(iRenderable* apObjectDataA, iRenderable* apObjectDataB)
+	template<class T> static bool HplMapMaterialBefore(T *apA, T *apB)
 	{
+		if(apA==NULL || apB==NULL) return apA < apB;
+		return apA->GetName() < apB->GetName();
+	}
+
+	struct cHplMapMeshSortItem
+	{
+		iRenderable *mpObject;
+		size_t mlSourceIndex;
+	};
+
+	static bool SortStaticSubMeshesForMeshes(const cHplMapMeshSortItem& aItemA, const cHplMapMeshSortItem& aItemB)
+	{
+		iRenderable *apObjectDataA = aItemA.mpObject;
+		iRenderable *apObjectDataB = aItemB.mpObject;
 		//Is shadow caster check
 		if(	apObjectDataA->GetRenderFlagBit(eRenderableFlag_ShadowCaster) !=
 			apObjectDataB->GetRenderFlagBit(eRenderableFlag_ShadowCaster))
@@ -861,10 +875,10 @@ namespace hpl {
 		//Material check
 		if( apObjectDataA->GetMaterial() != apObjectDataB->GetMaterial())
 		{
-			return apObjectDataA->GetMaterial() < apObjectDataB->GetMaterial();
+			return HplMapMaterialBefore(apObjectDataA->GetMaterial(), apObjectDataB->GetMaterial());
 		}
 
-		return apObjectDataA->GetVertexBuffer() < apObjectDataB->GetVertexBuffer();
+		return aItemA.mlSourceIndex < aItemB.mlSourceIndex;
 	}
 
 	//-----------------------------------------------------------------------
@@ -882,7 +896,7 @@ namespace hpl {
 		//Check if next object is not part of sequence, if so combine current sequence.
 		if( aObjectDataA.mpPhysicsMaterial != aObjectDataB.mpPhysicsMaterial)
 		{
-			return aObjectDataA.mpPhysicsMaterial < aObjectDataB.mpPhysicsMaterial;
+			return HplMapMaterialBefore(aObjectDataA.mpPhysicsMaterial, aObjectDataB.mpPhysicsMaterial);
 		}
 
 		//Char collider or not
@@ -891,7 +905,7 @@ namespace hpl {
 			return aObjectDataA.mbCharCollider < aObjectDataB.mbCharCollider;
 		}
 
-		return aObjectDataA.mpObject->GetVertexBuffer() < aObjectDataA.mpObject->GetVertexBuffer();
+		return aObjectDataA.mlSourceIndex < aObjectDataB.mlSourceIndex;
 	}
 
 	//-----------------------------------------------------------------------
@@ -969,6 +983,7 @@ namespace hpl {
 				vPhysicsObjects[i].mpPhysicsMaterial = pPhysicsMat;
 				vPhysicsObjects[i].mpUserData = pUserData;
 				vPhysicsObjects[i].mbCharCollider = pUserData->mbCharCollider;
+				vPhysicsObjects[i].mlSourceIndex = (size_t)i;
 
 				//Log("'%s': charcollider: %d\n", vPhysicsObjects[i].mpObject->GetName().c_str(), vPhysicsObjects[i].mbCharCollider);
 			}
@@ -977,7 +992,17 @@ namespace hpl {
 		////////////////////
 		//Sort the objects
 		if(gbLog) Log(" Sorting objects!\n");
-		std::sort(vMeshObjects.begin(), vMeshObjects.end(), SortStaticSubMeshesForMeshes);
+		{
+			std::vector<cHplMapMeshSortItem> vMeshSort(vMeshObjects.size());
+			for(size_t i=0; i<vMeshObjects.size(); ++i)
+			{
+				vMeshSort[i].mpObject = vMeshObjects[i];
+				vMeshSort[i].mlSourceIndex = i;
+			}
+			std::sort(vMeshSort.begin(), vMeshSort.end(), SortStaticSubMeshesForMeshes);
+			for(size_t i=0; i<vMeshSort.size(); ++i)
+				vMeshObjects[i] = vMeshSort[i].mpObject;
+		}
 		std::sort(vPhysicsObjects.begin(), vPhysicsObjects.end(), SortStaticSubMeshesForBodies);
 
 		mlSortingTimeTotal += cPlatform::GetApplicationTime() - lStartTime;

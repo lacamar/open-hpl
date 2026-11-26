@@ -174,6 +174,12 @@ namespace hpl {
 			c.culledFog = std::get<9>(key);
 			vCands.push_back(c);
 		}
+		std::vector<cMaterial*> vMatOrder;
+		for (auto& rec : vRecs)
+			if (std::find(vMatOrder.begin(), vMatOrder.end(), std::get<3>(rec.first)) == vMatOrder.end()) vMatOrder.push_back(std::get<3>(rec.first));
+		std::stable_sort(vMatOrder.begin(), vMatOrder.end(), [](cMaterial* a, cMaterial* b) { return a->GetName() < b->GetName(); });
+		for (size_t i = 0; i < vRecs.size(); ++i)
+			vCands[i].mat = std::find(vMatOrder.begin(), vMatOrder.end(), std::get<3>(vRecs[i].first)) - vMatOrder.begin();
 		vPlanOrder.resize(vCands.size());
 		vPlanSizes.resize(vCands.size());
 		pPlanDestroy.reset(new bool[vPlanEnts.size() + 1]());

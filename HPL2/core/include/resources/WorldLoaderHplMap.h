@@ -77,6 +77,7 @@ namespace hpl {
 		iPhysicsMaterial *mpPhysicsMaterial;
 		cHplMapStaticUserData *mpUserData;
 		bool mbCharCollider;
+		size_t mlSourceIndex;
 	};
 
 	//----------------------------------------
