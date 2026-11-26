@@ -4,12 +4,15 @@ use super::engine::{
     AsResult, Behaviour, CallConv, EngineRef, ScriptEngine, new_script_str, obj, script_str,
 };
 use super::sqscript::Script;
+use super::sys;
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicPtr, AtomicU32, Ordering};
 
 static PASSED: AtomicU32 = AtomicU32::new(0);
 static LIVE: AtomicI32 = AtomicI32::new(0);
 static mut PROP: i32 = 77;
+static TEARDOWN_ENGINE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
+static TEARDOWN_MSGS: AtomicU32 = AtomicU32::new(0);
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -80,6 +83,17 @@ unsafe extern "C" fn st_hrel(h: *mut Handle) {
         (*h).rc -= 1;
         if (*h).rc == 0 {
             LIVE.fetch_sub(1, Ordering::Relaxed);
+            let e = TEARDOWN_ENGINE.load(Ordering::Relaxed);
+            if !e.is_null() {
+                super::addons::sys::ohpl_as3_write_message(
+                    e,
+                    c"teardown".as_ptr(),
+                    0,
+                    0,
+                    super::addons::sys::MSG_ERROR,
+                    c"released".as_ptr(),
+                );
+            }
             drop(Box::from_raw(h));
         }
     }
@@ -221,7 +235,42 @@ pub fn register(e: EngineRef) -> AsResult {
     }
 }
 
-/// 0 on success, else a bitmask of failed checks (bit 8 prop write, 9 leaked handle, 10 setup, 11 build).
+unsafe extern "C" fn count_teardown_msg(_: *const sys::AsMsg, ctx: *mut c_void) {
+    unsafe { &*ctx.cast::<AtomicU32>() }.fetch_add(1, Ordering::Relaxed);
+}
+
+fn teardown_message_delivered() -> bool {
+    TEARDOWN_MSGS.store(0, Ordering::Relaxed);
+    let Some(e) = EngineRef::from_raw(unsafe { sys::ohpl_as_engine_new() }) else {
+        return false;
+    };
+    let src = "H@ keep = H();";
+    let built = unsafe {
+        sys::ohpl_as_set_message_cb(
+            e.as_raw(),
+            count_teardown_msg,
+            std::ptr::from_ref(&TEARDOWN_MSGS).cast_mut().cast(),
+        );
+        super::addons::shim::register_string(e.as_raw());
+        let ok = register(e).is_ok();
+        let m = sys::ohpl_as_get_module(e.as_raw(), c"teardown".as_ptr(), sys::GM_ALWAYS_CREATE);
+        ok && !m.is_null()
+            && sys::ohpl_as_module_add_section(
+                m,
+                c"teardown".as_ptr(),
+                src.as_ptr().cast(),
+                src.len(),
+            ) >= 0
+            && sys::ohpl_as_module_build(m) >= 0
+    };
+    if built {
+        TEARDOWN_ENGINE.store(e.as_raw(), Ordering::Relaxed);
+    }
+    unsafe { sys::ohpl_as_engine_release(e.as_raw()) };
+    TEARDOWN_ENGINE.store(std::ptr::null_mut(), Ordering::Relaxed);
+    built && TEARDOWN_MSGS.load(Ordering::Relaxed) == 1
+}
+
 pub fn run() -> u32 {
     PASSED.store(0, Ordering::Relaxed);
     // SAFETY: the selftest is the only user of `PROP`.
@@ -249,5 +298,6 @@ pub fn run() -> u32 {
     let mut ok = PASSED.load(Ordering::Relaxed);
     ok |= u32::from(prop == 78) << 8;
     ok |= u32::from(LIVE.load(Ordering::Relaxed) == 0) << 9;
-    !ok & 0x3FF
+    ok |= u32::from(teardown_message_delivered()) << 12;
+    !ok & 0x13FF
 }

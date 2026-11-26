@@ -39,14 +39,20 @@ void* ohpl_as_engine_new(void) { return asCreateScriptEngine(ANGELSCRIPT_VERSION
 
 int ohpl_as_engine_release(void* e)
 {
-	delete static_cast<Cb*>(E(e)->GetUserData(kCbUserData));
-	return E(e)->Release();
+	Cb* cb = static_cast<Cb*>(E(e)->GetUserData(kCbUserData));
+	int r = E(e)->Release();
+	if (r == 0)
+		delete cb;
+	return r;
 }
 
 int ohpl_as_engine_shutdown(void* e)
 {
-	delete static_cast<Cb*>(E(e)->GetUserData(kCbUserData));
-	return E(e)->ShutDownAndRelease();
+	Cb* cb = static_cast<Cb*>(E(e)->GetUserData(kCbUserData));
+	int r = E(e)->ShutDownAndRelease();
+	if (r == 0)
+		delete cb;
+	return r;
 }
 
 int ohpl_as_set_message_cb(void* e, OhplAsMsgFn fn, void* ctx)
