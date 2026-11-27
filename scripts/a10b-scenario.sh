@@ -4,6 +4,7 @@
 # Usage: scripts/a10b-scenario.sh boot|play <dump-file>   (OHPL_GAME=amnesia|amfp, scratch from soma-init.sh)
 set -uo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R"
+. scripts/lib-pid.sh
 MODE=${1:?usage: a10b-scenario.sh boot|play <dump-file>}
 OUT=${2:?usage: a10b-scenario.sh boot|play <dump-file>}
 GAME=${OHPL_GAME:-amnesia}
@@ -17,7 +18,7 @@ touch "$OUT.start"
 export OHPL_A10B_DUMP=$OUT
 export OHPL_A13B_DUMP=$(dirname "$OUT")/a13b-${OUT##*/a10b-}
 rm -f "$OHPL_A13B_DUMP"
-read -r PID _ < <(scripts/soma-run.sh 02_library.map "$SOCK")
+read -r PID _ < <(scripts/soma-run.sh 02_library.map "$SOCK"); ST=$(pid_start "$PID")
 for _ in $(seq 60); do C state > /dev/null 2>&1 && break; sleep 2; done
 if [ "$MODE" = boot ]; then
 	C wait_frames n=3000 max_ms=240000 > /dev/null
@@ -31,8 +32,8 @@ else
 	C wait_frames n=400 max_ms=120000 > /dev/null
 fi
 C quit > /dev/null 2>&1
-for _ in $(seq 30); do kill -0 "$PID" 2> /dev/null && sleep 1 || break; done
-kill -9 "$PID" 2> /dev/null
+for _ in $(seq 30); do pid_alive "$PID" "$ST" && sleep 1 || break; done
+pid_kill "$PID" "$ST"
 # the map change autosaves; a save in the scratch dir changes how later maps load
 find "$XDG_DATA_HOME" -name '*.sav' -newer "$OUT.start" -delete 2> /dev/null
 rm -f "$OUT.start"

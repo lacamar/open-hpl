@@ -14,7 +14,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hpl_control import HplControl, HplControlError  # noqa: E402
+from hpl_control import HplControl, HplControlError, pid_start  # noqa: E402
 
 import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -42,6 +42,7 @@ def render(map_name, renderer, path, frames, extra, targets=(), dumps=()):
     pid, sock = subprocess.run([os.path.join(HERE, "soma-run.sh"), map_name, sock], env=env,
                                capture_output=True, text=True, check=True).stdout.split()
     pid = int(pid)
+    start = pid_start(pid)
     try:
         deadline = time.time() + 900
         hpl = None
@@ -86,13 +87,12 @@ def render(map_name, renderer, path, frames, extra, targets=(), dumps=()):
         return stats
     finally:
         for _ in range(100):
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
+            if start is None or pid_start(pid) != start:
                 break
             time.sleep(0.1)
         else:
-            os.kill(pid, 9)
+            if start is not None and pid_start(pid) == start:
+                os.kill(pid, 9)
 
 
 def main():

@@ -4,12 +4,13 @@
 # Usage: scripts/a11a-inv-gui.sh <Amnesia.bin.aarch64> <out-dir>
 set -uo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R"
+. scripts/lib-pid.sh
 BIN=${1:?binary}; O=${2:?out dir}; mkdir -p "$O"
 export OHPL_GAME=amnesia; eval "$(scripts/soma-init.sh --env-only amnesia 2>/dev/null)"
 S=$OPENHPL_AMNESIA_SCRATCH
 C(){ scripts/hpl_control.py --socket "$SOCK" "$@"; }
 scripts/deploy-test-binary.sh "$BIN" "$S" >/dev/null
-read -r PID SOCK < <(scripts/soma-run.sh 00_rainy_hall.map "$XDG_RUNTIME_DIR/${OHPL_PLAY_NAME:-ohpl-a11a}.sock")
+read -r PID SOCK < <(scripts/soma-run.sh 00_rainy_hall.map "$XDG_RUNTIME_DIR/${OHPL_PLAY_NAME:-ohpl-a11a}.sock"); ST=$(pid_start "$PID")
 for i in $(seq 60); do C state >/dev/null 2>&1 && break; sleep 2; done
 C start_map map=00_rainy_hall.map >/dev/null; C wait_frames n=120 max_ms=60000 >/dev/null
 step(){ C wait_frames n=${2:-20} max_ms=30000 >/dev/null; C screenshot path=$O/$1.bmp >/dev/null; C save_game file=$O/$1.sav >/dev/null; C wait_frames n=3 >/dev/null; }
@@ -37,4 +38,4 @@ mv $(slot 2 0); C wait_frames n=10 >/dev/null; btn down; btn up; btn down; btn u
 mv $(slot 5 0); C wait_frames n=10 >/dev/null; btn down; btn up; btn down; btn up; step dbl_hand 40
 mv $(slot 4 0); C wait_frames n=10 >/dev/null; btn down; btn up; btn down; btn up; step dbl_lantern 40
 C input type=key key=escape action=tap >/dev/null; step esc 90
-C quit >/dev/null 2>&1; for i in $(seq 30); do kill -0 "$PID" 2>/dev/null || exit 0; sleep 1; done; kill -9 "$PID"
+C quit >/dev/null 2>&1; for i in $(seq 30); do pid_alive "$PID" "$ST" || exit 0; sleep 1; done; pid_kill "$PID" "$ST"

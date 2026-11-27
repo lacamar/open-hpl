@@ -23,7 +23,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from hpl_control import HplControl, HplControlError, GAME, RUNTIME, SCRATCH, pidfile_pid  # noqa: E402
+from hpl_control import HplControl, HplControlError, GAME, RUNTIME, SCRATCH, pidfile_pid, write_pidfile  # noqa: E402
 
 NAME = os.environ.get("OHPL_PLAY_NAME", "ohpl-play")
 SOCK = RUNTIME / f"{NAME}.sock"
@@ -80,7 +80,7 @@ def cmd_start(a):
     if r.returncode:
         raise SystemExit(f"soma-run.sh failed ({r.returncode}): {r.stderr.strip()}")
     out = r.stdout.split()
-    PIDFILE.write_text(out[0])
+    write_pidfile(PIDFILE, int(out[0]))
     LOGPOS.write_text("0")
     t = time.time()
     while not SOCK.exists():

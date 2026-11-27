@@ -6,6 +6,7 @@
 # Usage: scripts/a4b-roundtrip.sh <game> <map.map> <prefix> "<enemy ...>" <save-update> <x,y,z>...   (waypoints 400 updates apart)
 set -uo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); cd "$R"
+. scripts/lib-pid.sh
 GAME=${1:?game}; MAP=${2:?map}; P=${3:?prefix}; ENEMIES=${4:?enemies}; SAVE=${5:?save-update}; shift 5
 eval "$(scripts/soma-init.sh --env-only "$GAME" 2> /dev/null)"
 export OPENHPL_HEADLESS_SLOTS=${OPENHPL_HEADLESS_SLOTS:-4}
@@ -26,15 +27,15 @@ echo "L5 @SAVE $P-B$SFX.sav" >> "$SCRIPT"
 echo "L120 END" >> "$SCRIPT"
 rm -f "$OUT" "$P-A$SFX.sav" "$P-B$SFX.sav"
 export OHPL_A4B_DUMP=$OUT OHPL_A4B_SCRIPT=$SCRIPT OHPL_RUN_PREFIX="setarch -R"  # fixed addresses: contact order follows allocation order
-read -r PID _ < <(scripts/soma-run.sh "$MAP" "$SOCK")
+read -r PID _ < <(scripts/soma-run.sh "$MAP" "$SOCK"); ST=$(pid_start "$PID")
 for _ in $(seq 90); do C state > /dev/null 2>&1 && break; sleep 2; done
 C start_map map="$MAP" > /dev/null
 for _ in $(seq 600); do grep -q '^SAVED' "$OUT" 2> /dev/null && break; sleep 1; done
 C load_game file="$P-A$SFX.sav" > /dev/null
 for _ in $(seq 600); do grep -q '^END' "$OUT" 2> /dev/null && break; sleep 1; done
 C quit > /dev/null 2>&1
-for _ in $(seq 30); do kill -0 "$PID" 2> /dev/null && sleep 1 || break; done
-kill -9 "$PID" 2> /dev/null
+for _ in $(seq 30); do pid_alive "$PID" "$ST" && sleep 1 || break; done
+pid_kill "$PID" "$ST"
 grep -q '^END' "$OUT" || echo "round trip did not reach END" >&2
 sed -n '/^SAVED/q;p' "$OUT" > "$P$SFX.txt"
 echo SAVED >> "$P$SFX.txt"

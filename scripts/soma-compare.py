@@ -21,7 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from hpl_control import HplControl, RUNTIME, XDG_CACHE, SCRATCH, GAME, muted_env, pidfile_pid  # noqa: E402
+from hpl_control import HplControl, RUNTIME, XDG_CACHE, SCRATCH, GAME, muted_env, pidfile_pid, write_pidfile  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("soma_ref", HERE / "soma-ref.py")
 ref_mod = importlib.util.module_from_spec(_spec)
@@ -61,7 +61,7 @@ class Ours:
             env["OPENHPL_SOMA_MAP_STARTPOS"] = pos
         out = subprocess.run([str(HERE / "soma-run.sh"), map_file, str(SOCK)], env=env, capture_output=True,
                              text=True, check=True).stdout.split()
-        PIDFILE.write_text(out[0])
+        write_pidfile(PIDFILE, int(out[0]))
         t0 = time.time()
         while not SOCK.exists():
             if not self.pid() or time.time() - t0 > 120:
@@ -107,7 +107,7 @@ class Ours:
         t0 = time.time()
         p = subprocess.Popen(["./" + GAME.bin], cwd=scratch, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              stdin=subprocess.DEVNULL, start_new_session=True)
-        PIDFILE.write_text(str(p.pid))
+        write_pidfile(PIDFILE, p.pid)
         out = Path(out)
         out.mkdir(parents=True, exist_ok=True)
         frames = []

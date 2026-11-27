@@ -47,9 +47,23 @@ GAME = game()
 SCRATCH = Path(GAME.scratch)
 
 
+def pid_start(p):
+    try:
+        return Path(f"/proc/{p}/stat").read_text().rpartition(")")[2].split()[19]
+    except (OSError, IndexError):
+        return None
+
+
+def write_pidfile(path, p):
+    Path(path).write_text(f"{p} {pid_start(p) or ''}")
+
+
 def pidfile_pid(path):
     try:
-        p = int(Path(path).read_text())
+        p, _, start = Path(path).read_text().partition(" ")
+        p = int(p)
+        if start and pid_start(p) != start:
+            return None
         os.kill(p, 0)
         return p
     except (OSError, ValueError):
