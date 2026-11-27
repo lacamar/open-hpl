@@ -124,6 +124,15 @@ inline tString SomaSerializeMusic()
 	return s;
 }
 
+inline tString SomaSerializeVoice()
+{
+	tString s;
+	ohpl_s7_voice_serialize([](void *c, const unsigned char *p, size_t n) { static_cast<tString *>(c)->assign((const char *)p, n); }, &s);
+	return s;
+}
+
+inline void SomaDeserializeVoice(const tString &asData) { ohpl_s7_voice_deserialize((const unsigned char *)asData.data(), asData.size()); }
+
 inline void SomaDeserializeMusic(const tString &asData) { ohpl_s7_music_deserialize((const unsigned char *)asData.data(), asData.size()); }
 
 #endif // SOMA_SOUND_H

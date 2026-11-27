@@ -880,8 +880,8 @@ public:
 		for (const tString &sLine : setPlayed)
 			vPlayed.push_back(pool.Add(sLine));
 		GatherWorld(c, w);
-		tString sMusic = SomaSerializeMusic();
-		OhplGs4HeaderOut h = {RS(asMapFile), RS(asStartPos), Sl(vVisited), RS(sVars), RS(sPreload), Sl(vPlayed), RS(sMusic), abExploration};
+		tString sMusic = SomaSerializeMusic(), sVoice = SomaSerializeVoice();
+		OhplGs4HeaderOut h = {RS(asMapFile), RS(asStartPos), Sl(vVisited), RS(sVars), RS(sPreload), Sl(vPlayed), RS(sMusic), RS(sVoice), abExploration};
 		OhplGs4WriteHost host = {&c, WMapScript, WEntityHead, WEntityScript, WEntityTail, WOtherKey, WOtherTimers, WOtherScript};
 		std::string sOut;
 		ohpl_gs4_encode_save(&h, &w, &host, SinkS, &sOut);
@@ -1651,6 +1651,7 @@ bool cSomaSaveHandler::ApplyPendingState()
 	gnSavedUnderwater = -1;
 	glSavedGravityActive = -1;
 	cSomaSaveState::ReadWorld(pIn);
+	tString sVoice;
 	if (glPendingVersion >= 27)
 	{
 		const unsigned char *pMusic = NULL;
@@ -1658,9 +1659,18 @@ bool cSomaSaveHandler::ApplyPendingState()
 		ohpl_gs4_in_str(pIn, &pMusic, &lMusic);
 		SomaDeserializeMusic(std::string((const char *)pMusic, lMusic));
 	}
+	if (glPendingVersion >= 32)
+	{
+		const unsigned char *pVoice = NULL;
+		size_t lVoice = 0;
+		ohpl_gs4_in_str(pIn, &pVoice, &lVoice);
+		sVoice.assign((const char *)pVoice, lVoice);
+	}
 	bool bTruncated = ohpl_gs4_in_ok(pIn) == false;
 	ohpl_gs4_in_free(pIn);
 	cSomaLuxMap::GetCurrent()->Setup();
+	if (glPendingVersion >= 32)
+		SomaDeserializeVoice(sVoice);
 	if (gnSavedUnderwater >= 0)
 		cSomaSaveState::ApplyUnderwater(cSomaLuxMap::GetCurrent(), gnSavedUnderwater != 0);
 	// the body took the pre-load session's gravity when the map created it

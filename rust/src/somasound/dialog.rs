@@ -4,6 +4,7 @@
 use super::dump;
 use super::host::{CallArg, Str, ops};
 use super::voice_handler;
+use crate::somasave::codec::{In, Out};
 use crate::somascript::s2_as::Soma;
 use std::collections::BTreeMap;
 
@@ -195,10 +196,17 @@ fn start_item(uid: u64) {
         });
         return;
     }
+    play_item(uid);
+}
+
+fn play_item(uid: u64) {
+    let Some(subject) = with(uid, |x| x.cur_item().map(|i| i.subject.clone())).flatten() else {
+        return;
+    };
     with(uid, |x| x.waiting = true);
     let ok = voice_present()
         && voice_handler::play(
-            &item.subject,
+            &subject,
             -1,
             b"",
             100,
@@ -419,6 +427,146 @@ pub fn stop_all() {
     }
     if voice_present() {
         voice_handler::stop_all();
+    }
+}
+
+fn write_dialog(o: &mut Out, x: &Dialog) {
+    o.u64(x.uid);
+    o.str(&x.name);
+    o.str(&x.callback);
+    o.i32(x.branch);
+    o.i32(x.item);
+    o.bool(x.waiting);
+    o.f32(x.pause_left);
+    o.len(x.branches.len());
+    for b in &x.branches {
+        o.str(&b.name);
+        o.str(&b.next);
+        o.len(b.items.len());
+        for it in &b.items {
+            o.str(&it.subject);
+            o.f32(it.pause);
+            o.str(&it.callback);
+            o.len(it.events.len());
+            for e in &it.events {
+                o.i32(e.kind);
+                o.i32(e.val);
+                o.str(&e.var);
+                o.str(&e.new_branch);
+                o.bool(e.only_end);
+            }
+        }
+        o.len(b.options.len());
+        for p in &b.options {
+            o.str(&p.entry);
+            o.str(&p.branch);
+            o.i32(p.id);
+            o.str(&p.callback);
+        }
+    }
+}
+
+fn read_dialog(i: &mut In) -> Dialog {
+    let mut x = Dialog::new(b"", Vec::new());
+    x.uid = i.u64();
+    x.name = i.str().to_vec();
+    x.callback = i.str().to_vec();
+    x.branch = i.i32();
+    x.item = i.i32();
+    x.waiting = i.bool();
+    x.pause_left = i.f32();
+    for _ in 0..i.u32() {
+        if !i.ok {
+            break;
+        }
+        let mut b = Branch {
+            name: i.str().to_vec(),
+            next: i.str().to_vec(),
+            ..Branch::default()
+        };
+        for _ in 0..i.u32() {
+            if !i.ok {
+                break;
+            }
+            let mut it = Item {
+                subject: i.str().to_vec(),
+                pause: i.f32(),
+                callback: i.str().to_vec(),
+                events: Vec::new(),
+            };
+            for _ in 0..i.u32() {
+                if !i.ok {
+                    break;
+                }
+                it.events.push(Event {
+                    kind: i.i32(),
+                    val: i.i32(),
+                    var: i.str().to_vec(),
+                    new_branch: i.str().to_vec(),
+                    only_end: i.bool(),
+                });
+            }
+            b.items.push(it);
+        }
+        for _ in 0..i.u32() {
+            if !i.ok {
+                break;
+            }
+            b.options.push(Option_ {
+                entry: i.str().to_vec(),
+                branch: i.str().to_vec(),
+                id: i.i32(),
+                callback: i.str().to_vec(),
+            });
+        }
+        x.branches.push(b);
+    }
+    x
+}
+
+pub fn save_state() -> Vec<u8> {
+    let mut o = Out::default();
+    o.u64(d().next_uid);
+    o.len(d().vars.len());
+    for (k, v) in &d().vars {
+        o.str(k);
+        o.i32(*v);
+    }
+    let live: Vec<&Dialog> = d().active.iter().filter(|x| !x.done).collect();
+    o.len(live.len());
+    for x in live {
+        write_dialog(&mut o, x);
+    }
+    o.s
+}
+
+pub fn restore_state(data: &[u8]) {
+    let mut i = In::new(data);
+    d().next_uid = i.u64();
+    d().vars.clear();
+    for _ in 0..i.u32() {
+        if !i.ok {
+            return;
+        }
+        let k = i.str().to_vec();
+        d().vars.insert(k, i.i32());
+    }
+    d().active.clear();
+    for _ in 0..i.u32() {
+        let x = read_dialog(&mut i);
+        if !i.ok {
+            return;
+        }
+        d().active.push(x);
+    }
+    let waiting: Vec<u64> = d()
+        .active
+        .iter()
+        .filter(|x| x.waiting)
+        .map(|x| x.uid)
+        .collect();
+    for uid in waiting {
+        play_item(uid);
     }
 }
 

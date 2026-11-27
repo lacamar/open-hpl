@@ -2,10 +2,9 @@
 
 use super::codec::{In, Out};
 
-/// Magic whose last byte is `'0' + version`; this build writes 31.
-pub const MAGIC: [u8; 8] = *b"OHPLSAVO";
+pub const MAGIC: [u8; 8] = *b"OHPLSAVP";
 pub const MIN_VERSION: i32 = 2;
-pub const MAX_VERSION: i32 = 31;
+pub const MAX_VERSION: i32 = 32;
 
 /// Everything before the world body.
 pub struct HeaderOut<'a> {

@@ -590,7 +590,7 @@ fn header_roundtrip_and_errors() {
     assert_eq!(st, LoadStatus::Ok);
     assert_eq!(
         (h.version, h.map.as_slice(), h.preload.as_slice()),
-        (31, &b"m.hpm"[..], &b"pre"[..])
+        (32, &b"m.hpm"[..], &b"pre"[..])
     );
     assert_eq!(h.visited.len(), 2);
     assert_eq!(o.s.get(h.body), Some(&0xAB));
@@ -600,7 +600,7 @@ fn header_roundtrip_and_errors() {
         LoadStatus::Rejected
     );
     let mut bad = o.s.clone();
-    bad[7] = b'0' + 32;
+    bad[7] = b'0' + 33;
     assert_eq!(header::read_header(&bad, true).0, LoadStatus::Unreadable);
     assert_eq!(header::read_header(&[], true).0, LoadStatus::Unreadable);
 }

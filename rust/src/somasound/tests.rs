@@ -426,6 +426,29 @@ fn voice_scene_runs_its_lines_with_the_reading_time_fallback() {
 }
 
 #[test]
+fn voice_state_round_trip_resumes_the_scene_with_its_callback() {
+    let mut v = Voices::new();
+    let mut host = VRec::default();
+    v.load_voice(VOICE, b"set");
+    assert!(v.play_start(&mut host, b"Hello", -1, b"done", 3, 0, false));
+    v.set_speaking_callback(b"Cath", b"talking");
+    let saved = v.save_state();
+    let mut w = Voices::new();
+    w.load_voice(VOICE, b"set");
+    w.restore_state(&saved);
+    assert!(w.scene_is_active(b"SceneA"));
+    assert_eq!(w.speaking_func(b"Cath"), Some(b"talking".to_vec()));
+    let mut all = Vec::new();
+    for _ in 0..200 {
+        all.extend(run_events(&mut w, &mut host, 0.1));
+        if !w.any_active() {
+            break;
+        }
+    }
+    assert!(all.iter().any(|e| e == "finish done SceneA Hello 0"));
+}
+
+#[test]
 fn voice_play_once_and_single_random_line_selection() {
     let mut v = Voices::new();
     let mut host = VRec::default();

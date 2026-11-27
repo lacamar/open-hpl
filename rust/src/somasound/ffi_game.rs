@@ -3,7 +3,9 @@
 use super::game::{self, game};
 use super::host::Engine;
 use super::instance::State;
+use super::{dialog, voice_handler};
 use super::{glue, natives};
+use crate::somasave::codec::{In, Out};
 use crate::string_ffi::units;
 use std::ffi::c_void;
 
@@ -241,6 +243,29 @@ pub unsafe extern "C" fn ohpl_s7_music_serialize(sink: Sink, ctx: *mut c_void) {
 pub unsafe extern "C" fn ohpl_s7_music_deserialize(data: *const u8, n: usize) {
     // SAFETY: caller contract.
     game().music.deserialize(unsafe { units(data, n) });
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn ohpl_s7_voice_serialize(sink: Sink, ctx: *mut c_void) {
+    let mut o = Out::default();
+    o.str(&voice_handler::save_state());
+    o.str(&dialog::save_state());
+    unsafe { sink(ctx, o.s.as_ptr(), o.s.len()) };
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn ohpl_s7_voice_deserialize(data: *const u8, n: usize) {
+    let d = unsafe { units(data, n) };
+    let mut i = In::new(d);
+    let (v, dl) = (i.str(), i.str());
+    if !i.ok {
+        return;
+    }
+    voice_handler::stop_all();
+    dialog::restore_state(dl);
+    voice_handler::restore_state(v);
 }
 
 #[unsafe(no_mangle)]

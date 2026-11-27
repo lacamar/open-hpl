@@ -390,7 +390,7 @@ struct OhplGs4HeaderOut
 	OhplGs4Slice<OhplGs4Str> visited;
 	OhplGs4Str vars, preload;
 	OhplGs4Slice<OhplGs4Str> played;
-	OhplGs4Str music;
+	OhplGs4Str music, voice;
 	bool exploration;
 };
 
