@@ -228,13 +228,6 @@ void ohpl_ga2_update_head_pos_add(OhplGa2HeadPosAdd *adds, size_t n, const hpl::
 
 // ---- GA2b: player and move states (rust/src/luxplayer/states_*.rs, move_normal.rs) ----
 
-enum OhplGa2bAct : int32_t { kOhplGa2bActOther = 0, kOhplGa2bActHolster = 1, kOhplGa2bActAttack = 2, kOhplGa2bActInteract = 3, kOhplGa2bActLantern = 4 };
-
-// Player state codes in OhplGa2bAction::change: 0 none, 1 normal, 2 hand object, 3 previous state.
-enum OhplGa2bPs : int32_t { kOhplGa2bPsNone = 0, kOhplGa2bPsNormal = 1, kOhplGa2bPsHand = 2, kOhplGa2bPsPrevious = 3, kOhplGa2bPsPush = 4, kOhplGa2bPsGrab = 5, kOhplGa2bPsOther = 9 };
-
-enum OhplGa2bPlan : int32_t { kOhplGa2bPlanNone = 0, kOhplGa2bPlanCallback = 1, kOhplGa2bPlanDoesNotWork = 2, kOhplGa2bPlanNoObject = 3 };
-
 struct OhplGa2bPid3
 {
 	float p = 0, i = 0, d = 0;
@@ -304,12 +297,6 @@ struct OhplGa2bLedgeCfg
 	float giveControlDist, pitchFactor, maxPitchSpeed;
 };
 
-struct OhplGa2bAction
-{
-	uint32_t pass;
-	int32_t change;
-	uint32_t forwardToHands, useItem;
-};
 
 
 
@@ -324,12 +311,6 @@ struct OhplGa2bAction
 
 
 
-struct OhplGa2bJointGeom
-{
-	hpl::cMatrixf bodyMatrix;
-	hpl::cVector3f massCentre, pivot, pin, up, right, forward;
-	hpl::cVector2f mouse;
-};
 
 
 
@@ -351,21 +332,6 @@ bool ohpl_ga2b_bounce_starts(float normalY, float forceVelY, float minSpeed, boo
 int32_t ohpl_ga2b_fall_damage(const OhplGa2bFallCfg *c, float ySpeed, float *damage);
 bool ohpl_ga2b_head_bob(OhplGa2bBobState *s, const OhplGa2bBobCfg *c, const OhplGa2bBobIn *i, float dt);
 bool ohpl_ga2b_ledge_update(const OhplGa2bLedgeCfg *c, const hpl::cVector3f *headAdd, float pitch, float dt, float *pitchAdd);
-void ohpl_ga2b_action(int32_t which, int32_t act, bool pressed, OhplGa2bAction *out);
-bool ohpl_ga2b_hand_object_hides(int32_t newState);
-bool ohpl_ga2b_focus_in_range(bool hasEntity, float dist, float maxFocus);
-bool ohpl_ga2b_focus_can_interact(bool inRange, bool canInteract, bool disabled);
-bool ohpl_ga2b_outline_gate(bool hasEntity, bool isProp, float dist, float maxFocus);
-bool ohpl_ga2b_show_outline(bool isItem, bool canInteract, bool disabled);
-float ohpl_ga2b_use_item_max_focus(float maxFocus, float minUse);
-int32_t ohpl_ga2b_use_item_focus(bool hasItem, bool hasEntity, bool hasMap, float dist, float max);
-int32_t ohpl_ga2b_use_item_plan(bool callback);
-float ohpl_ga2b_lever_speed_add(const OhplGa2bJointGeom *g);
-float ohpl_ga2b_swing_door_speed_add(const OhplGa2bJointGeom *g);
-void ohpl_ga2b_swing_door_throw(const OhplGa2bJointGeom *g, float impulse, hpl::cVector3f *jointForward, hpl::cVector3f *out);
-bool ohpl_ga2b_wheel_pop(size_t size);
-float ohpl_ga2b_wheel_speed_add(const hpl::cVector2f *hist, size_t n, const hpl::cVector2f *mouse, const hpl::cVector3f *pin,
-	const hpl::cVector3f *forward);
 void ohpl_ga2b_ladder_head_limits(float yaw, float pitch, float *out);
 }
 

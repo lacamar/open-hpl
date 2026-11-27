@@ -79,7 +79,7 @@ public:
 	
 	void Jump();
 
-	void OnDraw(float afFrameTime);
+	void OnDraw(float afFrameTime){}
 
 	float GetHeadBobCount(){ return mfHeadBobCount;}
 
@@ -93,7 +93,6 @@ public:
 	float GetRunSpeedMul();
 	
 private:
-	bool UpdateLedgeCheck(float afTimeStep);
 	void UpdateMovement(float afTimeStep);
 	void UpdateSpeedMultipliers(float afTimeStep);
 	void UpdateJumpAndGroundCheck(float afTimeStep);
@@ -167,14 +166,13 @@ private:
 	
 	float mfBounceSizeMul;
 	float mfBounceSpeedMul;
-
-	float mfClimbLedgeCount;
 	float mfMaxClimbLedgeCount;
 
 	float mfClimbLedgeCheckDistForward;
 	float mfClimbLedgeCheckDistFromTop;
 	float mfClimbLedgeCheckDistTopToEnd;
 	float mfClimbLedgeMaxPushDist;
+
 
 	float mfFallDamageBounceSizeMul;
 	float mfFallDamageBounceSpeedMul;

@@ -241,11 +241,6 @@ static_assert(sizeof(OhplA3Slide) == 528, "A3 layout");
 static_assert(sizeof(OhplA3Rotate) == 592, "A3 layout");
 static_assert(sizeof(OhplA3Ladder) == 208, "A3 layout");
 
-template<class T> struct OhplA3Holder
-{
-	T mR = {};
-};
-
 extern "C" {
 void ohpl_a3_init(OhplA3Base *b, const OhplA3Host *h, int32_t kind);
 void ohpl_a3_free(OhplA3Base *b);
