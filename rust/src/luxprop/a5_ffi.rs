@@ -1,9 +1,7 @@
 //! C ABI of the A5 small props, mirrored in `amnesia/src/game/RustLuxPropA5.h`.
 #![allow(clippy::missing_safety_doc)]
 
-use super::a5_small::{self as s, A5Door, OilHost, PhotoHost};
-use super::ffi::{Sink, VarsRef};
-use super::ops::{pod, rd, rw, with_ops};
+use super::a5_small::{A5Door, OilHost, PhotoHost};
 use crate::types::Vector3f;
 use std::ffi::c_void;
 
@@ -38,26 +36,6 @@ impl PhotoHost for &PhotoHostC {
         // SAFETY: as above.
         unsafe { (self.illumination)(self.ctx, &mut cur) }.then_some(cur)
     }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a5_door_load(v: *const VarsRef) {
-    s::door_load(rd::<VarsRef>(v));
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a5_door_load_instance(v: *const VarsRef, st: *mut A5Door) {
-    s::door_load_instance(rd::<VarsRef>(v), rw(st));
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a5_door_update(st: *mut A5Door, dt: f32) {
-    s::door_update(rw(st), dt);
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a5_door_interact(st: *mut A5Door, sink: *const Sink) {
-    with_ops(rd(sink), |ops| s::door_interact(pod(st), ops));
 }
 
 #[repr(C)]

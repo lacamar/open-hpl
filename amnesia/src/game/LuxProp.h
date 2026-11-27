@@ -698,7 +698,69 @@ public:
 
 //----------------------------------------------
 
-// Button, photocell, emotion stone, oil barrel, lever, wheel and multi slider: all state and logic is Rust (PropRs).
+class cLuxProp_LevelDoor_SaveData : public iLuxProp_SaveData
+{
+	kSerializableClassInit(cLuxProp_LevelDoor_SaveData)
+public:
+	tString msMapFile;
+	tString msStartPos;
+	tString msTextEntry;
+
+	bool mbLocked;
+	tString msLockedSound;
+	tString msLockedTextCat;
+	tString msLockedTextEntry;
+
+	bool mbShowStats;
+};
+
+class cLuxProp_Chest_SaveData : public iLuxProp_SaveData
+{
+	kSerializableClassInit(cLuxProp_Chest_SaveData)
+public:
+	bool mbLocked;
+	int mlCoinsNeeded;
+};
+
+class cLuxChestJointData
+{
+public:
+	iPhysicsJointHinge *mpHingeJoint;
+	iPhysicsBody *mpChildBody;
+	float mfMaxAngle;
+};
+
+class cLuxPropRs;
+class cLuxChestMessageCallback : public iLuxMessageCallback
+{
+public:
+	cLuxChestMessageCallback(cLuxPropRs *apChest) : mpChest(apChest) {}
+	virtual ~cLuxChestMessageCallback(){}
+	void OnPress(bool abYes);
+private:
+	cLuxPropRs *mpChest;
+};
+
+class cLuxProp_MoveObject_SaveData : public iLuxProp_SaveData
+{
+	kSerializableClassInit(cLuxProp_MoveObject_SaveData)
+public:
+	cVector3f mvAngularOffsetPos;
+	bool mbUseAngularLocalOffset;
+	bool mbAutoMoveReachedGoal;
+};
+
+class cLuxProp_Item_SaveData : public iLuxProp_SaveData
+{
+	kSerializableClassInit(cLuxProp_Item_SaveData)
+public:
+	tString msVal;
+	tString msExtraVal;
+	int mlSpawnContainerID;
+	float mfAmount;
+	tString msSubItemTypeName;
+};
+
 class cLuxPropRs : public iLuxProp
 {
 typedef iLuxProp super_class;
@@ -706,6 +768,7 @@ friend class cLuxPropLoaderRs;
 public:
 	cLuxPropRs(const tString &asName, int alID, cLuxMap *apMap, eLuxPropType aPropType);
 	virtual ~cLuxPropRs();
+	friend class cLuxChestMessageCallback;
 
 	bool CanInteract(iPhysicsBody *apBody);
 	bool OnInteract(iPhysicsBody *apBody, const cVector3f &avPos);
@@ -723,6 +786,7 @@ public:
 	iLuxInteractData_RotateBase* GetMoveBaseData()
 	{
 		if(GetPropType() == eLuxPropType_Lever) return &mLeverData;
+		if(GetPropType() == eLuxPropType_Chest) return &mChestData;
 		return GetPropType() == eLuxPropType_Wheel ? static_cast<iLuxInteractData_RotateBase*>(&mWheelData) : NULL;
 	}
 
@@ -739,6 +803,27 @@ public:
 	float GetMinLimit();
 	float GetMaxLimit();
 	void SetChangeStateCallback(const tString &asCallback);
+
+	void SetLocked(bool abLocked, bool abEffects=false);
+	void MoveToState(float afState, float afAcc, float afMaxSpeed, float afSlowdownDist, bool abResetSpeed);
+	void MoveToState(float afState);
+	void SetAngularOffsetPos(const cVector3f& avWorldPos);
+	float GetMoveState();
+	void OnStartMove();
+
+	bool GetLocked();
+	int ChestCoinsNeeded(){ return ohpl_prs_chest_coins(mpRs, false, 0); }
+	void SetLockedSound(const tString& asSound);
+	void SetLockedText(const tString& asCat, const tString& asEntry);
+
+	eLuxItemType GetItemType();
+	float GetAmount();
+	int GetSpawnContainerID();
+	void SetSpawnContainerID(int alX);
+	tString GetStringVal();
+	tString GetImageFile();
+	tString GetPickSound();
+	tString GetSubItemTypeName();
 
 	iLuxEntity_SaveData* CreateSaveData();
 	void SaveToSaveData(iLuxEntity_SaveData* apSaveData);
@@ -763,6 +848,9 @@ private:
 	cLuxInteractData_Lever mLeverData;
 	cLuxInteractData_Wheel mWheelData;
 	cLuxInteractData_Slide mSlideData;
+	cLuxInteractData_SwingDoor mChestData;
+	std::vector<cLuxChestJointData> mvChestJoints;
+	cLuxChestMessageCallback *mpMessageCallback;
 };
 
 class cLuxPropLoaderRs : public iLuxPropLoader

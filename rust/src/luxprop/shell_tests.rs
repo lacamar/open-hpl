@@ -43,10 +43,10 @@ fn button_switch_emits_connection_and_effects() {
     };
     // SAFETY: `p` is live and the sink outlives the calls.
     unsafe {
-        assert!(!ohpl_prs_can_interact(p, 1.0));
+        assert!(!ohpl_prs_can_interact(p, 1.0, false));
         ohpl_prs_set_can(p, false, true);
         ohpl_prs_set_on(p, false, true, &sink);
-        assert!(ohpl_prs_can_interact(p, 1.0));
+        assert!(ohpl_prs_can_interact(p, 1.0, false));
         ohpl_prs_free(p);
     }
     let codes: Vec<(i32, i32, i32)> = ops.iter().map(|o| (o.code, o.i, o.j)).collect();

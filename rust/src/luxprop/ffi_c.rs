@@ -6,17 +6,15 @@ use super::entc::{self, CollideHost, EntityCb, LookHost};
 use super::entity::LookIn;
 use super::ffi::{Sink, VarsRef};
 use super::handc;
-use super::object::MoveData;
 use super::ops::{pod, rd, rw, sl, with_ops};
 use super::propsc::Skeleton;
-use super::propsc::{self, ItemAmount, ItemHost, ItemState, NpcBone, NpcHost, NpcParams, NpcState};
+use super::propsc::{self, ItemHost, ItemState, NpcBone, NpcHost, NpcParams, NpcState};
 use crate::types::{Matrixf, Vector3f};
 use std::ffi::c_void;
 
 const _: () = {
     use std::mem::size_of;
     assert!(size_of::<EntityCb>() == 12);
-    assert!(size_of::<ItemAmount>() == 8);
     assert!(size_of::<ItemState>() == 8);
     assert!(size_of::<NpcParams>() == 12);
     assert!(size_of::<NpcState>() == 12);
@@ -97,51 +95,6 @@ pub extern "C" fn ohpl_ga4c_ent_connection_missing(found: bool) -> bool {
     entc::connection_missing(found)
 }
 
-// ---- chest ----
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4c_chest_load(v: *const VarsRef, out: *mut MoveData) {
-    *rw(out) = propsc::chest_load(rd::<VarsRef>(v));
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4c_chest_load_instance(v: *const VarsRef) -> i32 {
-    propsc::chest_load_instance(rd::<VarsRef>(v))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_ga4c_chest_crosshair(locked: bool) -> i32 {
-    propsc::chest_crosshair(locked)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_ga4c_chest_interact(locked: bool, coins_needed: i32, coins: i32) -> i32 {
-    propsc::chest_interact(locked, coins_needed, coins)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4c_chest_press(yes: bool, coins_needed: i32, sink: *const Sink) {
-    with_ops(rd(sink), |o| propsc::chest_press(yes, coins_needed, o));
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4c_chest_set_locked(
-    locked: *mut bool,
-    new: bool,
-    max_angles: *const f32,
-    n: i32,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |o| {
-        propsc::chest_set_locked(pod(locked), new, sl(max_angles, n), o);
-    });
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_ga4c_chest_conn_locked(state: i32) -> bool {
-    propsc::chest_conn_locked(state)
-}
-
 // ---- emotion stone ----
 
 // ---- item ----
@@ -167,50 +120,6 @@ impl ItemHost for &ItemHostRef {
         // SAFETY: as above.
         unsafe { (self.sub_mesh_visible)(self.ctx, i) }
     }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4c_item_load(v: *const VarsRef, kind: i32, out: *mut ItemAmount) {
-    *rw(out) = propsc::item_load(rd::<VarsRef>(v), kind);
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4c_item_load_instance(
-    v: *const VarsRef,
-    kind: i32,
-    out: *mut ItemAmount,
-) {
-    *rw(out) = propsc::item_load_instance(rd::<VarsRef>(v), kind);
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_ga4c_item_can_interact(destroy_me: bool) -> bool {
-    propsc::item_can_interact(destroy_me)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4c_item_interact(
-    s: *mut ItemState,
-    host: *const ItemHostRef,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |o| {
-        propsc::item_interact(pod(s), &mut rd(host), o)
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4c_item_update(
-    s: *mut ItemState,
-    dt: f32,
-    camera: *const Vector3f,
-    body: *const Vector3f,
-    host: *const ItemHostRef,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |o| {
-        propsc::item_update(pod(s), dt, *rd(camera), *rd(body), &mut rd(host), o);
-    });
 }
 
 // ---- NPC ----

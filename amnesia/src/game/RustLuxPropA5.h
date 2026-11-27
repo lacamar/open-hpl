@@ -6,13 +6,6 @@
 
 #include "RustLuxProp.h"
 
-struct OhplA5Door
-{
-	bool locked;
-	bool show_stats;
-	float locked_count;
-};
-
 struct OhplPropRs;
 
 enum
@@ -24,6 +17,25 @@ enum
 	kOhplPrsLever = 4,
 	kOhplPrsWheel = 5,
 	kOhplPrsMulti = 6,
+	kOhplPrsDoor = 7,
+	kOhplPrsItem = 8,
+	kOhplPrsChest = 9,
+	kOhplPrsMove = 10,
+
+	kOhplPrsDoorEnter = 0,
+	kOhplPrsDoorExit = 1,
+	kOhplPrsDoorTextEntry = 2,
+	kOhplPrsDoorMapFile = 3,
+	kOhplPrsDoorStartPos = 4,
+	kOhplPrsDoorLockedSound = 5,
+	kOhplPrsDoorLockedCat = 6,
+	kOhplPrsDoorLockedEntry = 7,
+	kOhplPrsItemImage = 0,
+	kOhplPrsItemPickSound = 1,
+	kOhplPrsItemSubType = 2,
+	kOhplPrsItemVal = 3,
+	kOhplPrsItemExtraVal = 4,
+	kOhplPrsMoveArea = 8,
 
 	kOhplPrsStrDescCat = 0,
 	kOhplPrsStrDescEntry = 1,
@@ -90,8 +102,6 @@ enum
 	kOhplA5Slot_OilEmpty = 209,
 };
 
-static_assert(sizeof(OhplA5Door) == 8, "OhplA5Door layout");
-
 extern "C"
 {
 	OhplPropRs *ohpl_prs_new(int kind);
@@ -99,7 +109,7 @@ extern "C"
 	void ohpl_prs_load_vars(OhplPropRs *p, const OhplGa4Vars *v);
 	bool ohpl_prs_move_data(OhplPropRs *p, float *out);
 	void ohpl_prs_load_instance(OhplPropRs *p, const OhplGa4Vars *v, const OhplGa4Host *host, const OhplGa4Sink *sink);
-	bool ohpl_prs_can_interact(OhplPropRs *p, float mass);
+	bool ohpl_prs_can_interact(OhplPropRs *p, float mass, bool destroy_me);
 	int ohpl_prs_crosshair(OhplPropRs *p);
 	bool ohpl_prs_flag(OhplPropRs *p, int which);
 	bool ohpl_prs_interact(OhplPropRs *p, const OhplA5OilHost *oil, const OhplGa4Sink *sink);
@@ -121,10 +131,29 @@ extern "C"
 	void ohpl_prs_set_str(OhplPropRs *p, int i, const unsigned char *s, size_t n);
 	void ohpl_prs_save(OhplPropRs *p, void *d);
 	int ohpl_prs_load(OhplPropRs *p, void *d, int phase);
-	void ohpl_a5_door_load(const OhplGa4Vars *v);
-	void ohpl_a5_door_load_instance(const OhplGa4Vars *v, OhplA5Door *st);
-	void ohpl_a5_door_update(OhplA5Door *st, float dt);
-	void ohpl_a5_door_interact(OhplA5Door *st, const OhplGa4Sink *sink);
+	void ohpl_prs_item_set_type(OhplPropRs *p, int raw, int kind);
+	float ohpl_prs_item_get(OhplPropRs *p, int what);
+	void ohpl_prs_item_set_spawn(OhplPropRs *p, int id);
+	bool *ohpl_prs_item_remove_ptr(OhplPropRs *p);
+	void ohpl_prs_item_interact(OhplPropRs *p, const OhplGa4cItemHost *host, const OhplGa4Sink *sink);
+	void ohpl_prs_item_update(OhplPropRs *p, float dt, const float *camera, const float *body, const OhplGa4cItemHost *host, const OhplGa4Sink *sink);
+	int ohpl_prs_move_info(OhplPropRs *p, int what);
+	void ohpl_prs_move_setup(OhplPropRs *p, const float *body, const float *local_min, const float *local_max);
+	void ohpl_prs_move_set_offset(OhplPropRs *p, const float *pos);
+	float ohpl_prs_move_get_state(OhplPropRs *p, const float *body);
+	void ohpl_prs_move_to_state(OhplPropRs *p, OhplGa4Base *base, float state, float acc, float max_speed, float slowdown, bool reset, const OhplGa4Sink *sink);
+	void ohpl_prs_move_to_state_auto(OhplPropRs *p, OhplGa4Base *base, const float *body, float state, const OhplGa4Sink *sink);
+	void ohpl_prs_move_update(OhplPropRs *p, OhplGa4Base *base, const float *body, const OhplGa4Sink *sink);
+	void ohpl_prs_move_conn(OhplPropRs *p, OhplGa4Base *base, const float *body, int state, const OhplGa4Sink *sink);
+	void ohpl_prs_move_start(OhplPropRs *p);
+	void ohpl_prs_move_matrix(OhplPropRs *p, bool open, float *out);
+	bool ohpl_prs_door_locked(OhplPropRs *p);
+	int ohpl_prs_chest_coins(OhplPropRs *p, bool set, int v);
+	int ohpl_prs_chest_interact(OhplPropRs *p, int coins);
+	void ohpl_prs_chest_press(OhplPropRs *p, bool yes, const OhplGa4Sink *sink);
+	void ohpl_prs_chest_set_locked(OhplPropRs *p, bool new_locked, const float *max_angles, int n, const OhplGa4Sink *sink);
+	bool ohpl_prs_chest_conn_locked(int state);
+	void ohpl_prs_door_set_locked(OhplPropRs *p, bool v);
 }
 
 #endif

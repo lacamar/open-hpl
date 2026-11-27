@@ -77,10 +77,6 @@
 #include "LuxProp_Object.h"
 #include "LuxProp_SwingDoor.h"
 #include "LuxProp_Lamp.h"
-#include "LuxProp_MoveObject.h"
-#include "LuxProp_Item.h"
-#include "LuxProp_Chest.h"
-#include "LuxProp_LevelDoor.h"
 #include "LuxProp_NPC.h"
 
 #include "LuxCritter_Bug.h"
@@ -1409,10 +1405,10 @@ bool cLuxBase::InitGame()
 				case 4: LUX_PROP_LOADER_RS(eLuxPropType_Wheel, "cLuxPropLoader_Wheel") break;
 				case 5: LUX_ENTITY_LOADER(cLuxPropLoader_Lamp) break;
 				case 6: LUX_PROP_LOADER_RS(eLuxPropType_Photocell, "cLuxPropLoader_Photocell") break;
-				case 7: LUX_ENTITY_LOADER(cLuxPropLoader_MoveObject) break;
-				case 8: LUX_ENTITY_LOADER(cLuxPropLoader_Item) break;
-				case 9: LUX_ENTITY_LOADER(cLuxPropLoader_Chest) break;
-				case 10: LUX_ENTITY_LOADER(cLuxPropLoader_LevelDoor) break;
+				case 7: LUX_PROP_LOADER_RS(eLuxPropType_MoveObject, "cLuxPropLoader_MoveObject") break;
+				case 8: LUX_PROP_LOADER_RS(eLuxPropType_Item, "cLuxPropLoader_Item") break;
+				case 9: LUX_PROP_LOADER_RS(eLuxPropType_Chest, "cLuxPropLoader_Chest") break;
+				case 10: LUX_PROP_LOADER_RS(eLuxPropType_LevelDoor, "cLuxPropLoader_LevelDoor") break;
 				case 11: LUX_PROP_LOADER_RS(eLuxPropType_Button, "cLuxPropLoader_Button") break;
 				case 12: LUX_PROP_LOADER_RS(eLuxPropType_OilBarrel, "cLuxPropLoader_OilBarrel") break;
 #ifndef LUX_DEMO_VERSION

@@ -4,19 +4,21 @@
 #![allow(clippy::missing_safety_doc)]
 
 use super::a5_ffi::{OilHostC, PhotoHostC};
-use super::a5_small::{self as s, A5Button, A5Oil, A5Photocell};
+use super::a5_small::{self as s, A5Button, A5Door, A5Oil, A5Photocell};
+use super::base::BaseState;
 use super::ffi::{Host, Sink, VarsRef};
+use super::ffi_c::ItemHostRef;
 use super::lever::{self, LeverParams, LeverState};
+use super::moveobject::{self, MoveObjState, MoveParams};
 use super::multislider::{self, MultiParams, MultiState};
 use super::object::MoveData;
 use super::opc as op_c;
-use super::ops::Pod;
-use super::ops::with_ops;
-use super::propsc;
+use super::ops::{Pod, rd, sl, with_ops};
+use super::propsc::{self, ItemState};
 use super::vars::Vars;
 use super::wheel::{self, WheelParams, WheelState};
 use crate::luxsave::a8_props as sv;
-use crate::types::{Color, Vector3f};
+use crate::types::{Color, Matrixf, Vector3f};
 use std::cell::RefCell;
 
 const BUTTON: i32 = 0;
@@ -26,6 +28,10 @@ const OIL: i32 = 3;
 const LEVER: i32 = 4;
 const WHEEL: i32 = 5;
 const MULTI: i32 = 6;
+const DOOR: i32 = 7;
+const ITEM: i32 = 8;
+const CHEST: i32 = 9;
+const MOVE: i32 = 10;
 
 type Map = &'static [(i32, usize)];
 
@@ -53,10 +59,45 @@ const MULTI_MAP: Map = &[
 ];
 const MULTI_CALLBACK: Map = &[(multislider::SLOT_CHANGE_STATE_CALLBACK, 2)];
 
+const DOOR_MAP: Map = &[
+    (s::a5op::SLOT_DOOR_ENTER, 0),
+    (s::a5op::SLOT_DOOR_EXIT, 1),
+    (s::a5op::SLOT_DOOR_TEXT_ENTRY, 2),
+    (s::a5op::SLOT_DOOR_MAP_FILE, 3),
+    (s::a5op::SLOT_DOOR_START_POS, 4),
+    (s::a5op::SLOT_DOOR_LOCKED_SOUND, 5),
+    (s::a5op::SLOT_DOOR_LOCKED_CAT, 6),
+    (s::a5op::SLOT_DOOR_LOCKED_ENTRY, 7),
+];
+const ITEM_MAP: Map = &[
+    (op_c::SLOT_ITEM_IMAGE, 0),
+    (op_c::SLOT_ITEM_PICK_SOUND, 1),
+    (op_c::SLOT_ITEM_SUB_TYPE, 2),
+    (op_c::SLOT_ITEM_VAL, 3),
+    (op_c::SLOT_ITEM_EXTRA_VAL, 4),
+];
+
+const MOVE_MAP: Map = &[(moveobject::SLOT_ANGULAR_OFFSET_AREA, 8)];
+const MOVE_SAVE: &[u8] = b"cLuxProp_MoveObject_SaveData";
+
 const NO_STUCK: i32 = i32::MIN;
 
 #[derive(Default)]
-struct Strs([Vec<u8>; 7]);
+struct Strs([Vec<u8>; 9]);
+
+struct ChestProp {
+    locked: bool,
+    coins_needed: i32,
+    data: MoveData,
+}
+
+struct ItemProp {
+    st: ItemState,
+    raw_type: i32,
+    kind: i32,
+    amount: f32,
+    spawn_container: i32,
+}
 
 enum Kind {
     Button(A5Button),
@@ -66,6 +107,10 @@ enum Kind {
     Lever(LeverParams, LeverState),
     Wheel(WheelParams, WheelState),
     Multi(MultiParams, MultiState, Vec<f32>),
+    Door(A5Door),
+    Item(ItemProp),
+    Chest(ChestProp),
+    Move(MoveParams, MoveObjState),
 }
 
 pub struct PropRs {
@@ -149,6 +194,20 @@ pub extern "C" fn ohpl_prs_new(kind: i32) -> *mut PropRs {
         LEVER => Kind::Lever(LeverParams::default(), LeverState::default()),
         WHEEL => Kind::Wheel(WheelParams::default(), WheelState::default()),
         MULTI => Kind::Multi(MultiParams::default(), MultiState::new(), Vec::new()),
+        DOOR => Kind::Door(A5Door::default()),
+        MOVE => Kind::Move(MoveParams::default(), MoveObjState::default()),
+        CHEST => Kind::Chest(ChestProp {
+            locked: false,
+            coins_needed: 0,
+            data: MoveData::default(),
+        }),
+        ITEM => Kind::Item(ItemProp {
+            st: ItemState::default(),
+            raw_type: 0,
+            kind: 0,
+            amount: 1.0,
+            spawn_container: -1,
+        }),
         _ => return std::ptr::null_mut(),
     };
     Box::into_raw(Box::new(PropRs {
@@ -176,6 +235,15 @@ pub unsafe extern "C" fn ohpl_prs_load_vars(p: *mut PropRs, v: *const VarsRef) {
         Kind::Lever(pa, _) => lever::load(&Capture::new(inner, strs, LEVER_MAP), pa),
         Kind::Wheel(pa, _) => wheel::load(&Capture::new(inner, strs, WHEEL_MAP), pa),
         Kind::Multi(pa, ..) => multislider::load(&Capture::new(inner, strs, MULTI_MAP), pa),
+        Kind::Door(_) => s::door_load(&Capture::new(inner, strs, DOOR_MAP)),
+        Kind::Chest(c) => c.data = propsc::chest_load(inner),
+        Kind::Move(pa, _) => moveobject::load(inner, pa),
+        Kind::Item(it) => {
+            let a = propsc::item_load(&Capture::new(inner, strs, ITEM_MAP), it.kind);
+            if a.set {
+                it.amount = a.amount;
+            }
+        }
         _ => {}
     }
 }
@@ -188,6 +256,7 @@ pub unsafe extern "C" fn ohpl_prs_move_data(p: *mut PropRs, out: *mut f32) -> bo
         Kind::Lever(pa, _) => (pa.data, false),
         Kind::Wheel(pa, _) => (pa.data, false),
         Kind::Multi(pa, ..) => (pa.data, pa.few_states),
+        Kind::Chest(c) => (c.data, false),
         _ => return false,
     };
     // SAFETY: caller contract: `out` holds four floats.
@@ -220,6 +289,15 @@ pub unsafe extern "C" fn ohpl_prs_load_instance(
         Kind::Photocell(c) => s::photocell_load_instance(inner, c),
         Kind::Emotion => propsc::emotion_load_instance(&Capture::new(inner, strs, EMOTION_MAP)),
         Kind::Oil(_) => {}
+        Kind::Door(d) => s::door_load_instance(&Capture::new(inner, strs, DOOR_MAP), d),
+        Kind::Chest(c) => c.coins_needed = propsc::chest_load_instance(inner),
+        Kind::Move(..) => moveobject::load_instance(&Capture::new(inner, strs, MOVE_MAP)),
+        Kind::Item(it) => {
+            let a = propsc::item_load_instance(&Capture::new(inner, strs, ITEM_MAP), it.kind);
+            if a.set {
+                it.amount = a.amount;
+            }
+        }
         Kind::Lever(pa, st) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
             with_ops(sink, |ops| lever::load_instance(inner, st, pa, ops));
@@ -246,8 +324,16 @@ pub unsafe extern "C" fn ohpl_prs_load_instance(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_prs_can_interact(p: *mut PropRs, mass: f32) -> bool {
+pub unsafe extern "C" fn ohpl_prs_can_interact(
+    p: *mut PropRs,
+    mass: f32,
+    destroy_me: bool,
+) -> bool {
     match &rw(p).kind {
+        Kind::Door(_) => true,
+        Kind::Chest(c) => c.locked,
+        Kind::Move(..) => false,
+        Kind::Item(_) => propsc::item_can_interact(destroy_me),
         Kind::Button(b) => s::button_can_interact(b),
         Kind::Photocell(_) => false,
         Kind::Emotion | Kind::Oil(_) => true,
@@ -257,10 +343,12 @@ pub unsafe extern "C" fn ohpl_prs_can_interact(p: *mut PropRs, mass: f32) -> boo
     }
 }
 
-/// 0 default, 1 grab, 2 grab when the body can be interacted with.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_crosshair(p: *mut PropRs) -> i32 {
     match &rw(p).kind {
+        Kind::Item(_) => 3,
+        Kind::Door(_) => 4,
+        Kind::Chest(c) => propsc::chest_crosshair(c.locked),
         Kind::Photocell(_) => 0,
         Kind::Emotion | Kind::Oil(_) => 1,
         _ => 2,
@@ -292,6 +380,11 @@ pub unsafe extern "C" fn ohpl_prs_interact(
         Kind::Button(b) => {
             let pod = Pod::new(b);
             with_ops(sink, |ops| s::button_interact(pod, ops));
+            true
+        }
+        Kind::Door(d) => {
+            let d = Pod::new(d);
+            with_ops(sink, |ops| s::door_interact(d, ops));
             true
         }
         Kind::Oil(o) if !oil.is_null() => {
@@ -353,7 +446,6 @@ pub unsafe extern "C" fn ohpl_prs_focus(p: *mut PropRs, oil: *const OilHostC) ->
     }
 }
 
-/// Photocell light sampling.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_update(
     p: *mut PropRs,
@@ -361,13 +453,289 @@ pub unsafe extern "C" fn ohpl_prs_update(
     photo: *const PhotoHostC,
     sink: *const Sink,
 ) {
-    if let Kind::Photocell(c) = &mut rw(p).kind
-        && !photo.is_null()
-    {
-        let c = Pod::new(c);
-        // SAFETY: the table lives for the call.
-        let mut hst = unsafe { &*photo };
-        with_ops(snk(sink), |ops| s::photocell_update(c, dt, &mut hst, ops));
+    match &mut rw(p).kind {
+        Kind::Photocell(c) if !photo.is_null() => {
+            let c = Pod::new(c);
+            let mut hst = rd(photo);
+            with_ops(snk(sink), |ops| s::photocell_update(c, dt, &mut hst, ops));
+        }
+        Kind::Door(d) => s::door_update(d, dt),
+        _ => {}
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_item_set_type(p: *mut PropRs, raw: i32, kind: i32) {
+    if let Kind::Item(it) = &mut rw(p).kind {
+        it.raw_type = raw;
+        it.kind = kind;
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_item_get(p: *mut PropRs, what: i32) -> f32 {
+    match &rw(p).kind {
+        Kind::Item(it) => match what {
+            0 => it.raw_type as f32,
+            1 => it.amount,
+            _ => it.spawn_container as f32,
+        },
+        _ => 0.0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_item_set_spawn(p: *mut PropRs, id: i32) {
+    if let Kind::Item(it) = &mut rw(p).kind {
+        it.spawn_container = id;
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_item_remove_ptr(p: *mut PropRs) -> *mut bool {
+    match &mut rw(p).kind {
+        Kind::Item(it) => &raw mut it.st.remove_prop,
+        _ => std::ptr::null_mut(),
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_item_interact(
+    p: *mut PropRs,
+    host: *const ItemHostRef,
+    sink: *const Sink,
+) {
+    if let Kind::Item(it) = &mut rw(p).kind {
+        let st = Pod::new(&mut it.st);
+        let mut host = rd(host);
+        with_ops(snk(sink), |ops| propsc::item_interact(st, &mut host, ops));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_item_update(
+    p: *mut PropRs,
+    dt: f32,
+    camera: *const Vector3f,
+    body: *const Vector3f,
+    host: *const ItemHostRef,
+    sink: *const Sink,
+) {
+    if let Kind::Item(it) = &mut rw(p).kind {
+        let st = Pod::new(&mut it.st);
+        let (mut host, cam, body) = (rd(host), *rd(camera), *rd(body));
+        with_ops(snk(sink), |ops| {
+            propsc::item_update(st, dt, cam, body, &mut host, ops);
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_move_info(p: *mut PropRs, what: i32) -> i32 {
+    match &rw(p).kind {
+        Kind::Move(pa, _) => match what {
+            0 => pa.move_type,
+            1 => i32::from(pa.bad_type),
+            _ => i32::from(pa.bad_axis),
+        },
+        _ => 0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_move_setup(
+    p: *mut PropRs,
+    body: *const Matrixf,
+    local_min: *const Vector3f,
+    local_max: *const Vector3f,
+) {
+    if let Kind::Move(pa, st) = &mut rw(p).kind {
+        moveobject::setup(st, pa, rd(body), *rd(local_min), *rd(local_max));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_move_set_offset(p: *mut PropRs, pos: *const Vector3f) {
+    if let Kind::Move(pa, st) = &mut rw(p).kind {
+        moveobject::set_angular_offset(st, pa, *rd(pos));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_move_get_state(p: *mut PropRs, body: *const Matrixf) -> f32 {
+    match &rw(p).kind {
+        Kind::Move(pa, st) => moveobject::get_move_state(st, pa, rd(body)),
+        _ => 0.0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_move_to_state(
+    p: *mut PropRs,
+    base: *mut BaseState,
+    state: f32,
+    acc: f32,
+    max_speed: f32,
+    slowdown: f32,
+    reset: bool,
+    sink: *const Sink,
+) {
+    if let Kind::Move(pa, st) = &mut rw(p).kind {
+        let (pa, st) = (Pod::new(pa), Pod::new(st));
+        with_ops(snk(sink), |ops| {
+            moveobject::move_to_state(
+                st.r(),
+                pa.r(),
+                super::ops::rw(base),
+                state,
+                acc,
+                max_speed,
+                slowdown,
+                reset,
+                ops,
+            );
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_move_to_state_auto(
+    p: *mut PropRs,
+    base: *mut BaseState,
+    body: *const Matrixf,
+    state: f32,
+    sink: *const Sink,
+) {
+    if let Kind::Move(pa, st) = &mut rw(p).kind {
+        let (pa, st) = (Pod::new(pa), Pod::new(st));
+        with_ops(snk(sink), |ops| {
+            moveobject::move_to_state_auto(
+                st.r(),
+                pa.r(),
+                super::ops::rw(base),
+                rd(body),
+                state,
+                ops,
+            );
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_move_update(
+    p: *mut PropRs,
+    base: *mut BaseState,
+    body: *const Matrixf,
+    sink: *const Sink,
+) {
+    if let Kind::Move(pa, st) = &mut rw(p).kind {
+        let (pa, st) = (Pod::new(pa), Pod::new(st));
+        with_ops(snk(sink), |ops| {
+            moveobject::update_auto_move(st.m(), pa.r(), super::ops::rw(base), rd(body), ops);
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_move_conn(
+    p: *mut PropRs,
+    base: *mut BaseState,
+    body: *const Matrixf,
+    state: i32,
+    sink: *const Sink,
+) {
+    if let Kind::Move(pa, st) = &mut rw(p).kind {
+        let (pa, st) = (Pod::new(pa), Pod::new(st));
+        with_ops(snk(sink), |ops| {
+            moveobject::on_connection_state(
+                st.r(),
+                pa.r(),
+                super::ops::rw(base),
+                rd(body),
+                state,
+                ops,
+            );
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_move_start(p: *mut PropRs) {
+    if let Kind::Move(_, st) = &mut rw(p).kind {
+        st.auto_move_reached_goal = false;
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_move_matrix(p: *mut PropRs, open: bool, out: *mut Matrixf) {
+    if let Kind::Move(_, st) = &rw(p).kind {
+        *super::ops::rw(out) = if open { st.open } else { st.closed };
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_door_locked(p: *mut PropRs) -> bool {
+    match &rw(p).kind {
+        Kind::Door(d) => d.locked,
+        Kind::Chest(c) => c.locked,
+        _ => false,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_chest_coins(p: *mut PropRs, set: bool, v: i32) -> i32 {
+    match &mut rw(p).kind {
+        Kind::Chest(c) => {
+            if set {
+                c.coins_needed = v;
+            }
+            c.coins_needed
+        }
+        _ => 0,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_chest_interact(p: *mut PropRs, coins: i32) -> i32 {
+    match &rw(p).kind {
+        Kind::Chest(c) => propsc::chest_interact(c.locked, c.coins_needed, coins),
+        _ => propsc::CHEST_NO_INTERACT,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_chest_press(p: *mut PropRs, yes: bool, sink: *const Sink) {
+    if let Kind::Chest(c) = &rw(p).kind {
+        let coins = c.coins_needed;
+        with_ops(snk(sink), |ops| propsc::chest_press(yes, coins, ops));
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_chest_set_locked(
+    p: *mut PropRs,
+    new: bool,
+    max_angles: *const f32,
+    n: i32,
+    sink: *const Sink,
+) {
+    if let Kind::Chest(c) = &mut rw(p).kind {
+        let locked = Pod::new(&mut c.locked);
+        with_ops(snk(sink), |ops| {
+            propsc::chest_set_locked(locked, new, sl(max_angles, n), ops);
+        });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_prs_chest_conn_locked(state: i32) -> bool {
+    propsc::chest_conn_locked(state)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_prs_door_set_locked(p: *mut PropRs, v: bool) {
+    if let Kind::Door(d) = &mut rw(p).kind {
+        d.locked = v;
     }
 }
 
@@ -601,6 +969,7 @@ pub unsafe extern "C" fn ohpl_prs_set_str(p: *mut PropRs, i: i32, s: *const u8, 
 const LEVER_SAVE: &[u8] = b"cLuxProp_Lever_SaveData";
 const WHEEL_SAVE: &[u8] = b"cLuxProp_Wheel_SaveData";
 const MULTI_SAVE: &[u8] = b"cLuxProp_MultiSlider_SaveData";
+const ITEM_SAVE: &[u8] = b"cLuxProp_Item_SaveData";
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_save(p: *mut PropRs, d: *mut u8) {
@@ -610,7 +979,27 @@ pub unsafe extern "C" fn ohpl_prs_save(p: *mut PropRs, d: *mut u8) {
             Kind::Button(b) => sv::ohpl_a8_button_save(b, d),
             Kind::Photocell(c) => sv::ohpl_a8_photocell_save(c, d),
             Kind::Oil(o) => sv::ohpl_a8_oil_save(o, d),
-            Kind::Emotion => {}
+            Kind::Emotion | Kind::Chest(_) => {}
+            Kind::Move(_, st) => {
+                sv::put(d, MOVE_SAVE, b"mvAngularOffsetPos", st.angular_offset_pos);
+                sv::put(
+                    d,
+                    MOVE_SAVE,
+                    b"mbUseAngularLocalOffset",
+                    st.use_angular_local_offset,
+                );
+                sv::put(
+                    d,
+                    MOVE_SAVE,
+                    b"mbAutoMoveReachedGoal",
+                    st.auto_move_reached_goal,
+                );
+            }
+            Kind::Door(s) => sv::ohpl_a8_door_save(s, d),
+            Kind::Item(it) => {
+                sv::put(d, ITEM_SAVE, b"mlSpawnContainerID", it.spawn_container);
+                sv::put(d, ITEM_SAVE, b"mfAmount", it.amount);
+            }
             Kind::Lever(pa, st) => {
                 sv::put(d, LEVER_SAVE, b"mlCurrentState", st.current_state);
                 sv::put(d, LEVER_SAVE, b"mlStuckState", st.stuck_state);
@@ -677,6 +1066,17 @@ pub unsafe extern "C" fn ohpl_prs_load(p: *mut PropRs, d: *mut u8, phase: i32) -
             (Kind::Button(b), 0) => sv::ohpl_a8_button_load(b, d),
             (Kind::Photocell(c), 0) => sv::ohpl_a8_photocell_load(c, d),
             (Kind::Oil(o), 0) => sv::ohpl_a8_oil_load(o, d),
+            (Kind::Door(s), 0) => sv::ohpl_a8_door_load(s, d),
+            (Kind::Move(pa, st), 0) => {
+                let pos: Vector3f = sv::get(d, MOVE_SAVE, b"mvAngularOffsetPos");
+                st.use_angular_local_offset = sv::get(d, MOVE_SAVE, b"mbUseAngularLocalOffset");
+                st.auto_move_reached_goal = sv::get(d, MOVE_SAVE, b"mbAutoMoveReachedGoal");
+                moveobject::set_angular_offset(st, pa, pos);
+            }
+            (Kind::Item(it), 0) => {
+                it.spawn_container = sv::get(d, ITEM_SAVE, b"mlSpawnContainerID");
+                it.amount = sv::get(d, ITEM_SAVE, b"mfAmount");
+            }
             (Kind::Lever(_, st), 0) => {
                 st.current_state = sv::get(d, LEVER_SAVE, b"mlCurrentState");
                 return sv::get(d, LEVER_SAVE, b"mlStuckState");

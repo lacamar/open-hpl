@@ -9,7 +9,7 @@ use super::base::{
 };
 use super::lamp::{self, LampLink, LampParams, LampState};
 use super::lever::LeverParams;
-use super::moveobject::{self, MoveObjState, MoveParams};
+use super::moveobject::{MoveObjState, MoveParams};
 use super::multislider::MultiParams;
 use super::object::{
     self, ImpactBody, JointData, ObjectInstance, ObjectParams, ObjectState, UpdateIn,
@@ -914,115 +914,4 @@ pub unsafe extern "C" fn ohpl_ga4_lamp_light_connection_color(
     out: *mut Color,
 ) {
     *rw(out) = lamp::light_connection_color(*rd(default), sl(links, n));
-}
-
-// ---- multi slider ----
-
-// ---- move object ----
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_move_load(v: *const VarsRef, out: *mut MoveParams) {
-    moveobject::load(rd::<VarsRef>(v), rw(out));
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_move_load_instance(v: *const VarsRef) {
-    moveobject::load_instance(rd::<VarsRef>(v));
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_move_setup(
-    s: *mut MoveObjState,
-    p: *const MoveParams,
-    body: *const Matrixf,
-    local_min: *const Vector3f,
-    local_max: *const Vector3f,
-) {
-    moveobject::setup(rw(s), rd(p), rd(body), *rd(local_min), *rd(local_max));
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_move_set_angular_offset(
-    s: *mut MoveObjState,
-    p: *const MoveParams,
-    pos: *const Vector3f,
-) {
-    moveobject::set_angular_offset(rw(s), rd(p), *rd(pos));
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_move_get_state(
-    s: *const MoveObjState,
-    p: *const MoveParams,
-    body: *const Matrixf,
-) -> f32 {
-    moveobject::get_move_state(rd(s), rd(p), rd(body))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_move_to_state(
-    s: *const MoveObjState,
-    p: *const MoveParams,
-    base: *mut BaseState,
-    state: f32,
-    acc: f32,
-    max_speed: f32,
-    slowdown: f32,
-    reset: bool,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        moveobject::move_to_state(
-            rd(s),
-            rd(p),
-            rw(base),
-            state,
-            acc,
-            max_speed,
-            slowdown,
-            reset,
-            ops,
-        );
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_move_to_state_auto(
-    s: *const MoveObjState,
-    p: *const MoveParams,
-    base: *mut BaseState,
-    body: *const Matrixf,
-    state: f32,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        moveobject::move_to_state_auto(rd(s), rd(p), rw(base), rd(body), state, ops);
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_move_update_auto_move(
-    s: *mut MoveObjState,
-    p: *const MoveParams,
-    base: *mut BaseState,
-    body: *const Matrixf,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        moveobject::update_auto_move(rw(s), rd(p), rw(base), rd(body), ops);
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_move_on_connection_state(
-    s: *const MoveObjState,
-    p: *const MoveParams,
-    base: *mut BaseState,
-    body: *const Matrixf,
-    state: i32,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        moveobject::on_connection_state(rd(s), rd(p), rw(base), rd(body), state, ops);
-    });
 }

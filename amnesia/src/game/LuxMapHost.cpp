@@ -11,7 +11,6 @@
 #include "LuxPlayerState.h"
 #include "LuxAreaNodes.h"
 #include "LuxArea.h"
-#include "LuxProp_Item.h"
 #include "LuxProp_SwingDoor.h"
 #include "LuxProp_Lamp.h"
 #include "LuxConfigHandler.h"
@@ -427,7 +426,7 @@ void Host(int32_t alOp, OhplA13A *a)
 			if(pEntity->GetEntityType() != eLuxEntityType_Prop) break;
 			iLuxProp *pProp = static_cast<iLuxProp*>(pEntity);
 			if(pProp->GetPropType() != eLuxPropType_Item) break;
-			eLuxItemType itemType = static_cast<cLuxProp_Item*>(pProp)->GetItemType();
+			eLuxItemType itemType = static_cast<cLuxPropRs*>(pProp)->GetItemType();
 			if(itemType == eLuxItemType_Tinderbox) a->i[0] = 1;
 			else if(itemType == eLuxItemType_LampOil) a->i[0] = 2;
 			break;
