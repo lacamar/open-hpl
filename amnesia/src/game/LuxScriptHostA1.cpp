@@ -30,7 +30,6 @@
 #include "LuxProp_Lamp.h"
 #include "LuxProp.h"
 #include "LuxProp_NPC.h"
-#include "LuxEnemy_ManPig.h"
 #include "LuxArea.h"
 #include "LuxEnemy.h"
 #include "LuxInteractConnections.h"
@@ -324,7 +323,13 @@ static iLuxEntity *Ent(const OhplA1Arg &a) { return static_cast<iLuxEntity*>(con
 static iLuxEnemy *Enemy(const OhplA1Arg &a) { return static_cast<iLuxEnemy*>(const_cast<void*>(a.p)); }
 static iLuxArea *Area(const OhplA1Arg &a) { return static_cast<iLuxArea*>(const_cast<void*>(a.p)); }
 static iPhysicsBody *Body(const OhplA1Arg &a) { return static_cast<iPhysicsBody*>(const_cast<void*>(a.p)); }
-static cLuxEnemy_ManPig *ManPig(const OhplA1Arg &a) { return dynamic_cast<cLuxEnemy_ManPig*>(Ent(a)); }
+static cLuxEnemyRs *ManPig(const OhplA1Arg &a)
+{
+	iLuxEntity *pEntity = Ent(a);
+	if(pEntity == NULL || pEntity->GetEntityType() != eLuxEntityType_Enemy) return NULL;
+	iLuxEnemy *pEnemy = static_cast<iLuxEnemy*>(pEntity);
+	return pEnemy->GetEnemyType() == eLuxEnemyType_ManPig ? static_cast<cLuxEnemyRs*>(pEnemy) : NULL;
+}
 static cParticleSystem *PS(const OhplA1Arg &a) { return static_cast<cParticleSystem*>(const_cast<void*>(a.p)); }
 static cSoundEntity *Snd(const OhplA1Arg &a) { return static_cast<cSoundEntity*>(const_cast<void*>(a.p)); }
 static iLight *Light(const OhplA1Arg &a) { return static_cast<iLight*>(const_cast<void*>(a.p)); }

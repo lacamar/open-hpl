@@ -27,6 +27,7 @@ mod nav_ffi;
 mod nav_tests;
 mod pathfinder;
 mod senses;
+mod tesla;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

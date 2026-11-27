@@ -340,6 +340,7 @@ enum
 	eOhplGa3bOp_AttackEx = 208,
 	eOhplGa3bOp_ForceTesla = 209,
 	eOhplGa3bOp_PlayerYaw = 210,
+	eOhplGa3bOp_Tesla = 230,
 	eOhplGa3bOp_WlSplash = 220,
 	eOhplGa3bOp_WlFoodBite = 221,
 	eOhplGa3bOp_WlDebug = 222,
@@ -412,9 +413,69 @@ static_assert(sizeof(OhplAePig) == 52, "AePig layout");
 
 struct OhplEn1;
 
-extern "C" OhplEn1 *ohpl_en1_new(bool abWl, OhplGa3Ctx *apCtx, bool *apSanity);
+struct OhplEn1PigSave
+{
+	bool threatenOnAlert, fleeFromPlayer, autoDisableAfterFlee, allowZeroWait;
+	bool teslaTerror, teslaFadeDisabled, teslaSoundDisabled, teslaEasyEscapeDisabled;
+	float lanternSensitivity;
+	int32_t idleBehavior, patrolMoveSpeed;
+	float runSpeedMul, damageMul, huntPauseTimeMul;
+	int32_t currentMoveType;
+};
+
+struct OhplEn1PigInstance
+{
+	bool threatenOnAlert, fleeFromPlayer, autoDisableAfterFlee, allowZeroWait, playActivateSound;
+	float damageMul, runSpeedMul, lanternSensitivity, huntPauseTimeMul;
+	const char *idleBehavior;
+	size_t idleBehaviorLen;
+	const char *patrolMoveSpeed;
+	size_t patrolMoveSpeedLen;
+};
+
+static_assert(sizeof(OhplEn1PigSave) == 36, "PigSave layout");
+static_assert(sizeof(OhplEn1PigInstance) == 56, "PigInstance layout");
+
+enum
+{
+	eOhplEn1Kind_Grunt = 0,
+	eOhplEn1Kind_WaterLurker = 1,
+	eOhplEn1Kind_ManPig = 2,
+};
+
+enum
+{
+	eOhplTesla_Env,
+	eOhplTesla_MeshVisible,
+	eOhplTesla_SetMeshVisible,
+	eOhplTesla_LightCount,
+	eOhplTesla_LightColor,
+	eOhplTesla_SetLightColor,
+	eOhplTesla_SetLightsVisible,
+	eOhplTesla_Illumination,
+	eOhplTesla_FxReset,
+	eOhplTesla_FadeAlpha,
+	eOhplTesla_SndLoop = 11,
+	eOhplTesla_SndFadeOut,
+};
+
+extern "C" OhplEn1 *ohpl_en1_new(int alKind, OhplGa3Ctx *apCtx, bool *apSanity, float *apInLantern, bool *apDisableTriggers);
 extern "C" void ohpl_en1_free(OhplEn1 *apPod);
-extern "C" void ohpl_en1_load(OhplEn1 *apPod, bool abWl, const void *apVars, OhplAeCfg *apCfg);
+extern "C" void ohpl_en1_load(OhplEn1 *apPod, int alKind, const void *apVars, OhplAeCfg *apCfg);
+extern "C" const OhplGa3bPigCtx *ohpl_en1_pig_ctx(const OhplEn1 *apPod);
+extern "C" int ohpl_en1_pig_instance(OhplEn1 *apPod, const OhplEn1PigInstance *apInst);
+extern "C" void ohpl_en1_pig_save(const OhplEn1 *apPod, OhplEn1PigSave *apOut);
+extern "C" void ohpl_en1_pig_load(OhplEn1 *apPod, const OhplEn1PigSave *apIn);
+extern "C" int ohpl_en1_move_type(const OhplEn1 *apPod);
+extern "C" void ohpl_en1_set_move_type(OhplEn1 *apPod, int alType);
+extern "C" bool ohpl_en1_is_tesla(const OhplEn1 *apPod);
+extern "C" void ohpl_en1_tesla_light_colors(OhplEn1 *apPod, const OhplGa3Host *apHost);
+extern "C" void ohpl_en1_tesla_update(OhplEn1 *apPod, const OhplGa3Ctx *apCtx, const OhplGa3Host *apHost, float afTimeStep);
+extern "C" void ohpl_en1_tesla_set_active(OhplEn1 *apPod, const OhplGa3Host *apHost, bool abOn);
+extern "C" void ohpl_en1_tesla_hide(const OhplEn1 *apPod, const OhplGa3Host *apHost);
+extern "C" void ohpl_en1_tesla_reset(OhplEn1 *apPod, const OhplGa3Host *apHost);
+extern "C" void ohpl_en1_tesla_force_sighting(OhplEn1 *apPod, const OhplGa3Host *apHost);
+extern "C" void ohpl_en1_tesla_set(OhplEn1 *apPod, const OhplGa3Host *apHost, int alWhich, bool abOn);
 extern "C" const unsigned char *ohpl_en1_str(const OhplEn1 *apPod, size_t alSlot, size_t *apLen);
 extern "C" const OhplGa3bWlCtx *ohpl_en1_wl_ctx(const OhplEn1 *apPod);
 extern "C" float ohpl_en1_height(const OhplEn1 *apPod);

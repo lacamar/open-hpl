@@ -86,7 +86,6 @@
 #include "LuxArea.h"
 
 #include "LuxEnemy.h"
-#include "LuxEnemy_ManPig.h"
 
 #include "LuxCommentaryIcon.h"
 #include "LuxAchievementHandler.h"
@@ -1420,7 +1419,7 @@ bool cLuxBase::InitGame()
 				case 17: LUX_ENTITY_LOADER(cLuxPropLoader_Critter_Spider) break;
 				case 18: LUX_ENEMY_LOADER_RS(cLuxEnemyLoader_Grunt, eLuxEnemyType_Grunt) break;
 				case 19: LUX_ENEMY_LOADER_RS(cLuxEnemyLoader_WaterLurker, eLuxEnemyType_WaterLurker) break;
-				case 20: LUX_ENTITY_LOADER(cLuxEnemyLoader_ManPig) break;
+				case 20: LUX_ENEMY_LOADER_RS(cLuxEnemyLoader_ManPig, eLuxEnemyType_ManPig) break;
 #ifndef LUX_DEMO_VERSION
 				case 21: LUX_ENTITY_LOADER(cLuxCommentaryIconLoader) break;
 #endif
