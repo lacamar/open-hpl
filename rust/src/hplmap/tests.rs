@@ -326,7 +326,7 @@ struct Source {
 }
 
 static POSITIONS: [f32; 4] = [0.0, 1.0, -2.5, 4.0];
-static NORMALS: [f32; 6] = [0.0, 1.0, 0.5, 0.0, 0.25, 1.0];
+static NORMALS: [f32; 6] = [0.0, 1.0, -1.0, 0.0, 0.25, 1.0];
 
 fn bytes_of(f: &'static [f32]) -> &'static [u8] {
     // SAFETY: f32 has no padding and the slice is 'static.
@@ -416,7 +416,7 @@ fn cache_round_trips_and_patches_the_total_size() {
     let size = buffer.size();
     buffer.set_pos(0);
     assert_eq!(buffer.get_i32() as u32, 0xF441_451F);
-    assert_eq!(buffer.get_i32(), 13);
+    assert_eq!(buffer.get_i32(), 14);
     assert_eq!(buffer.get_i32() as usize, size);
     buffer.set_pos(0);
 
@@ -448,7 +448,7 @@ fn cache_round_trips_and_patches_the_total_size() {
         .iter()
         .map(|c| f32::from_ne_bytes([c[0], c[1], c[2], c[3]]))
         .collect();
-    assert_eq!(normals, [0.0, 1.0, 64.0 / 127.0, 0.0, 32.0 / 127.0, 1.0]);
+    assert_eq!(normals, [0.0, 1.0, -1.0, 0.0, 32.0 / 127.0, 1.0]);
 }
 
 #[test]
@@ -475,7 +475,7 @@ fn cache_rejects_bad_headers() {
         &|b| b[0] ^= 1,
         "magic number (F441451E instead of F441451F)",
     );
-    reject(&|b| b[4] = 12, "Is 12, newest is 13");
+    reject(&|b| b[4] = 13, "Is 13, newest is 14");
     reject(&|b| b.push(0), "is truncated or corrupt");
     reject(&|b| b[15] = 0x7f, "invalid counts");
 }

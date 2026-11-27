@@ -7,10 +7,9 @@ use super::{
 };
 use crate::binary_buffer::BinaryBuffer;
 use crate::types::{Matrixf, Vector3f};
-use std::ffi::c_char;
 
 const MAGIC: u32 = 0xF441_451F;
-const VERSION: i32 = 13;
+const VERSION: i32 = 14;
 const ELEMENT_KINDS: i32 = 14;
 const FORMAT_KINDS: i32 = 3;
 const FORMAT_FLOAT: i32 = 0;
@@ -92,9 +91,8 @@ fn byte_pos(x: u8) -> f32 {
     f32::from(x) / 255.0
 }
 
-/// `char` is the C type of the target, so on aarch64 Linux it is unsigned and negatives are lost.
 fn byte_neg_pos(x: u8) -> f32 {
-    f32::from(x as c_char) / 127.0
+    f32::from(x as i8) / 127.0
 }
 
 fn short_neg_pos(x: u16) -> f32 {
