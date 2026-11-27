@@ -154,10 +154,7 @@ namespace hpl {
 #if defined(__APPLE__) || defined(__linux__)
 		SDL_Quit();
 #endif
-		if(getenv("OPENHPL_HEADLESS_SOCKET") == NULL)
-		{
-			cPlatform::CreateMessageBox(eMsgBoxType_Error, _W("FATAL ERROR"), _W("%ls"), cString::To16Char(sMess).c_str());
-		}
+		cPlatform::CreateMessageBox(eMsgBoxType_Error, _W("FATAL ERROR"), _W("%ls"), cString::To16Char(sMess).c_str());
 
 		exit(1);
 	}

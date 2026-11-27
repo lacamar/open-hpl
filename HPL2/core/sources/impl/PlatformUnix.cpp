@@ -254,6 +254,11 @@ namespace hpl {
 
 		tString sCaption8 = cString::To8Char(asCaption);
 		tString sMessage8 = cString::To8Char(sMess);
+		if(getenv("OPENHPL_HEADLESS_SOCKET"))
+		{
+			fprintf(stderr, "message box (headless): %s: %s\n", sCaption8.c_str(), sMessage8.c_str());
+			return;
+		}
 		ohpl_l1_message_box((unsigned)eType, sCaption8.c_str(), sMessage8.c_str());
 	}
 
