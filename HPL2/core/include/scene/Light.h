@@ -84,7 +84,7 @@ namespace hpl {
 	#endif
 	public:
 		iLight(tString asName, cResources *apResources, eLightType aType) : iRenderable(asName),
-			mpS(ohpl_ls_light_new(aType, this, mpE, mBoundingVolume.Rs(), Rs(), (uintptr_t)apResources)){}
+			mpS(ohpl_ls_light_new(aType, this, mpE, mBoundingVolume.Rs(), Rs(), (uintptr_t)apResources)){ mpE->ext = reinterpret_cast<uintptr_t>(mpS);}
 		virtual ~iLight();
 
 		void UpdateLogic(float afTimeStep){ ohpl_ls_light_update_logic(mpS, afTimeStep);}

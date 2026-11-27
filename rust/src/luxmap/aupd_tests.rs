@@ -3,10 +3,13 @@
 use super::a7_area::{A7Area, Pod, T_LIQUID, T_SLIME, T_STICKY};
 use super::aupd::{self, aop};
 use super::mhost::{self, A, body, op};
-use std::sync::Mutex;
+use crate::engine_api::body::nt;
+use crate::engine_api::tests::fake_body;
+use std::sync::{Mutex, OnceLock};
 
 static LOG: Mutex<Vec<i32>> = Mutex::new(Vec::new());
-static BODIES: [usize; 1] = [0x1000];
+static BODY: OnceLock<usize> = OnceLock::new();
+static BODIES: OnceLock<[usize; 1]> = OnceLock::new();
 static COLLIDES: Mutex<bool> = Mutex::new(true);
 
 unsafe extern "C" fn fake(o: i32, a: *mut A) {
@@ -17,7 +20,7 @@ unsafe extern "C" fn fake(o: i32, a: *mut A) {
         aop::ENGINE_STEP => a.f[0] = 1.0 / 60.0,
         aop::BODIES => {
             a.i[0] = 1;
-            a.r = BODIES.as_ptr() as usize;
+            a.r = BODIES.get_or_init(|| [body_ptr()]).as_ptr() as usize;
         }
         op::BODY_INFO => {
             a.i[0] = body::COLLIDE | body::ACTIVE;
@@ -27,9 +30,14 @@ unsafe extern "C" fn fake(o: i32, a: *mut A) {
         aop::BODY_IN_AREA => a.i[0] = 1,
         aop::LQ_BODY_READ => a.i[1] = 1,
         aop::COLLIDES => a.i[0] = i32::from(*COLLIDES.lock().unwrap()),
-        aop::ST_PRE_ATTACH => a.i[1] = -1,
+        aop::ENT_SAVE => a.i[1] = -1,
+        aop::ENV => a.p[1] = body_ptr(),
         _ => {}
     }
+}
+
+fn body_ptr() -> usize {
+    *BODY.get_or_init(|| fake_body("moved"))
 }
 
 fn setup() -> std::sync::MutexGuard<'static, ()> {
@@ -63,7 +71,7 @@ fn liquid_sets_up_a_body_once_it_is_inside() {
             op::BODY_INFO,
             op::BODY_PAIR,
             aop::LQ_BODY_READ,
-            aop::LQ_BODY_SET
+            aop::SPLASH
         ]
     );
 }
@@ -85,12 +93,14 @@ fn sticky_attaches_a_body_then_detaches_it() {
     // SAFETY: as above.
     unsafe { aupd::update(p, 1, std::ptr::null_mut(), 1.0 / 60.0) };
     let seen = ops();
-    assert!(seen.contains(&aop::ST_PRE_ATTACH) && seen.contains(&aop::ST_ATTACH_APPLY));
+    assert!(seen.contains(&aop::ST_PRE_ATTACH) && seen.contains(&aop::ENT_SAVE));
+    assert_eq!(nt::take(), ["velocity 0 0 0", "omega 0 0 0", "mass 0"]);
     let Pod::Sticky(s) = a.pod else { panic!() };
-    assert_eq!((s.attached_body, s.last_attached), (0x1000, 0x1000));
+    assert_eq!((s.attached_body, s.last_attached), (body_ptr(), body_ptr()));
     // SAFETY: as above.
     unsafe { aupd::detach_body(p, 1, std::ptr::null_mut()) };
-    assert_eq!(*ops().last().unwrap(), aop::ST_DETACH_APPLY);
+    assert_eq!(*ops().last().unwrap(), aop::ENT_SAVE);
+    assert_eq!(nt::take(), ["mass 0", "enable"]);
     let Pod::Sticky(s) = a.pod else { panic!() };
     assert_eq!(s.attached_body, 0);
 }

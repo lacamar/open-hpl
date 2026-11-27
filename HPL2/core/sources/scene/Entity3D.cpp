@@ -47,6 +47,8 @@ namespace hpl {
 	const OhplH10Host* OhplH10GetHost()
 	{
 		static const OhplH10Host host = {OhplH10Hooks::EntOnUpdated, OhplH10Hooks::EntCallbacks, OhplH10Hooks::NodeDelete};
+		static const bool bRegistered = (ohpl_engine_api_set_host(&host), true);
+		(void)bRegistered;
 		return &host;
 	}
 
@@ -55,6 +57,7 @@ namespace hpl {
 	{
 		msName = asName;
 		mpE = ohpl_ent_new((uintptr_t)this);
+		OhplH10GetHost();
 		msSourceFile = "";
 	}
 

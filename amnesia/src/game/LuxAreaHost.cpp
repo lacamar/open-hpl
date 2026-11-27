@@ -56,10 +56,8 @@ struct OhplAreaHost
 			iLuxArea *pArea = (iLuxArea*)a->p[0];
 			a->p[1] = (uintptr_t)pArea->mpBody;
 			a->p[2] = (uintptr_t)pArea->GetMap()->GetPhysicsWorld();
-			cVector3f vPos = pArea->mpBody->GetWorldPosition();
 			cVector3f vSize = pArea->mpBody->GetShape()->GetSize();
-			a->f[0] = vPos.x; a->f[1] = vPos.y; a->f[2] = vPos.z; a->f[3] = vSize.x; a->f[4] = vSize.y; a->f[5] = vSize.z;
-			memcpy(a->m, pArea->mpBody->GetWorldMatrix().v, sizeof(a->m));
+			a->f[3] = vSize.x; a->f[4] = vSize.y; a->f[5] = vSize.z;
 			break;
 		}
 		case 102:
@@ -86,37 +84,8 @@ struct OhplAreaHost
 			break;
 		}
 		case 104:
-		{
-			iPhysicsBody *pBody = (iPhysicsBody*)a->p[0];
-			cPlanef plane;
-			memcpy(&plane, a->f, sizeof(plane));
-			if(a->i[0] == 0)
-			{
-				pBody->SetBuoyancyActive(false);
-			}
-			else if(a->i[0] == 1)
-			{
-				pBody->SetBuoyancySurface(plane);
-				pBody->SetBuoyancyDensity(a->f[4]);
-				pBody->SetBuoyancyLinearViscosity(a->f[5]);
-				pBody->SetBuoyancyAngularViscosity(a->f[6]);
-				Splash((iLuxArea*)a->p[1], (iPhysicsMaterial*)a->p[2], pBody, a->f[7]);
-				pBody->SetBuoyancyActive(true);
-			}
-			else
-			{
-				pBody->SetBuoyancySurface(plane);
-				pBody->Enable();
-			}
+			Splash((iLuxArea*)a->p[1], (iPhysicsMaterial*)a->p[2], (iPhysicsBody*)a->p[0], a->f[0]);
 			break;
-		}
-		case 105:
-		{
-			iPhysicsBody *pBody = (iPhysicsBody*)a->p[0];
-			cVector3f vPos = cMath::MatrixMul(pBody->GetLocalMatrix(),pBody->GetMassCentre());
-			a->f[0] = vPos.x; a->f[1] = vPos.y; a->f[2] = vPos.z;
-			break;
-		}
 		case 106:
 		{
 			cLuxPlayer *pPlayer = gpBase->mpPlayer;
@@ -159,10 +128,6 @@ struct OhplAreaHost
 			}
 			break;
 		}
-		case 108:
-			sTmp = ((iPhysicsBody*)a->p[0])->GetName();
-			a->rs[0] = Str(sTmp);
-			break;
 		case 109:
 		{
 			iPhysicsBody *pBody = (iPhysicsBody*)a->p[0];
@@ -174,35 +139,13 @@ struct OhplAreaHost
 			break;
 		}
 		case 111:
-		{
-			iPhysicsBody *pBody = (iPhysicsBody*)a->p[0];
-			gpBase->mpPlayer->GetCurrentStateData()->OnAttachBodyToStickyArea(pBody);
-			memcpy(a->m, pBody->GetLocalMatrix().v, sizeof(a->m));
-			a->i[0] = pBody->GetGravity();
-			a->f[0] = pBody->GetMass();
-			iLuxEntity *pEntity = (iLuxEntity*)pBody->GetUserData();
-			a->i[1] = pEntity ? (int)pEntity->GetFullGameSave() : -1;
+			gpBase->mpPlayer->GetCurrentStateData()->OnAttachBodyToStickyArea((iPhysicsBody*)a->p[0]);
 			break;
-		}
 		case 112:
 		{
-			iPhysicsBody *pBody = (iPhysicsBody*)a->p[0];
-			pBody->SetLinearVelocity(0);
-			pBody->SetAngularVelocity(0);
-			pBody->SetGravity(false);
-			pBody->SetMass(0);
-			iLuxEntity *pEntity = (iLuxEntity*)pBody->GetUserData();
-			if(pEntity) pEntity->SetFullGameSave(true);
-			break;
-		}
-		case 113:
-		{
-			iPhysicsBody *pBody = (iPhysicsBody*)a->p[0];
-			pBody->SetGravity(a->i[0] != 0);
-			pBody->SetMass(a->f[0]);
-			pBody->Enable();
-			iLuxEntity *pEntity = (iLuxEntity*)pBody->GetUserData();
-			if(pEntity) pEntity->SetFullGameSave(a->i[1] != 0);
+			iLuxEntity *pEntity = (iLuxEntity*)a->p[0];
+			if(a->i[0] == 0) a->i[1] = pEntity ? (int)pEntity->GetFullGameSave() : -1;
+			else if(pEntity) pEntity->SetFullGameSave(a->i[1] != 0);
 			break;
 		}
 		case 114:
@@ -220,27 +163,6 @@ struct OhplAreaHost
 				cParticleSystem *pPS = pWorld->CreateParticleSystem(a->i[1] ? "DetachPS" : "AttachPS", sName, 1);
 				if(pPS) pPS->SetMatrix(pArea->mpBody->GetWorldMatrix());
 			}
-			break;
-		}
-		case 115:
-		{
-			iPhysicsBody *pBody = (iPhysicsBody*)a->p[0];
-			cVector3f vCentre = pBody->GetMassCentre();
-			cVector3f vPos = pBody->GetWorldPosition();
-			a->f[0] = vCentre.x; a->f[1] = vCentre.y; a->f[2] = vCentre.z;
-			a->f[3] = vPos.x; a->f[4] = vPos.y; a->f[5] = vPos.z;
-			break;
-		}
-		case 116:
-		{
-			iPhysicsBody *pBody = (iPhysicsBody*)a->p[0];
-			if(a->i[0] == 1)
-			{
-				cMatrixf mtx;
-				memcpy(mtx.v, a->m, sizeof(a->m));
-				pBody->SetMatrix(mtx);
-			}
-			else pBody->SetPosition(cVector3f(a->f[0], a->f[1], a->f[2]));
 			break;
 		}
 		case 117:
@@ -274,6 +196,30 @@ struct OhplAreaHost
 			gpBase->mpPlayer->GetHelperFlashback()->Start(tString((const char*)a->s[0].p, a->s[0].n), tString((const char*)a->s[1].p, a->s[1].n));
 			break;
 		}
+		case 130:
+		{
+			iLuxArea *pArea = static_cast<iLuxArea*>((iLuxEntity*)a->p[0]);
+			a->i[0] = (int32_t)pArea->GetAreaType();
+			a->p[1] = (uintptr_t)pArea;
+			a->p[2] = (uintptr_t)pArea->mpA7Area;
+			break;
+		}
+		case 131:
+		{
+			cLuxRope *pRope = static_cast<cLuxRope*>((iLuxEntity*)a->p[0]);
+			a->i[0] = pRope->mpRope != NULL;
+			if(pRope->mpRope)
+			{
+				cVector3f s = pRope->mpRope->GetStartParticle()->GetPosition(), e = pRope->mpRope->GetEndParticle()->GetPosition();
+				a->f[0] = pRope->mpRope->GetTotalLength();
+				a->f[1] = s.x; a->f[2] = s.y; a->f[3] = s.z; a->f[4] = e.x; a->f[5] = e.y; a->f[6] = e.z;
+			}
+			break;
+		}
+		case 132:
+			if(a->i[0] == 0) a->i[1] = gpBase->mpPlayer->IsInWater();
+			else gpBase->mpPlayer->GetCharacterBody()->SetPosition(cVector3f(a->f[0], a->f[1], a->f[2]));
+			break;
 		}
 	}
 };

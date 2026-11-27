@@ -340,6 +340,7 @@ namespace hpl {
 		cSkeleton *pSkeleton = apMesh->GetSkeleton();
 		mpM = ohpl_me_new(this, OhplMeFxGet(), &mCtl, apMesh->mpRs, pSkeleton ? pSkeleton->Rs() : NULL,
 						  pSkeleton ? pSkeleton->FileUnitsPtr() : NULL);
+		mpE->ext = reinterpret_cast<uintptr_t>(mpM);
 	}
 
 	cMeshEntity::~cMeshEntity()

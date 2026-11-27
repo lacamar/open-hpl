@@ -147,6 +147,16 @@ unsafe extern "C" fn dispatch_contacts(
     }
 }
 
+pub(crate) unsafe fn set_mass(s: &BodyState, mass: f32) {
+    unsafe {
+        nb::ohpl_ntb_set_mass(
+            s.rust,
+            val_member(s.shape as *const u8, SHAPE_COLLISION),
+            mass,
+        )
+    }
+}
+
 unsafe fn body<'a>(b: *const u8) -> &'a mut BodyState {
     unsafe { ptr_member(b, BODY_STATE) }
 }
@@ -159,7 +169,7 @@ super::cxx::cxx! {
             nb::ohpl_ntb_set_material(s.rust, val_member(m, MAT_ID));
         }
     };
-    "_ZN3hpl12iPhysicsBody7SetMassEf" set_mass[this, s](mass: f32) => nb::ohpl_ntb_set_mass(s.rust, val_member(s.shape as *const u8, SHAPE_COLLISION), mass);
+    "_ZN3hpl12iPhysicsBody7SetMassEf" set_mass_sym[this, s](mass: f32) => set_mass(s, mass);
     "_ZN3hpl12iPhysicsBody18AddForceAtPositionERKNS_8cVector3IfEES4_" add_force_at[this, s](f: *const Vector3f, p: *const Vector3f) => {
         let local: *const Matrixf = val_member(this, ENT_POD);
         nb::ohpl_ntb_add_force_at_position(s.rust, f, p, local);
