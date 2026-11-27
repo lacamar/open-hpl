@@ -496,6 +496,7 @@ impl HcServer {
                     host.set_dev_hud_active(req.get_bool(b"value", true));
                 }
             }
+            _ if crate::somalux::hc::handle(&cmd, req, &mut resp) => {}
             _ => {
                 let mut m = b"unknown command: '".to_vec();
                 m.extend_from_slice(&cmd);

@@ -25,3 +25,7 @@ pub mod s9_map;
 
 pub mod map_loop;
 pub mod roster;
+
+pub mod hc;
+#[cfg(test)]
+mod hc_tests;
