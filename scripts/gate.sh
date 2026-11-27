@@ -87,6 +87,7 @@ if [ -n "$DO_BUILD" ]; then
 		HpslTranspilerTests GlslToVulkanTests TraceRecorderTests > "$OUT/build.log" 2>&1 \
 		|| { say "BUILD FAILED"; grep -m10 -E 'error|Error' "$OUT/build.log" | tee -a "$SUM"; exit 1; }
 	[ -n "$RECORD" ] || say "ctest: $(ctest --test-dir "$BUILD" 2>&1 | grep -E 'tests passed|tests failed' | tail -1)"
+	say "toolchain: $(rustc -V 2>&1); $(gcc --version 2>&1 | head -1)"
 fi
 
 for impl in $IMPLS; do
