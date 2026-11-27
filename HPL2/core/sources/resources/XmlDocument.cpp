@@ -428,11 +428,15 @@ namespace hpl {
 		OhplXmlDocPtr doc;
 		XmlBuildRust(doc.p, this);
 		if(asPath == _W("")) return false;
-		FILE *pFile = cPlatform::OpenFile(asPath, _W("w+"));
+		tWString sTmp = asPath + _W(".tmp");
+		FILE *pFile = cPlatform::OpenFile(sTmp, _W("w+"));
 		if(!pFile) return false;
 		bool bRet = OhplXmlSaveFile(doc.p, pFile);
-		fclose(pFile);
-		return bRet;
+		bRet = fclose(pFile) == 0 && bRet;
+		tString sTmp8 = cString::To8Char(sTmp);
+		if(bRet && rename(sTmp8.c_str(), cString::To8Char(asPath).c_str()) == 0) return true;
+		remove(sTmp8.c_str());
+		return false;
 	}
 
 	//-----------------------------------------------------------------------
