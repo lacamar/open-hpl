@@ -783,6 +783,7 @@ pub struct OhplGs4HeaderOut {
     pub preload: Str,
     pub played: Slice<Str>,
     pub music: Str,
+    pub voice: Str,
     pub exploration: bool,
 }
 
@@ -821,6 +822,7 @@ pub unsafe extern "C" fn ohpl_gs4_encode_save(
     );
     world::write_world(&mut o, w, &mut CWrite(host));
     o.str(h.music.get());
+    o.str(h.voice.get());
     push8(sink, sctx, &o.s);
 }
 

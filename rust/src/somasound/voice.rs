@@ -5,6 +5,7 @@
 
 use super::{std_max, std_min};
 use crate::math::{clamp, fma, rand_rectl};
+use crate::somasave::codec::{In, Out};
 use crate::string::{int_to_string, to_bool, to_lower, token_to_float, token_to_int, wide_to_utf8};
 use crate::xml::{DOC, Doc, NodeId, c_str};
 use std::collections::{BTreeMap, BTreeSet};
@@ -142,6 +143,50 @@ struct Playing {
     effect_id: i32,
     old_voices: Vec<Entry>,
     old_effects: Vec<Entry>,
+}
+
+impl Playing {
+    fn new(
+        subject: usize,
+        prio: i32,
+        callback: Vec<u8>,
+        on_done: u64,
+        play_while_paused: bool,
+    ) -> Self {
+        Self {
+            subject,
+            prio,
+            callback,
+            on_done,
+            lines: Vec::new(),
+            line: 0,
+            sound: 0,
+            time: 0.0,
+            step: 0,
+            entry: 0,
+            entry_id: -1,
+            fallback: 0.0,
+            text_delay: 0.0,
+            subtitle: Vec::new(),
+            paused: false,
+            play_while_paused,
+            source_entity: Vec::new(),
+            source_min: 0.0,
+            source_max: 0.0,
+            listen_range: -1.0,
+            min_freq: 22000.0,
+            max_freq: 22000.0,
+            source_dist: 0.0,
+            freq_flags: 0,
+            file: Vec::new(),
+            lip_entity: Vec::new(),
+            lipsync: None,
+            effect: 0,
+            effect_id: -1,
+            old_voices: Vec::new(),
+            old_effects: Vec::new(),
+        }
+    }
 }
 
 /// The sound handler, the map and the sound events behind the voice scenes.
@@ -536,39 +581,7 @@ impl Voices {
         let Some(sub) = self.subjects.get(si) else {
             return false;
         };
-        let mut p = Playing {
-            subject: si,
-            prio,
-            callback: callback.to_vec(),
-            on_done,
-            lines: Vec::new(),
-            line: 0,
-            sound: 0,
-            time: 0.0,
-            step: 0,
-            entry: 0,
-            entry_id: -1,
-            fallback: 0.0,
-            text_delay: 0.0,
-            subtitle: Vec::new(),
-            paused: false,
-            play_while_paused,
-            source_entity: Vec::new(),
-            source_min: 0.0,
-            source_max: 0.0,
-            listen_range: -1.0,
-            min_freq: 22000.0,
-            max_freq: 22000.0,
-            source_dist: 0.0,
-            freq_flags: 0,
-            file: Vec::new(),
-            lip_entity: Vec::new(),
-            lipsync: None,
-            effect: 0,
-            effect_id: -1,
-            old_voices: Vec::new(),
-            old_effects: Vec::new(),
-        };
+        let mut p = Playing::new(si, prio, callback.to_vec(), on_done, play_while_paused);
         let n = sub.lines.len() as i32;
         if n == 0 {
             return false;
@@ -644,6 +657,11 @@ impl Voices {
         if once_at(first) && !host.played_insert(&key(&name, first)) {
             return false;
         }
+        self.add_playing(p, scene);
+        true
+    }
+
+    fn add_playing(&mut self, p: Playing, scene: Vec<u8>) {
         self.playing.push(p);
         let take = match self.scene_focus_prio.get(&self.focus_scene) {
             None => true,
@@ -656,7 +674,99 @@ impl Voices {
             self.focus_scene = scene.clone();
             self.scene_volumes.entry(scene).or_default().focus = 1.0;
         }
-        true
+    }
+
+    pub fn save_state(&self) -> Vec<u8> {
+        let mut o = Out::default();
+        let own: Vec<&Playing> = self.playing.iter().filter(|p| p.on_done == 0).collect();
+        o.len(own.len());
+        for p in own {
+            o.str(self.subject(p.subject).map_or(&[][..], |s| &s.name));
+            o.i32(p.prio);
+            o.str(&p.callback);
+            o.len(p.lines.len());
+            for &l in &p.lines {
+                o.i32(l);
+            }
+            o.len(p.line);
+            o.bool(p.paused);
+            o.bool(p.play_while_paused);
+        }
+        o.len(self.sources.len());
+        for (name, s) in &self.sources {
+            o.str(name);
+            o.str(&s.entity);
+            o.f32(s.min_dist);
+            o.f32(s.max_dist);
+            o.bool(s.use_3d);
+            o.f32(s.listen_range);
+            o.f32(s.min_freq);
+            o.f32(s.max_freq);
+            o.i32(s.freq_flags);
+        }
+        o.len(self.speaking_callbacks.len());
+        for (c, f) in &self.speaking_callbacks {
+            o.str(c);
+            o.str(f);
+        }
+        o.s
+    }
+
+    pub fn restore_state(&mut self, data: &[u8]) {
+        let mut i = In::new(data);
+        let n = i.u32();
+        for _ in 0..n {
+            let name = i.str().to_vec();
+            let prio = i.i32();
+            let callback = i.str().to_vec();
+            let nl = i.u32();
+            let lines: Vec<i32> = (0..nl).map(|_| i.i32()).collect();
+            let line = i.u32() as usize;
+            let paused = i.bool();
+            let pwp = i.bool();
+            if !i.ok {
+                return;
+            }
+            let Some(&si) = self.by_name.get(&name) else {
+                continue;
+            };
+            let count = self.subjects.get(si).map_or(0, |s| s.lines.len());
+            if line >= lines.len()
+                || lines
+                    .iter()
+                    .any(|&l| usize::try_from(l).map_or(true, |l| l >= count))
+            {
+                continue;
+            }
+            let scene = self
+                .subjects
+                .get(si)
+                .map_or_else(Vec::new, |s| s.scene.clone());
+            let mut p = Playing::new(si, prio, callback, 0, pwp);
+            p.lines = lines;
+            p.line = line;
+            p.paused = paused;
+            self.add_playing(p, scene);
+        }
+        let n = i.u32();
+        for _ in 0..n {
+            let name = i.str().to_vec();
+            let entity = i.str().to_vec();
+            let (min, max, use_3d) = (i.f32(), i.f32(), i.bool());
+            let (listen, min_freq, max_freq, flags) = (i.f32(), i.f32(), i.f32(), i.i32());
+            if i.ok {
+                self.set_source(
+                    &name, &entity, min, max, use_3d, listen, min_freq, max_freq, flags,
+                );
+            }
+        }
+        let n = i.u32();
+        for _ in 0..n {
+            let (c, f) = (i.str().to_vec(), i.str().to_vec());
+            if i.ok {
+                self.set_speaking_callback(&c, &f);
+            }
+        }
     }
 
     fn start_sound(&mut self, host: &mut dyn VoiceHost, idx: usize) {

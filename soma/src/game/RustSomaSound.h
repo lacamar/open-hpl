@@ -117,6 +117,8 @@ extern "C" {
 	void ohpl_s7_register_natives(void *engine);
 	void ohpl_s7_music_serialize(OhplS7Sink sink, void *ctx);
 	void ohpl_s7_music_deserialize(const unsigned char *data, size_t n);
+	void ohpl_s7_voice_serialize(OhplS7Sink sink, void *ctx);
+	void ohpl_s7_voice_deserialize(const unsigned char *data, size_t n);
 	void ohpl_s7_install_host(const void *ops);
 	void ohpl_s7_dialog_update(float dt);
 	void ohpl_s7_dialog_stop_all();

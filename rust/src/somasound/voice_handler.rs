@@ -450,6 +450,14 @@ pub fn stop_all() {
     });
 }
 
+pub fn save_state() -> Vec<u8> {
+    q(Vec::new(), Voices::save_state)
+}
+
+pub fn restore_state(data: &[u8]) {
+    with(|h| h.v.restore_state(data));
+}
+
 fn q<R>(default: R, f: impl FnOnce(&Voices) -> R) -> R {
     with(|h| f(&h.v)).unwrap_or(default)
 }
