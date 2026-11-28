@@ -549,7 +549,12 @@ namespace hpl {
 		float mfPaperWhite = 203, mfPeakNits = 1000;
 	public:
 		bool GetScreenFloatStats(float &afMax, float &afMean, float &afFracOver1) override;
-		float GetHdrHeadroom() override { return mlOutputMode == 0 ? 1.0f : powf(std::max(1.0f, mfPeakNits / mfPaperWhite), 1.0f / 2.2f); }
+		static float HdrHeadroom(int alOutputMode, float afPaperWhite, float afPeakNits)
+		{
+			bool bExtendedRange = alOutputMode == 1 || alOutputMode == 2;
+			return bExtendedRange ? powf(std::max(1.0f, afPeakNits / afPaperWhite), 1.0f / 2.2f) : 1.0f;
+		}
+		float GetHdrHeadroom() override { return HdrHeadroom(mlOutputMode, mfPaperWhite, mfPeakNits); }
 	private:
 
 		bool mbRendering = false;

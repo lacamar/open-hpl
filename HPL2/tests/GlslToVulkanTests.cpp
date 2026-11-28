@@ -1,5 +1,7 @@
 #include "impl/GlslToVulkan.h"
+#include "impl/LowLevelGraphicsVulkan.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <dirent.h>
@@ -49,8 +51,27 @@ static std::string ReadFile(const std::string& p)
 	return ss.str();
 }
 
+static void CheckHdrHeadroom()
+{
+	struct { int mode; float paperWhite, peak, expected; } vCases[] = {
+		{0, 203, 1000, 1.0f}, {3, 203, 1000, 1.0f}, {3, 80, 80, 1.0f},
+		{1, 203, 1000, powf(1000.0f / 203.0f, 1.0f / 2.2f)}, {2, 100, 400, powf(4.0f, 1.0f / 2.2f)},
+		{1, 400, 200, 1.0f},
+	};
+	for(auto& c : vCases)
+	{
+		float f = cLowLevelGraphicsVulkan::HdrHeadroom(c.mode, c.paperWhite, c.peak);
+		if(fabsf(f - c.expected) > 1e-4f)
+		{
+			printf("FAIL hdr headroom mode %d paper %g peak %g: %g, expected %g\n", c.mode, c.paperWhite, c.peak, f, c.expected);
+			++gFailures;
+		}
+	}
+}
+
 int main(int argc, char **argv)
 {
+	CheckHdrHeadroom();
 	const char *pVtx =
 		"#version 120\n"
 		"uniform mat4 a_mtxUV; // comment\n"
@@ -80,7 +101,6 @@ int main(int argc, char **argv)
 		++gFailures;
 	}
 
-	// Corpus: dir of <n>_<name>.vert/.frag dumped with OPENHPL_DUMP_SHADERS_DIR
 	int lCount = 0;
 	for(int a=1; a<argc; ++a)
 	{
