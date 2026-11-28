@@ -69,9 +69,26 @@ static void CheckHdrHeadroom()
 	}
 }
 
+static void CheckHdrMetadata()
+{
+	VkHdrMetadataEXT hdr10 = cLowLevelGraphicsVulkan::HdrMetadata(1, 203, 1000);
+	VkHdrMetadataEXT scrgb = cLowLevelGraphicsVulkan::HdrMetadata(2, 400, 200);
+	bool bOk = hdr10.sType == VK_STRUCTURE_TYPE_HDR_METADATA_EXT && hdr10.displayPrimaryRed.x == 0.708f && hdr10.displayPrimaryGreen.y == 0.797f &&
+			   hdr10.whitePoint.x == 0.3127f && hdr10.maxLuminance == 1000 && hdr10.minLuminance == 0 &&
+			   hdr10.maxContentLightLevel == 1000 && hdr10.maxFrameAverageLightLevel == 203 &&
+			   scrgb.displayPrimaryRed.x == 0.640f && scrgb.displayPrimaryGreen.y == 0.600f && scrgb.displayPrimaryBlue.y == 0.060f &&
+			   scrgb.maxContentLightLevel == 200 && scrgb.maxFrameAverageLightLevel == 200;
+	if(!bOk)
+	{
+		printf("FAIL hdr metadata\n");
+		++gFailures;
+	}
+}
+
 int main(int argc, char **argv)
 {
 	CheckHdrHeadroom();
+	CheckHdrMetadata();
 	const char *pVtx =
 		"#version 120\n"
 		"uniform mat4 a_mtxUV; // comment\n"

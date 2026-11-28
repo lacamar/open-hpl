@@ -465,15 +465,7 @@ namespace hpl {
 
 		if(vkSetHdrMetadataEXT_ && (mlOutputMode == 1 || mlOutputMode == 2))
 		{
-			VkHdrMetadataEXT md{VK_STRUCTURE_TYPE_HDR_METADATA_EXT};
-			md.displayPrimaryRed = {0.708f, 0.292f};
-			md.displayPrimaryGreen = {0.170f, 0.797f};
-			md.displayPrimaryBlue = {0.131f, 0.046f};
-			md.whitePoint = {0.3127f, 0.3290f};
-			md.maxLuminance = mfPeakNits;
-			md.minLuminance = 0.0f;
-			md.maxContentLightLevel = mfPeakNits;
-			md.maxFrameAverageLightLevel = mfPaperWhite;
+			VkHdrMetadataEXT md = HdrMetadata(mlOutputMode, mfPaperWhite, mfPeakNits);
 			vkSetHdrMetadataEXT_(mDevice, 1, &mSwapchain, &md);
 		}
 		Log("  Vulkan swapchain: %ux%u format %d colorspace %d (output mode %d)\n", mSwapchainExtent.width, mSwapchainExtent.height,
