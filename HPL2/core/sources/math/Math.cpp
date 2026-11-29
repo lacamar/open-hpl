@@ -1097,19 +1097,7 @@ namespace hpl {
 	bool cMath::CheckRectIntersection(cRect2l aRect1, cRect2l aRect2) { return ohpl_math_check_rect_intersection_l(&aRect1, &aRect2); }
 	bool cMath::CheckRectIntersection(cRect2f aRect1, cRect2f aRect2) { return ohpl_math_check_rect_intersection_f(&aRect1, &aRect2); }
 
-	bool cMath::CheckSphereInPlanes(const cVector3f &avCenter, float afRadius, const cPlanef* apPlanes, int alPlaneCount)
-	{
-		for(int i=0; i<alPlaneCount; i++)
-		{
-			float fDist = cMath::PlaneToPointDist(apPlanes[i],avCenter);
-
-			if(fDist < -afRadius){
-				return false;
-			}
-		}
-
-		return true;
-	}
+	bool cMath::CheckSphereInPlanes(const cVector3f &avCenter, float afRadius, const cPlanef* apPlanes, int alPlaneCount) { return ohpl_math_check_sphere_in_planes(&avCenter, afRadius, apPlanes, alPlaneCount); }
 	bool cMath::CheckLineTriangleIntersection(	const cVector3f& avLineStart, const cVector3f& avLineEnd,
 												const cVector3f& avP0, const cVector3f& avP1, const cVector3f& avP2,
 												float *apT, bool abSkipBackfacing)

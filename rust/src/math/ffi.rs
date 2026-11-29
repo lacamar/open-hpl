@@ -267,6 +267,9 @@ fn ohpl_math_check_plane_line_intersection(
 fn ohpl_math_check_points_planes_collision(v: *const Vector3f, nv: i32, p: *const Planef, np: i32) -> i32 {
     geom::points_planes_collision(slice(v, usize::try_from(nv).unwrap_or(0)), slice(p, usize::try_from(np).unwrap_or(0)))
 }
+fn ohpl_math_check_sphere_in_planes(c: *const Vector3f, r: f32, p: *const Planef, np: i32) -> bool {
+    geom::sphere_in_planes(*c, r, slice(p, usize::try_from(np).unwrap_or(0)))
+}
 fn ohpl_math_check_points_aabb_planes_collision(v: *const Vector3f, nv: i32, min: *const Vector3f, max: *const Vector3f) -> i32 {
     geom::points_aabb_planes_collision(slice(v, usize::try_from(nv).unwrap_or(0)), *min, *max)
 }

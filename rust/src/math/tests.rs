@@ -6,7 +6,7 @@ use super::scalar::*;
 use super::tangents::create_tri_tangent_vectors;
 use std::f32::consts::TAU;
 
-use super::{Matrixf, Quaternion, Rect2f, Rect2l, Vector3f, v3};
+use super::{Matrixf, Planef, Quaternion, Rect2f, Rect2l, Vector3f, plane_dist, v3};
 
 fn bits(m: &Matrixf) -> [u32; 16] {
     let mut out = [0u32; 16];
@@ -404,4 +404,82 @@ fn rect_intersection_matches_cpp() {
         }
     }
     assert_eq!(compared, 8 * 2 * 8 * 3 * 15 * 2 + 8 * 8 * 3 * 4 * 2);
+}
+
+fn cpp_sphere_in_planes(center: Vector3f, r: f32, planes: &[Planef]) -> bool {
+    for p in planes {
+        let dist = plane_dist(p, center);
+        if dist < -r {
+            return false;
+        }
+    }
+    true
+}
+
+#[test]
+fn sphere_in_planes_matches_cpp() {
+    let vals = [
+        f32::NEG_INFINITY,
+        -3.5,
+        -1.0,
+        -0.0,
+        0.0,
+        0.25,
+        2.0,
+        f32::INFINITY,
+        f32::NAN,
+    ];
+    let planes: Vec<Planef> = vals
+        .iter()
+        .enumerate()
+        .map(|(i, &d)| Planef {
+            a: vals[i % 4 + 3],
+            b: vals[(i + 2) % vals.len()],
+            c: vals[(i * 5) % vals.len()],
+            d,
+        })
+        .collect();
+    let mut compared = 0;
+    for &x in &vals {
+        for &y in &vals[2..6] {
+            for &z in &vals[3..7] {
+                let c = v3(x, y, z);
+                for &r in &vals {
+                    for start in 0..planes.len() {
+                        for len in 0..=planes.len() - start {
+                            let s = &planes[start..start + len];
+                            assert_eq!(
+                                sphere_in_planes(c, r, s),
+                                cpp_sphere_in_planes(c, r, s),
+                                "{c:?} {r} {s:?}"
+                            );
+                            compared += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(compared, 9 * 4 * 4 * 9 * 54);
+    assert!(sphere_in_planes(v3(0.0, 0.0, 0.0), 1.0, &[]));
+    assert!(!sphere_in_planes(
+        v3(0.0, -2.0, 0.0),
+        1.0,
+        &[Planef {
+            a: 0.0,
+            b: 1.0,
+            c: 0.0,
+            d: 0.0
+        }]
+    ));
+    assert!(sphere_in_planes(
+        v3(0.0, -1.0, 0.0),
+        1.0,
+        &[Planef {
+            a: 0.0,
+            b: 1.0,
+            c: 0.0,
+            d: 0.0
+        }]
+    ));
 }

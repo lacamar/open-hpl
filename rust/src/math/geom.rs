@@ -542,6 +542,10 @@ pub(crate) fn plane_sphere_collision(p: &Planef, center: Vector3f, r: f32) -> i3
     }
 }
 
+pub(crate) fn sphere_in_planes(center: Vector3f, r: f32, planes: &[Planef]) -> bool {
+    !planes.iter().any(|p| plane_dist(p, center) < -r)
+}
+
 pub(crate) fn plane_aabb_collision(p: &Planef, min: Vector3f, max: Vector3f) -> i32 {
     let corners = [
         v3(max.x, max.y, max.z),
