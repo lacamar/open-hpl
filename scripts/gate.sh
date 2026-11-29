@@ -50,6 +50,7 @@ export CCACHE_BASEDIR=${CCACHE_BASEDIR:-$REPO} CCACHE_NOHASHDIR=1
 SUM=$OUT/summary.txt; : > "$SUM"
 say() { echo "$*" | tee -a "$SUM"; }
 # run a dump step; a missing dump (start/lock flake) gets one more run, reported as RETRIED
+ienv() { local impl=$1; shift; env OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" "$@"; }
 twice() { local f=$1; shift; "$@"; [ -s "$f" ] && return 0; say "RETRIED dump ${f##*/}: missing after the first run"; rm -f "$f"; "$@"; }
 
 if [ -n "$QUICK" ]; then
@@ -107,7 +108,7 @@ sweep() {
 	local impl=$1 g=$2 json=$3; shift 3
 	# a waiting instance looks hung to the sweep: queue here while another agent's instance holds the lock
 	local t=0; until slot_free || [ $((t += 1)) -gt 360 ]; do sleep 5; done
-	env ${ENVX:-} OPENHPL_SCRATCH_ROOT="${SCR:-$SCRATCH-$impl}" OHPL_IMPL="$impl" OHPL_GAME="$g" \
+	ienv "$impl" ${ENVX:-} OHPL_GAME="$g" \
 		bash -c 'eval "$(scripts/soma-init.sh --env-only "$OHPL_GAME")" && exec scripts/soma-sweep.py --out "$0" "$@"' "$json" "$@" \
 		>> "$OUT/sweep-$impl-$g.log" 2>&1
 }
@@ -168,7 +169,7 @@ half() {
 	for g in soma rebirth bunker; do
 		has "$g" || continue
 		rm -f "$OUT/s8-$g-$impl.txt"
-		twice "$OUT/s8-$g-$impl.txt" env $extra OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" OHPL_PLAY_NAME="ohpl-s8-$impl-$g-$$" OHPL_GAME="$g" S8_WAIT=1500 \
+		twice "$OUT/s8-$g-$impl.txt" ienv "$impl" $extra OHPL_PLAY_NAME="ohpl-s8-$impl-$g-$$" OHPL_GAME="$g" S8_WAIT=1500 \
 			scripts/s8-scenario.sh "$OUT/s8-$g-$impl.txt" >> "$OUT/s8-$impl-$g.log" 2>&1
 	done
 	for g in soma rebirth bunker; do
@@ -177,7 +178,7 @@ half() {
 		for n in "" 2; do
 			[ -n "$n" ] && [ -z "$RECORD" ] && continue
 			rm -f "$OUT/s8d$n-$g-$impl.txt"
-			twice "$OUT/s8d$n-$g-$impl.txt" env $extra OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" OHPL_PLAY_NAME="ohpl-s8d$n-$impl-$g-$$" OHPL_GAME="$g" S8_WAIT=1500 \
+			twice "$OUT/s8d$n-$g-$impl.txt" ienv "$impl" $extra OHPL_PLAY_NAME="ohpl-s8d$n-$impl-$g-$$" OHPL_GAME="$g" S8_WAIT=1500 \
 				scripts/s8d-scenario.sh "$OUT/s8d$n-$g-$impl.txt" >> "$OUT/s8d-$impl-$g.log" 2>&1
 		done
 	done
@@ -206,14 +207,14 @@ half() {
 	for g in soma rebirth bunker; do
 		has "$g" || continue
 		rm -f "$OUT/s8c-$g-$impl.txt"
-		twice "$OUT/s8c-$g-$impl.txt" env $extra OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" OHPL_PLAY_NAME="ohpl-s8c-$impl-$g-$$" OHPL_GAME="$g" \
+		twice "$OUT/s8c-$g-$impl.txt" ienv "$impl" $extra OHPL_PLAY_NAME="ohpl-s8c-$impl-$g-$$" OHPL_GAME="$g" \
 			scripts/s8c-scenario.sh "$OUT/s8c-$g-$impl.txt" >> "$OUT/s8c-$impl-$g.log" 2>&1
 	done
 	# E-as: array/string script suites (the add-ons are Rust on both paths; the golden is the C++ add-ons' output)
 	rm -f "$OUT/eas-amnesia-$impl.txt" "$OUT/eas-soma-$impl.txt"
 	scripts/e-as-suite.py amnesia "$BUILD/Soma.bin.aarch64" > "$OUT/eas-amnesia-$impl.txt" 2>> "$OUT/eas-$impl.log"
 	if has soma; then
-		env $extra OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" OHPL_PLAY_NAME="ohpl-eas-$impl-$$" OHPL_GAME=soma \
+		ienv "$impl" $extra OHPL_PLAY_NAME="ohpl-eas-$impl-$$" OHPL_GAME=soma \
 			bash -c 'eval "$(scripts/soma-init.sh --env-only soma)" && scripts/e-as-suite.py soma' > "$OUT/eas-soma-$impl.txt" 2>> "$OUT/eas-$impl.log"
 	fi
 	if has amnesia; then
@@ -290,21 +291,21 @@ half() {
 		for mode in boot play; do
 			[ "$g$mode" = amfpplay ] && continue
 			rm -f "$OUT/a10b-$mode-$g-$impl.txt"
-			env $extra OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" OHPL_PLAY_NAME="ohpl-a10b-$impl-$g-$$" OHPL_GAME="$g" \
+			ienv "$impl" $extra OHPL_PLAY_NAME="ohpl-a10b-$impl-$g-$$" OHPL_GAME="$g" \
 				scripts/a10b-scenario.sh "$mode" "$OUT/a10b-$mode-$g-$impl.txt" >> "$OUT/a10b-$impl-$g.log" 2>&1
 		done
 	done
 	if has amnesia || has amfp; then
 		# A4b: scripted enemy runs and save round trips, one dump line per enemy update
 		rm -f "$OUT"/a4b-*-"$impl".txt "$OUT"/rt-*-"$impl".txt
-		A4B_GAMES="$(has amnesia && echo amnesia) $(has amfp && echo amfp)" OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" \
+		ienv "$impl" A4B_GAMES="$(has amnesia && echo amnesia) $(has amfp && echo amfp)" \
 			scripts/a4b-all.sh "$OUT" "-$impl" >> "$OUT/a4b-$impl.log" 2>&1
 	fi
 	if has amnesia || has amfp; then
 		# A2c: scripted player inputs in the real update, one state line per update
 		rm -f "$OUT"/a2c-*-"$impl".txt
 		for gm in $(has amnesia && for M in $DUMP_AMNESIA; do echo "amnesia:$M"; done) $(has amfp && echo amfp:06_factory amfp:09_bilge); do
-			OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" \
+			ienv "$impl" \
 				scripts/a2c-scenario.sh "${gm%%:*}" "${gm##*:}.map" "$OUT/a2c-${gm##*:}-$impl.txt" >> "$OUT/a2c-$impl.log" 2>&1
 		done
 	fi
@@ -312,13 +313,13 @@ half() {
 	rm -f "$OUT"/s4b-*-"$impl".txt
 	for g in soma rebirth bunker; do
 		has "$g" || continue
-		S4B_SUFFIX="-$impl" OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" \
+		ienv "$impl" S4B_SUFFIX="-$impl" \
 			scripts/s4b-all.sh "$g" "$REPO/rust/tests/golden/S4b/scenarios" "$OUT" >> "$OUT/s4b-$impl.log" 2>&1
 	done
 	if has amnesia; then
 		# A13a: map transfer (change map, change back, load, save at every step)
 		rm -f "$OUT"/a13atr-*-"$impl".*
-		A13A_SUFFIX="-$impl" OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" \
+		ienv "$impl" A13A_SUFFIX="-$impl" \
 			scripts/a13a-transfer.sh amnesia 02_library.map 03_dungeon.map "$OUT/a13atr" >> "$OUT/a13atr-$impl.log" 2>&1
 	fi
 	if [ -z "$RECORD" ] && has soma; then
@@ -371,13 +372,13 @@ fi
 if [ -n "$SAVES" ]; then
 	for impl in $IMPLS; do
 		if has soma; then
-			env OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" OHPL_PLAY_NAME="ohpl-gate-$$" \
+			ienv "$impl" OHPL_PLAY_NAME="ohpl-gate-$$" \
 				bash -c 'eval "$(scripts/soma-init.sh --env-only soma)" && timeout 900 scripts/soma-save-roundtrip.py 01_02_upsilon_inside' \
 				> "$OUT/rt-soma-$impl.log" 2>&1
 			sleep 15
 		fi
 		if has amnesia; then
-			env OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" OHPL_PLAY_NAME="ohpl-gate-$$" \
+			ienv "$impl" OHPL_PLAY_NAME="ohpl-gate-$$" \
 				timeout 900 scripts/amnesia-save-roundtrip.sh > "$OUT/rt-amnesia-$impl.log" 2>&1
 			sleep 5
 		fi
@@ -386,13 +387,13 @@ fi
 
 if [ -n "$SAVES" ] && has amnesia; then
 	INVIMPL=${IMPLS##* }
-	env OPENHPL_SCRATCH_ROOT="$SCRATCH-$INVIMPL" OHPL_IMPL="$INVIMPL" OHPL_PLAY_NAME="ohpl-gate-inv-$$" \
+	ienv "$INVIMPL" OHPL_PLAY_NAME="ohpl-gate-inv-$$" \
 		timeout 900 scripts/a11a-inv-roundtrip.sh "$BUILD/Amnesia.bin.aarch64" "$BUILD/Amnesia.bin.aarch64" "$OUT/inv-rt" > "$OUT/inv-rt.log" 2>&1
 	JRNSAVE=$BUILD/Amnesia.bin.aarch64; [ -x "$BASELINE/Amnesia.cpp.bin.aarch64" ] && JRNSAVE=$BASELINE/Amnesia.cpp.bin.aarch64
-	env OPENHPL_SCRATCH_ROOT="$SCRATCH-$INVIMPL" OHPL_IMPL="$INVIMPL" OHPL_PLAY_NAME="ohpl-gate-jrn-$$" \
+	ienv "$INVIMPL" OHPL_PLAY_NAME="ohpl-gate-jrn-$$" \
 		timeout 900 scripts/a11c-journal-roundtrip.sh "$JRNSAVE" "$BUILD/Amnesia.bin.aarch64" "$OUT/jrn-rt" > "$OUT/jrn-rt.log" 2>&1
 	if [ -d "$BASELINE/gui" ]; then
-		env OPENHPL_SCRATCH_ROOT="$SCRATCH-$INVIMPL" OHPL_IMPL="$INVIMPL" OHPL_PLAY_NAME="ohpl-gate-inv-$$" \
+		ienv "$INVIMPL" OHPL_PLAY_NAME="ohpl-gate-inv-$$" \
 			timeout 900 scripts/a11a-inv-gui.sh "$BUILD/Amnesia.bin.aarch64" "$OUT/inv-gui" > "$OUT/inv-gui.log" 2>&1
 		scripts/a11a-inv-compare.py "$BASELINE/gui" "$OUT/inv-gui" 0.02 > "$OUT/inv-gui-cmp.log" 2>&1
 	fi
