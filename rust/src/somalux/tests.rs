@@ -119,17 +119,16 @@ fn same_map_ignores_dir_ext_and_case() {
 }
 
 #[test]
-fn transfer_needs_a_preloaded_map_and_no_start_position() {
-    let b = transfer::begin(true, false, true, b"b.hpm", b"B.hpm");
+fn transfer_needs_a_preloaded_map_and_a_transfer_area() {
+    let b = transfer::begin(false, true, b"b.hpm", b"B.hpm");
     assert!(b.use_transfer && b.preloaded && b.lookup_area);
-    // open-hpl-dbi: a start position drops the transfer
-    let b = transfer::begin(false, false, true, b"b.hpm", b"b.hpm");
+    let b = transfer::begin(true, true, b"b.hpm", b"b.hpm");
     assert!(!b.use_transfer && b.preloaded && !b.lookup_area);
-    let b = transfer::begin(true, false, true, b"", b"b.hpm");
+    let b = transfer::begin(false, true, b"", b"b.hpm");
     assert!(b.use_transfer && !b.preloaded && !b.lookup_area);
-    let b = transfer::begin(true, false, true, b"a.hpm", b"b.hpm");
+    let b = transfer::begin(false, true, b"a.hpm", b"b.hpm");
     assert!(!b.preloaded && !b.lookup_area);
-    assert!(!transfer::begin(true, false, false, b"b", b"b").lookup_area);
+    assert!(!transfer::begin(false, false, b"b", b"b").lookup_area);
 }
 
 #[test]

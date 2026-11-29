@@ -86,7 +86,6 @@ pub struct Begin {
 /// Pointers cover their lengths; `out` is writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_gs3_map_begin(
-    start_empty: bool,
     pending_transfer_empty: bool,
     has_map: bool,
     preload: *const u8,
@@ -98,7 +97,6 @@ pub unsafe extern "C" fn ohpl_gs3_map_begin(
     // SAFETY: caller contract.
     let b = unsafe {
         transfer::begin(
-            start_empty,
             pending_transfer_empty,
             has_map,
             bytes(preload, preload_n),

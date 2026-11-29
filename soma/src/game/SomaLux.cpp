@@ -781,8 +781,7 @@ void cSomaLuxUpdater::Update(float afTimeStep)
 		OhplS9Log("chg %s '%s' '%s'", sMap.c_str(), sStart.c_str(), sPendingTransfer.c_str());
 		OhplGs3Begin begin;
 		tString sPreload = SomaPreloadMap();
-		ohpl_gs3_map_begin(sStart.empty(), sPendingTransfer.empty(), bMap, U(sPreload), sPreload.size(), U(sMap), sMap.size(), &begin);
-		// open-hpl-dbi: a start position drops the transfer area
+		ohpl_gs3_map_begin(sPendingTransfer.empty(), bMap, U(sPreload), sPreload.size(), U(sMap), sMap.size(), &begin);
 		tString sTransfer = begin.mbUseTransfer ? sPendingTransfer : "";
 		ohpl_s9_set_transfer(sTransfer != "");
 		cSomaLuxPlayer *pPlayer = cSomaLuxPlayer::Get();

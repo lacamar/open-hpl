@@ -1,9 +1,3 @@
-//! Map change, transfer and preload decisions (`SomaLux.cpp`, `cLuxMapHandler::PerformMapChange`).
-//!
-//! Official PerformMapChange carries the player and props only when the target map was preloaded;
-//! otherwise the player gets the start area. Kept as is: a map change with both a start position
-//! and a transfer area drops the transfer (bd open-hpl-dbi).
-
 use crate::math::{
     Vector2f, Vector3f, angle_from_points_2d, matrix_inverse, matrix_mul, matrix_mul_vec,
     matrix_translate,
@@ -29,21 +23,14 @@ pub fn start_yaw(area: &Matrixf) -> f32 {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Begin {
-    /// The pending transfer area applies (the change had no start position).
     pub use_transfer: bool,
     pub preloaded: bool,
     /// The C++ side looks the transfer area up in the current map.
     pub lookup_area: bool,
 }
 
-pub fn begin(
-    start_empty: bool,
-    pending_transfer_empty: bool,
-    has_map: bool,
-    preload_map: &[u8],
-    map: &[u8],
-) -> Begin {
-    let use_transfer = start_empty && !pending_transfer_empty;
+pub fn begin(pending_transfer_empty: bool, has_map: bool, preload_map: &[u8], map: &[u8]) -> Begin {
+    let use_transfer = !pending_transfer_empty;
     let preloaded = !preload_map.is_empty() && same_map(preload_map, map);
     Begin {
         use_transfer,

@@ -74,7 +74,7 @@ extern "C" {
 
 	// map change and preload
 	bool ohpl_gs3_same_map(const unsigned char *a, size_t an, const unsigned char *b, size_t bn);
-	void ohpl_gs3_map_begin(bool start_empty, bool pending_transfer_empty, bool has_map, const unsigned char *preload, size_t preload_n,
+	void ohpl_gs3_map_begin(bool pending_transfer_empty, bool has_map, const unsigned char *preload, size_t preload_n,
 							const unsigned char *map, size_t map_n, OhplGs3Begin *out);
 	void ohpl_gs3_capture(const hpl::cMatrixf *area, const hpl::cVector3f *feet, float yaw, int active_size, bool has_camera, float pitch,
 						  OhplGs3Rel *out);
