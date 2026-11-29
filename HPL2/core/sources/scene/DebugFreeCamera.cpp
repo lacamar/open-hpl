@@ -3,7 +3,6 @@
 #include "input/Input.h"
 #include "input/Keyboard.h"
 #include "input/Mouse.h"
-#include "scene/Camera.h"
 
 namespace hpl {
 
@@ -11,39 +10,21 @@ namespace hpl {
 	{
 		if(mpCamera == NULL || mpInput == NULL) return;
 
-		iKeyboard *pKeyboard = mpInput->GetKeyboard();
 		iMouse *pMouse = mpInput->GetMouse();
-		const float fMouseSensitivity = 0.003f;
+		bool bLook = pMouse && pMouse->ButtonIsDown(eMouseButton_Right);
+		cVector2l vMousePos = bLook ? pMouse->GetAbsPosition() : cVector2l(0, 0);
 
-		if(pMouse && pMouse->ButtonIsDown(eMouseButton_Right))
-		{
-			cVector2l vMousePos = pMouse->GetAbsPosition();
-			if(mbFirstUpdate == false)
-			{
-				mpCamera->AddYaw(-(float)(vMousePos.x - mvLastMousePos.x) * fMouseSensitivity);
-				mpCamera->AddPitch(-(float)(vMousePos.y - mvLastMousePos.y) * fMouseSensitivity);
-			}
-			mvLastMousePos = vMousePos;
-			mbFirstUpdate = false;
-		}
-		else
-		{
-			mbFirstUpdate = true;
-		}
-
+		iKeyboard *pKeyboard = mpInput->GetKeyboard();
+		unsigned int lKeys = 0;
 		if(pKeyboard)
 		{
-			float fDist = 3.0f * afTimeStep;
-			if(pKeyboard->KeyIsDown(eKey_LeftShift) || pKeyboard->KeyIsDown(eKey_RightShift))
-				fDist *= 4.0f;
-
-			if(pKeyboard->KeyIsDown(eKey_W)) mpCamera->MoveForward(fDist);
-			if(pKeyboard->KeyIsDown(eKey_S)) mpCamera->MoveForward(-fDist);
-			if(pKeyboard->KeyIsDown(eKey_D)) mpCamera->MoveRight(fDist);
-			if(pKeyboard->KeyIsDown(eKey_A)) mpCamera->MoveRight(-fDist);
-			if(pKeyboard->KeyIsDown(eKey_E)) mpCamera->MoveUp(fDist);
-			if(pKeyboard->KeyIsDown(eKey_Q)) mpCamera->MoveUp(-fDist);
+			const eKey vKeys[] = {eKey_W, eKey_S, eKey_D, eKey_A, eKey_E, eKey_Q};
+			if(pKeyboard->KeyIsDown(eKey_LeftShift) || pKeyboard->KeyIsDown(eKey_RightShift)) lKeys |= 1;
+			for(int i = 0; i < 6; ++i)
+				if(pKeyboard->KeyIsDown(vKeys[i])) lKeys |= 2u << i;
 		}
+
+		ohpl_debug_free_camera_update(&mState, mpCamera, bLook, vMousePos.x, vMousePos.y, pKeyboard != NULL, lKeys, afTimeStep);
 	}
 
 }

@@ -23,6 +23,7 @@ mod ffi_meshentity;
 mod ffi_node;
 mod ffi_particles;
 mod ffi_world;
+mod free_camera;
 pub(crate) mod h10;
 mod h11;
 mod h12_psload;
