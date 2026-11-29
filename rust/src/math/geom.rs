@@ -60,6 +60,41 @@ pub(crate) fn rect_fit_f(s: &Rect2f, d: &Rect2f) -> bool {
     !(s.x < d.x || s.y < d.y || s.x > d.x + d.w || s.y > d.y + d.h)
 }
 
+fn positive_extent_l(mut r: Rect2l) -> Rect2l {
+    if r.w < 0 {
+        r.w = r.w.wrapping_neg();
+        r.x = r.x.wrapping_sub(r.w);
+    }
+    if r.h < 0 {
+        r.h = r.h.wrapping_neg();
+        r.y = r.y.wrapping_sub(r.h);
+    }
+    r
+}
+
+pub(crate) fn rect_intersection_l(a: &Rect2l, b: &Rect2l) -> bool {
+    let (a, b) = (positive_extent_l(*a), positive_extent_l(*b));
+    let last = |o: i32, e: i32| o.wrapping_add(e.wrapping_sub(1));
+    !(a.x > last(b.x, b.w) || b.x > last(a.x, a.w) || a.y > last(b.y, b.h) || b.y > last(a.y, a.h))
+}
+
+fn positive_extent_f(mut r: Rect2f) -> Rect2f {
+    if r.w < 0.0 {
+        r.w = -r.w;
+        r.x -= r.w;
+    }
+    if r.h < 0.0 {
+        r.h = -r.h;
+        r.y -= r.h;
+    }
+    r
+}
+
+pub(crate) fn rect_intersection_f(a: &Rect2f, b: &Rect2f) -> bool {
+    let (a, b) = (positive_extent_f(*a), positive_extent_f(*b));
+    !(a.x > b.x + b.w || b.x > a.x + a.w || a.y > b.y + b.h || b.y > a.y + a.h)
+}
+
 pub(crate) fn clip_rect(src: &Rect2f, dest: &Rect2f) -> Rect2f {
     let mut o = *src;
     if o.x < dest.x {

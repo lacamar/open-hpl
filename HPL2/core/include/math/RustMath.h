@@ -28,6 +28,8 @@ void ohpl_math_expand_aabb(cVector3f*, cVector3f*, const cVector3f*, const cVect
 bool ohpl_math_check_point_in_rect(const cVector2f*, const cRect2f*);
 bool ohpl_math_check_rect_fit_l(const cRect2l*, const cRect2l*);
 bool ohpl_math_check_rect_fit_f(const cRect2f*, const cRect2f*);
+bool ohpl_math_check_rect_intersection_l(const cRect2l*, const cRect2l*);
+bool ohpl_math_check_rect_intersection_f(const cRect2f*, const cRect2f*);
 void ohpl_math_get_clip_rect(const cRect2f*, const cRect2f*, cRect2f*);
 bool ohpl_math_check_sphere_line_intersection(const cVector3f*, float, const cVector3f*, const cVector3f*, float*, cVector3f*, float*, cVector3f*);
 bool ohpl_math_check_aabb_intersection(const cVector3f*, const cVector3f*, const cVector3f*, const cVector3f*);

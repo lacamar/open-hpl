@@ -1094,66 +1094,9 @@ namespace hpl {
 	}
 
 
-	bool cMath::CheckRectIntersection(cRect2l aRect1, cRect2l aRect2)
-	{
-		if(aRect1.w<0)
-		{
-			aRect1.w*=-1;
-			aRect1.x-=aRect1.w;
-		}
+	bool cMath::CheckRectIntersection(cRect2l aRect1, cRect2l aRect2) { return ohpl_math_check_rect_intersection_l(&aRect1, &aRect2); }
+	bool cMath::CheckRectIntersection(cRect2f aRect1, cRect2f aRect2) { return ohpl_math_check_rect_intersection_f(&aRect1, &aRect2); }
 
-		if(aRect1.h<0)
-		{
-			aRect1.h*=-1;
-			aRect1.y-=aRect1.h;
-		}
-
-		if(aRect2.w<0)
-		{
-			aRect2.w*=-1;
-			aRect2.x-=aRect2.w;
-		}
-
-		if(aRect2.h<0)
-		{
-			aRect2.h*=-1;
-			aRect2.y-=aRect2.h;
-		}
-
-		return (aRect1.x>aRect2.x+(aRect2.w-1) || aRect2.x>aRect1.x+(aRect1.w-1) ||
-			aRect1.y>aRect2.y+(aRect2.h-1) || aRect2.y>aRect1.y+(aRect1.h-1))==false;
-	}
-
-	//-----------------------------------------------------------------------
-
-	bool cMath::CheckRectIntersection(cRect2f aRect1, cRect2f aRect2)
-	{
-		if(aRect1.w<0)
-		{
-			aRect1.w*=-1;
-			aRect1.x-=aRect1.w;
-		}
-
-		if(aRect1.h<0)
-		{
-			aRect1.h*=-1;
-			aRect1.y-=aRect1.h;
-		}
-
-		if(aRect2.w<0)
-		{
-			aRect2.w*=-1;
-			aRect2.x-=aRect2.w;
-		}
-
-		if(aRect2.h<0)
-		{
-			aRect2.h*=-1;
-			aRect2.y-=aRect2.h;
-		}
-		return (aRect1.x>aRect2.x+(aRect2.w) || aRect2.x>aRect1.x+(aRect1.w) ||
-			aRect1.y>aRect2.y+(aRect2.h) || aRect2.y>aRect1.y+(aRect1.h))==false;
-	}
 	bool cMath::CheckSphereInPlanes(const cVector3f &avCenter, float afRadius, const cPlanef* apPlanes, int alPlaneCount)
 	{
 		for(int i=0; i<alPlaneCount; i++)

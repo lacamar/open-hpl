@@ -6,7 +6,7 @@ use super::scalar::*;
 use super::tangents::create_tri_tangent_vectors;
 use std::f32::consts::TAU;
 
-use super::{Matrixf, Quaternion, Rect2l, Vector3f, v3};
+use super::{Matrixf, Quaternion, Rect2f, Rect2l, Vector3f, v3};
 
 fn bits(m: &Matrixf) -> [u32; 16] {
     let mut out = [0u32; 16];
@@ -285,4 +285,123 @@ fn vector_helpers() {
 fn libm_wrappers() {
     assert_eq!(super::powf(2.0, 3.0), 8.0);
     assert_eq!(super::fmodf(7.0, 4.0), 3.0);
+}
+
+fn cpp_rect_intersection_l(mut a: Rect2l, mut b: Rect2l) -> bool {
+    for r in [&mut a, &mut b] {
+        if r.w < 0 {
+            r.w = r.w.wrapping_mul(-1);
+            r.x = r.x.wrapping_sub(r.w);
+        }
+        if r.h < 0 {
+            r.h = r.h.wrapping_mul(-1);
+            r.y = r.y.wrapping_sub(r.h);
+        }
+    }
+    !(a.x > b.x.wrapping_add(b.w.wrapping_sub(1))
+        || b.x > a.x.wrapping_add(a.w.wrapping_sub(1))
+        || a.y > b.y.wrapping_add(b.h.wrapping_sub(1))
+        || b.y > a.y.wrapping_add(a.h.wrapping_sub(1)))
+}
+
+fn cpp_rect_intersection_f(mut a: Rect2f, mut b: Rect2f) -> bool {
+    for r in [&mut a, &mut b] {
+        if r.w < 0.0 {
+            r.w *= -1.0;
+            r.x -= r.w;
+        }
+        if r.h < 0.0 {
+            r.h *= -1.0;
+            r.y -= r.h;
+        }
+    }
+    !(a.x > b.x + b.w || b.x > a.x + a.w || a.y > b.y + b.h || b.y > a.y + a.h)
+}
+
+#[test]
+fn rect_intersection_matches_cpp() {
+    let ints = [i32::MIN, -7, -1, 0, 1, 3, 7, i32::MAX];
+    let floats = [f32::NEG_INFINITY, -7.5, -1.0, -0.0, 0.0, 0.5, 3.0, f32::NAN];
+    let mut compared = 0;
+    for (i, &x) in ints.iter().enumerate() {
+        for &y in &ints[i % 3..i % 3 + 2] {
+            for &w in &ints {
+                for &h in &ints[(i + 1) % 4..(i + 1) % 4 + 3] {
+                    let a = Rect2l { x, y, w, h };
+                    for &(bx, bw) in &[(0, 3), (-7, -1), (i32::MAX, 1), (1, i32::MIN), (3, 0)] {
+                        for &(by, bh) in &[(0, 7), (-1, -7), (i32::MIN, i32::MAX)] {
+                            let b = Rect2l {
+                                x: bx,
+                                y: by,
+                                w: bw,
+                                h: bh,
+                            };
+                            assert_eq!(
+                                rect_intersection_l(&a, &b),
+                                cpp_rect_intersection_l(a, b),
+                                "{a:?} {b:?}"
+                            );
+                            assert_eq!(
+                                rect_intersection_l(&b, &a),
+                                cpp_rect_intersection_l(b, a),
+                                "{b:?} {a:?}"
+                            );
+                            compared += 2;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (i, &x) in floats.iter().enumerate() {
+        for &w in &floats {
+            for &h in &floats[i % 4..i % 4 + 3] {
+                let a = Rect2f {
+                    x,
+                    y: floats[(i + 3) % 8],
+                    w,
+                    h,
+                };
+                for &b in &[
+                    Rect2f {
+                        x: 0.0,
+                        y: 0.0,
+                        w: 3.0,
+                        h: 3.0,
+                    },
+                    Rect2f {
+                        x: -1.0,
+                        y: 2.0,
+                        w: -2.5,
+                        h: -0.5,
+                    },
+                    Rect2f {
+                        x: 3.5,
+                        y: -7.5,
+                        w: 0.0,
+                        h: 7.5,
+                    },
+                    Rect2f {
+                        x: f32::INFINITY,
+                        y: 0.5,
+                        w: -0.0,
+                        h: f32::NAN,
+                    },
+                ] {
+                    assert_eq!(
+                        rect_intersection_f(&a, &b),
+                        cpp_rect_intersection_f(a, b),
+                        "{a:?} {b:?}"
+                    );
+                    assert_eq!(
+                        rect_intersection_f(&b, &a),
+                        cpp_rect_intersection_f(b, a),
+                        "{b:?} {a:?}"
+                    );
+                    compared += 2;
+                }
+            }
+        }
+    }
+    assert_eq!(compared, 8 * 2 * 8 * 3 * 15 * 2 + 8 * 8 * 3 * 4 * 2);
 }

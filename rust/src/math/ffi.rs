@@ -56,6 +56,8 @@ fn ohpl_math_check_point_in_rect(p: *const Vector2f, r: *const Rect2f) -> bool {
 }
 fn ohpl_math_check_rect_fit_l(s: *const Rect2l, d: *const Rect2l) -> bool { geom::rect_fit_l(&*s, &*d) }
 fn ohpl_math_check_rect_fit_f(s: *const Rect2f, d: *const Rect2f) -> bool { geom::rect_fit_f(&*s, &*d) }
+fn ohpl_math_check_rect_intersection_l(a: *const Rect2l, b: *const Rect2l) -> bool { geom::rect_intersection_l(&*a, &*b) }
+fn ohpl_math_check_rect_intersection_f(a: *const Rect2f, b: *const Rect2f) -> bool { geom::rect_intersection_f(&*a, &*b) }
 fn ohpl_math_get_clip_rect(s: *const Rect2f, d: *const Rect2f, out: *mut Rect2f) {
     *out = geom::clip_rect(&*s, &*d)
 }
