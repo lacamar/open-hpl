@@ -81,7 +81,7 @@ namespace hpl {
 
 	bool cVideoMode::operator==(const hpl::cVideoMode &o) const
 	{
-		return mlDisplay == o.mlDisplay && mvScreenSize == o.mvScreenSize;
+		return ohpl_video_mode_equal(mlDisplay, mvScreenSize.x, mvScreenSize.y, o.mlDisplay, o.mvScreenSize.x, o.mvScreenSize.y);
 	}
 
 	//-----------------------------------------------------------------------	

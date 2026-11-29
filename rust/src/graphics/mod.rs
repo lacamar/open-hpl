@@ -37,6 +37,7 @@ pub mod skel;
 pub(crate) mod stdsort;
 pub mod submesh;
 pub mod uv;
+pub mod video_mode;
 
 pub mod gx_decal;
 mod gx_ffi;
