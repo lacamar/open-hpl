@@ -180,6 +180,52 @@ pub unsafe extern "C" fn ohpl_h2_cfg_set_float(
     cfg.set_float(level, name, val);
 }
 
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h2_cfg_set_bool(
+    cfg: *mut Config,
+    level: *const u8,
+    ln: usize,
+    name: *const u8,
+    nn: usize,
+    val: bool,
+) {
+    let (cfg, level, name) = unsafe { (&mut *cfg, units(level, ln), units(name, nn)) };
+    cfg.set_bool(level, name, val);
+}
+
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h2_cfg_set_floats(
+    cfg: *mut Config,
+    level: *const u8,
+    ln: usize,
+    name: *const u8,
+    nn: usize,
+    vals: *const f32,
+    n: usize,
+) {
+    let (cfg, level, name, vals) =
+        unsafe { (&mut *cfg, units(level, ln), units(name, nn), units(vals, n)) };
+    cfg.set_floats(level, name, vals);
+}
+
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h2_cfg_set_ints(
+    cfg: *mut Config,
+    level: *const u8,
+    ln: usize,
+    name: *const u8,
+    nn: usize,
+    vals: *const i32,
+    n: usize,
+) {
+    let (cfg, level, name, vals) =
+        unsafe { (&mut *cfg, units(level, ln), units(name, nn), units(vals, n)) };
+    cfg.set_ints(level, name, vals);
+}
+
 /// # Safety
 /// `cfg` live; byte arguments valid for their lengths; `sink` accepts `ctx`.
 #[unsafe(no_mangle)]
