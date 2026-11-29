@@ -25,6 +25,8 @@ void ohpl_bv_local_center(const OhplBv*, cVector3f* out);
 void ohpl_bv_world_center(OhplBv*, cVector3f* out);
 void ohpl_bv_add_array_points(OhplBv*, const float* array, int count);
 void ohpl_bv_create_from_points(OhplBv*, int stride);
+bool ohpl_bv_intersect(OhplBv*, OhplBv*);
+bool ohpl_bv_point_inside(OhplBv*, const cVector3f*);
 
 void ohpl_frustum_init(OhplFrustum*);
 void ohpl_frustum_setup_perspective(OhplFrustum*, const cMatrixf* proj, const cMatrixf* view, float far, float near, float fov,

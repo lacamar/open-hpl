@@ -199,40 +199,7 @@ namespace hpl {
 	}
 
 
-	bool cMath::CheckBVIntersection(cBoundingVolume& aBV1,cBoundingVolume& aBV2)
-	{
-		//////////////////////////////////////////
-		//Check Sphere collision.
-		//Not needed I think.
-		/*float fRadiusSum = aBV1->GetRadius() + aBV2->GetRadius();
-		cVector3f vSepAxis = aBV1->GetWorldCenter() - aBV2->GetWorldCenter();
-		if(vSepAxis.SqrLength() > (fRadiusSum * fRadiusSum))
-		{
-		return eBVCollision_Outside;
-		}*/
-
-		///////////////////////////////////////////
-		//Check box collision
-		aBV1.UpdateSize();
-		aBV2.UpdateSize();
-
-		const cVector3f &vMin1 = aBV1.mvWorldMin;
-		const cVector3f &vMin2 = aBV2.mvWorldMin;
-
-		const cVector3f &vMax1 = aBV1.mvWorldMax;
-		const cVector3f &vMax2 = aBV2.mvWorldMax;
-
-		//Log("Min1: %s Max1: %s  vs  Min2: %s Max2: %s\n", vMin1.ToString().c_str(),vMax1.ToString().c_str(),
-		//												vMin2.ToString().c_str(), vMax2.ToString().c_str());
-
-		if(vMax1.x < vMin2.x || vMax1.y < vMin2.y || vMax1.z < vMin2.z ||
-			vMax2.x < vMin1.x || vMax2.y < vMin1.y || vMax2.z < vMin1.z)
-		{
-			return false;
-		}
-
-		return true;
-	}
+	bool cMath::CheckBVIntersection(cBoundingVolume& aBV1,cBoundingVolume& aBV2) { return ohpl_bv_intersect(aBV1.Rs(), aBV2.Rs()); }
 
 	bool cMath::CheckAABBIntersection(	const cVector3f& avMin1,const cVector3f& avMax1,
 										const cVector3f& avMin2,const cVector3f& avMax2)
@@ -247,19 +214,7 @@ namespace hpl {
 	}
 
 
-	bool cMath::CheckPointInBVIntersection(const cVector3f& avPoint, cBoundingVolume& aBV)
-	{
-		cVector3f vMax = aBV.GetMax();
-		cVector3f vMin = aBV.GetMin();
-
-		if(avPoint.x > vMax.x || avPoint.y > vMax.y || avPoint.z > vMax.z ||
-			avPoint.x < vMin.x || avPoint.y < vMin.y || avPoint.z < vMin.z)
-		{
-			return false;
-		}
-
-		return true;
-	}
+	bool cMath::CheckPointInBVIntersection(const cVector3f& avPoint, cBoundingVolume& aBV) { return ohpl_bv_point_inside(aBV.Rs(), &avPoint); }
 
 	bool cMath::CheckPointInAABBIntersection(const cVector3f& avPoint, const cVector3f& avMin,const cVector3f& avMax)
 	{

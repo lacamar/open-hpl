@@ -3,7 +3,8 @@
 //! `Bv*` points at the first field of the C++ object (`m_mtxTransform`), `Frustum*` at the object.
 //! Every pointer is non-null, valid and aligned; vector and matrix arguments do not alias outputs.
 
-use super::bv::{Bv, BvObj, Frustum, Spheref};
+use super::bv::{Bv, BvObj, Frustum, Spheref, bv_intersect};
+use super::geom::point_in_aabb;
 use super::{Matrixf, Vector2f, Vector3f};
 
 macro_rules! ffi {
@@ -38,6 +39,15 @@ fn ohpl_bv_add_array_points(bv: *mut Bv, array: *const f32, count: i32) {
     (*bv).add_array_points(array, count)
 }
 fn ohpl_bv_create_from_points(bv: *mut Bv, stride: i32) { (*bv).create_from_points(stride) }
+fn ohpl_bv_intersect(a: *mut Bv, b: *mut Bv) -> bool {
+    (*a).update_size();
+    (*b).update_size();
+    bv_intersect(&*a, &*b)
+}
+fn ohpl_bv_point_inside(bv: *mut Bv, p: *const Vector3f) -> bool {
+    (*bv).update_size();
+    point_in_aabb(*p, (*bv).world_min, (*bv).world_max)
+}
 
 fn ohpl_frustum_init(f: *mut Frustum) { (*f).init() }
 fn ohpl_frustum_setup_perspective(
