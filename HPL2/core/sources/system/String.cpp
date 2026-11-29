@@ -521,26 +521,5 @@ namespace hpl {
 	}
 	
 	//-----------------------------------------------------------------------
-	
-	tString cString::GetFormatOptions(const tString& asDataType, int alZeroesOnLeft, int alNumDecimals)
-	{
-		tString sFormat = "%";
-		if(alZeroesOnLeft)
-			sFormat += "0" + cString::ToString(alZeroesOnLeft);
-		if(alNumDecimals>=0)
-			sFormat += "." + cString::ToString(alNumDecimals);
-		sFormat += asDataType;
-
-		return sFormat;
-	}
-
-	tWString cString::GetFormatOptionsW(const tString& asDataType, int alZeroesOnLeft, int alNumDecimals)
-	{
-		tString sTemp = GetFormatOptions(asDataType, alZeroesOnLeft, alNumDecimals);
-
-		return cString::To16Char(sTemp);
-	}
-
-	//-----------------------------------------------------------------------
 
 }

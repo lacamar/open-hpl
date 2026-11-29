@@ -276,10 +276,6 @@ namespace hpl {
 		static void DecodeDataFromTextString(const tString &asStr, void *apDest, size_t alSize);
 
 
-	private:
-		static tString GetFormatOptions(const tString& asDataType,int alZeroesOnLeft=0, int alNumDecimals=-1);
-		static tWString GetFormatOptionsW(const tString& asDataType, int alZeroesOnLeft=0, int alNumDecimals=-1);
-
 	};
 
 };
