@@ -1,7 +1,9 @@
 //! Intersections, planes, clip rects and 3D vector helpers.
 
 use super::libm::{acos, atan, atan2, cos, sin, tan};
-use super::matrix::{matrix_inverse, matrix_mul_divide_w, matrix_mul_vec, rotate_y, transpose};
+use super::matrix::{
+    matrix_inverse, matrix_mul, matrix_mul_divide_w, matrix_mul_vec, rotate_y, transpose,
+};
 use super::scalar::{angle_distance, angle_from_points_2d, increase_to, wrap};
 use super::{
     EPSILON, Matrixf, Planef, Rect2f, Rect2l, TWO_PI, Vector2f, Vector2l, Vector3f, cross3, div3,
@@ -796,6 +798,83 @@ pub(crate) unsafe fn line_tri_mesh_intersection(
     }
     let pos = line_point(start, sub3(end, start), min_t);
     Some(TriMeshHit { t: min_t, pos, tri })
+}
+
+pub(crate) fn plane_from_points(p0: Vector3f, p1: Vector3f, p2: Vector3f) -> Planef {
+    let n = cross3(sub3(p1, p0), sub3(p2, p0));
+    let d = -dot3(n, p0);
+    let mag = dot3(n, n).sqrt();
+    Planef {
+        a: n.x / mag,
+        b: n.y / mag,
+        c: n.z / mag,
+        d: d / mag,
+    }
+}
+
+pub(crate) struct FlatPolygonHit {
+    pub tri: u32,
+    pub pos: Vector3f,
+    pub triangle: [Vector3f; 3],
+}
+
+pub(crate) struct FlatPolygonMesh {
+    pub indices: *const u32,
+    pub index_count: i32,
+    pub vertices: *const f32,
+    pub stride: i32,
+}
+
+pub(crate) unsafe fn point_in_flat_polygon(
+    ray_start: Vector3f,
+    ray_end: Vector3f,
+    point: Vector2f,
+    viewport: Vector2f,
+    mesh: &FlatPolygonMesh,
+    world: &Matrixf,
+    view: &Matrixf,
+    proj: &Matrixf,
+) -> Option<FlatPolygonHit> {
+    let screen_point = Vector2f {
+        x: (point.x * 2.0) / viewport.x - 1.0,
+        y: (point.y * 2.0) / viewport.y - 1.0,
+    };
+    let screen_transform = matrix_mul(proj, view);
+    let mut shortest_t = 1000.0f32;
+    let mut hit = None;
+    let mut i = 0i32;
+    while i < mesh.index_count {
+        let world_tri: [Vector3f; 3] = std::array::from_fn(|j| unsafe {
+            let index = *mesh.indices.offset(i as isize + j as isize);
+            let p = mesh
+                .vertices
+                .offset(index.wrapping_mul(mesh.stride as u32) as i32 as isize);
+            matrix_mul_vec(world, v3(*p, *p.add(1), *p.add(2)))
+        });
+        let screen_tri = world_tri.map(|v| matrix_mul_divide_w(&screen_transform, v));
+        let mut normal = cross3(
+            sub3(screen_tri[1], screen_tri[0]),
+            sub3(screen_tri[2], screen_tri[0]),
+        );
+        normalize3(&mut normal);
+        if !(dot3(normal, v3(0.0, 0.0, 1.0)) >= -EPSILON)
+            && point_inside_triangle_2d(screen_point, &screen_tri)
+        {
+            let plane = plane_from_points(world_tri[0], world_tri[1], world_tri[2]);
+            if let (true, Some((t, pos))) = plane_line_intersection(&plane, ray_start, ray_end)
+                && t < shortest_t
+            {
+                shortest_t = t;
+                hit = Some(FlatPolygonHit {
+                    tri: i as u32,
+                    pos,
+                    triangle: world_tri,
+                });
+            }
+        }
+        i = i.wrapping_add(3);
+    }
+    hit
 }
 
 pub(crate) fn vector3_max_length(v: Vector3f, max: f32) -> Vector3f {

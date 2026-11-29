@@ -663,3 +663,180 @@ fn line_triangle_intersection_ffi_matches_cpp() {
     assert_eq!(compared, 100_000);
     assert!(hits > 1000, "{hits}");
 }
+
+struct CppFlatPolygonHit {
+    tri: u32,
+    pos: Vector3f,
+    triangle: [Vector3f; 3],
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cpp_point_in_flat_polygon(
+    ray_start: Vector3f,
+    ray_end: Vector3f,
+    point: super::Vector2f,
+    viewport: super::Vector2f,
+    indices: &[u32],
+    vertices: &[f32],
+    stride: i32,
+    world: &Matrixf,
+    view: &Matrixf,
+    proj: &Matrixf,
+) -> Option<CppFlatPolygonHit> {
+    use super::ffi::*;
+    let sub = |a: Vector3f, b: Vector3f| v3(a.x - b.x, a.y - b.y, a.z - b.z);
+    let cross = |a: Vector3f, b: Vector3f| {
+        v3(
+            fma(a.y, b.z, -(a.z * b.y)),
+            fma(a.z, b.x, -(a.x * b.z)),
+            fma(a.x, b.y, -(a.y * b.x)),
+        )
+    };
+    let dot = |a: Vector3f, b: Vector3f| fma(a.z, b.z, fma(a.x, b.x, a.y * b.y));
+    let p = super::Vector2f {
+        x: (point.x * 2.0) / viewport.x - 1.0,
+        y: (point.y * 2.0) / viewport.y - 1.0,
+    };
+    let mut screen_transform = IDENTITY;
+    unsafe { ohpl_math_matrix_mul(proj, view, &mut screen_transform) };
+    let mut shortest = 1000.0f32;
+    let mut hit = None;
+    for i in (0..indices.len()).step_by(3) {
+        let mut world_tri = [v3(0.0, 0.0, 0.0); 3];
+        let mut screen_tri = world_tri;
+        for j in 0..3 {
+            let base = (indices[i + j] * stride as u32) as usize;
+            let local = v3(vertices[base], vertices[base + 1], vertices[base + 2]);
+            unsafe {
+                ohpl_math_matrix_mul_vec(world, &local, &mut world_tri[j]);
+                ohpl_math_matrix_mul_divide_w(&screen_transform, &world_tri[j], &mut screen_tri[j]);
+            }
+        }
+        let mut n = cross(
+            sub(screen_tri[1], screen_tri[0]),
+            sub(screen_tri[2], screen_tri[0]),
+        );
+        let len = dot(n, n).sqrt();
+        if f64::from(len) > 1e-08 {
+            let inv = 1.0f32 / len;
+            n = v3(n.x * inv, n.y * inv, n.z * inv);
+        }
+        if dot(n, v3(0.0, 0.0, 1.0)) >= -0.0001f32 {
+            continue;
+        }
+        if !unsafe { ohpl_math_check_point_inside_triangle_2d(&p, screen_tri.as_ptr()) } {
+            continue;
+        }
+        let pn = cross(
+            sub(world_tri[1], world_tri[0]),
+            sub(world_tri[2], world_tri[0]),
+        );
+        let d = -dot(pn, world_tri[0]);
+        let mag = dot(pn, pn).sqrt();
+        let plane = Planef {
+            a: pn.x / mag,
+            b: pn.y / mag,
+            c: pn.z / mag,
+            d: d / mag,
+        };
+        let (mut pos, mut t) = (v3(0.0, 0.0, 0.0), 0.0f32);
+        if unsafe {
+            ohpl_math_check_plane_line_intersection(&plane, &ray_start, &ray_end, &mut pos, &mut t)
+        } && t < shortest
+        {
+            shortest = t;
+            hit = Some(CppFlatPolygonHit {
+                tri: i as u32,
+                pos,
+                triangle: world_tri,
+            });
+        }
+    }
+    hit
+}
+
+#[test]
+fn point_in_flat_polygon_ffi_matches_cpp() {
+    let mut seed = 0x9e37_79b9u32;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed
+    };
+    let (mut compared, mut hits) = (0, 0);
+    for _ in 0..100_000 {
+        let mut f = |scale: f32| ((next() >> 8) as f32 / 16_777_216.0 - 0.5) * scale;
+        let stride = 3 + (f(1.0) > 0.0) as i32;
+        let vertices: Vec<f32> = (0..8 * stride).map(|_| f(4.0)).collect();
+        let tri_count = 1 + ((f(1.0) + 0.5) * 5.0) as usize;
+        let mut world = mat(std::array::from_fn(
+            |k| if k % 5 == 0 { 1.0 } else { 0.0 } + f(0.5),
+        ));
+        world.m[3] = [0.0, 0.0, 0.0, 1.0];
+        let view = mat([
+            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, -5.0, 0.0, 0.0, 0.0, 1.0,
+        ]);
+        let proj = mat([
+            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0, -0.2, 0.0, 0.0, -1.0, 0.0,
+        ]);
+        let viewport = super::Vector2f {
+            x: 800.0 + f(400.0),
+            y: 600.0 + f(400.0),
+        };
+        let point = super::Vector2f {
+            x: (f(1.0) + 0.5) * viewport.x,
+            y: (f(1.0) + 0.5) * viewport.y,
+        };
+        let ray_start = v3(f(2.0), f(2.0), 5.0 + f(2.0));
+        let ray_end = v3(f(4.0), f(4.0), -5.0 + f(4.0));
+        let mut indices: Vec<u32> = (0..tri_count * 3)
+            .map(|_| ((f(1.0) + 0.5) * 8.0) as u32 % 8)
+            .collect();
+        if f(1.0) > 0.3 {
+            indices.truncate(3);
+        }
+        let want = cpp_point_in_flat_polygon(
+            ray_start, ray_end, point, viewport, &indices, &vertices, stride, &world, &view, &proj,
+        );
+        let (mut tri, mut pos, mut triangle) = (
+            u32::MAX,
+            v3(f32::NAN, 0.0, 0.0),
+            [v3(f32::NAN, 0.0, 0.0); 3],
+        );
+        let call = |tri: *mut u32, pos: *mut Vector3f, triangle: *mut Vector3f| unsafe {
+            super::ffi::ohpl_math_check_point_in_flat_polygon(
+                &ray_start,
+                &ray_end,
+                &point,
+                &viewport,
+                indices.len() as i32,
+                indices.as_ptr(),
+                vertices.as_ptr(),
+                stride,
+                &world,
+                &view,
+                &proj,
+                tri,
+                pos,
+                triangle,
+            )
+        };
+        let got = call(&mut tri, &mut pos, triangle.as_mut_ptr());
+        assert_eq!(
+            got.then(|| (tri, v3_bits(pos), triangle.map(v3_bits))),
+            want.map(|h| (h.tri, v3_bits(h.pos), h.triangle.map(v3_bits))),
+            "{indices:?} {vertices:?} {world:?} {point:?} {viewport:?}"
+        );
+        let null_out = call(
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        );
+        assert_eq!(null_out, got);
+        hits += usize::from(got);
+        compared += 1;
+    }
+    assert_eq!(compared, 100_000);
+    assert!(hits > 1000, "{hits}");
+}

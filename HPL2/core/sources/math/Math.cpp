@@ -85,107 +85,13 @@ namespace hpl {
 	}
 
 
-	bool cMath::CheckPointInFlatPolygon( const cVector3f& avRayStart, const cVector3f& avRayEnd,
-										 const cVector2f& avPoint, const cVector2f& avViewportSize,
-										 int alNumIndices, unsigned int* avIndices, float* avVertexPos, int alStride,
-										 const cMatrixf& amtxObjWorldMatrix,
-										 const cMatrixf& amtxCamViewMatrix, const cMatrixf& amtxCamProjMatrix,
-										 unsigned int* apIntersectedTriIndex, cVector3f* apIntersectionWorldSpace, tVector3fVec* apTriangle)
+	bool cMath::CheckPointInFlatPolygon(const cVector3f& avRayStart, const cVector3f& avRayEnd, const cVector2f& avPoint, const cVector2f& avViewportSize, int alNumIndices, unsigned int* avIndices, float* avVertexPos, int alStride, const cMatrixf& amtxObjWorldMatrix, const cMatrixf& amtxCamViewMatrix, const cMatrixf& amtxCamProjMatrix, unsigned int* apIntersectedTriIndex, cVector3f* apIntersectionWorldSpace, tVector3fVec* apTriangle)
 	{
-		////////////////////////////////////////////////////////////////////////////////////////////////
-		// HUGE inconvenience with this algo: if one of the vertices of a triangle lies
-		// behind the camera, the normal is inverted and the triangle automatically skipped.
-		// No improvement if forced to check anyway, as the CheckPointInsideTriangle2D will also fail
-		// because of this.
-		// Need to find a way around for this.
-		bool bInside = false;
-
-		cVector2f vPoint = (avPoint*2)/avViewportSize - 1;
-
-		cMatrixf mtxScreenSpaceTransform = cMath::MatrixMul(amtxCamProjMatrix,
-															amtxCamViewMatrix);
-
-		cVector3f vForward = cVector3f(0,0,1);
-
-		float fShortestT = 1000.0f;
-
-		unsigned int lTriIndex;
-
-		cVector3f vClosestIntersection;
-		tVector3fVec vTriangleWorldSpace;
-		tVector3fVec vTriangleMinDistWorldSpace;
-		tVector3fVec vTriangleScreenSpace;
-		vTriangleWorldSpace.resize(3);
-		vTriangleMinDistWorldSpace.resize(3);
-		vTriangleScreenSpace.resize(3);
-
-		cPlanef trianglePlane;
-
-		for(int i=0; i<alNumIndices;i+=3)
-		{
-			for(int j=0;j<3;++j)
-			{
-				int lBaseIndex = avIndices[i+j]*alStride;
-				vTriangleWorldSpace[j] = cMath::MatrixMul(amtxObjWorldMatrix,
-														  cVector3f(
-																	avVertexPos[lBaseIndex],
-																	avVertexPos[lBaseIndex+1],
-																	avVertexPos[lBaseIndex+2])
-														 );
-				vTriangleScreenSpace[j] = cMath::MatrixMulDivideW(mtxScreenSpaceTransform, vTriangleWorldSpace[j]);
-			}
-
-			//////////////////////////////////////////////////////////
-			// Check if triangle is facing away and skip if so
-
-			cVector3f vEdge1 = vTriangleScreenSpace[1] - vTriangleScreenSpace[0];
-			cVector3f vEdge2 = vTriangleScreenSpace[2] - vTriangleScreenSpace[0];
-
-			cVector3f vTriNormal = cMath::Vector3Cross(vEdge1, vEdge2);
-			vTriNormal.Normalize();
-
-			float fDotProduct = cMath::Vector3Dot(vTriNormal, vForward);
-			if(fDotProduct >= -kEpsilonf)
-				continue;
-
-			float fT;
-			cVector3f vIntersection;
-			if(cMath::CheckPointInsideTriangle2D(vPoint, vTriangleScreenSpace))
-			{
-				trianglePlane.FromPoints(vTriangleWorldSpace[0],vTriangleWorldSpace[1],vTriangleWorldSpace[2]);
-				if(cMath::CheckPlaneLineIntersection(trianglePlane, avRayStart, avRayEnd, &vIntersection, &fT))
-				{
-					if(fT<fShortestT)
-					{
-						fShortestT = fT;
-						lTriIndex = i;
-
-						bInside = true;
-
-						vTriangleMinDistWorldSpace[0] = vTriangleWorldSpace[0];
-						vTriangleMinDistWorldSpace[1] = vTriangleWorldSpace[1];
-						vTriangleMinDistWorldSpace[2] = vTriangleWorldSpace[2];
-
-						vClosestIntersection = vIntersection;
-					}
-				}
-			}
-		}
-
-		if(bInside)
-		{
-			if(apIntersectedTriIndex)
-				*apIntersectedTriIndex = lTriIndex;
-			if(apIntersectionWorldSpace)
-				*apIntersectionWorldSpace = vClosestIntersection;
-			if(apTriangle)
-			{
-				apTriangle->clear();
-				*apTriangle = vTriangleMinDistWorldSpace;
-			}
-		}
-
-		return bInside;
+		cVector3f vTriangle[3];
+		if(!ohpl_math_check_point_in_flat_polygon(&avRayStart, &avRayEnd, &avPoint, &avViewportSize, alNumIndices, avIndices, avVertexPos, alStride, &amtxObjWorldMatrix, &amtxCamViewMatrix, &amtxCamProjMatrix, apIntersectedTriIndex, apIntersectionWorldSpace, vTriangle))
+			return false;
+		if(apTriangle) apTriangle->assign(vTriangle, vTriangle+3);
+		return true;
 	}
 
 	bool cMath::CheckPointInsideTriangle2D(const cVector2f& avPoint, const tVector3fVec& avTriangle)

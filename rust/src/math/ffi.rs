@@ -310,6 +310,24 @@ fn ohpl_math_check_line_tri_mesh_intersection(
     }
 }
 
+fn ohpl_math_check_point_in_flat_polygon(
+    ray_start: *const Vector3f, ray_end: *const Vector3f, point: *const Vector2f, viewport: *const Vector2f,
+    index_count: i32, indices: *const u32, vertices: *const f32, stride: i32,
+    world: *const Matrixf, view: *const Matrixf, proj: *const Matrixf,
+    tri: *mut u32, pos: *mut Vector3f, triangle: *mut Vector3f
+) -> bool {
+    let mesh = geom::FlatPolygonMesh { indices, index_count, vertices, stride };
+    match geom::point_in_flat_polygon(*ray_start, *ray_end, *point, *viewport, &mesh, &*world, &*view, &*proj) {
+        Some(h) => {
+            if !tri.is_null() { *tri = h.tri; }
+            if !pos.is_null() { *pos = h.pos; }
+            if !triangle.is_null() { triangle.cast::<[Vector3f; 3]>().write(h.triangle); }
+            true
+        }
+        None => false,
+    }
+}
+
 fn ohpl_math_quaternion_dot(a: *const Quaternion, b: *const Quaternion) -> f32 { matrix::quat_dot(&*a, &*b) }
 fn ohpl_math_quaternion_mul(a: *const Quaternion, b: *const Quaternion, out: *mut Quaternion) {
     *out = matrix::quat_mul(&*a, &*b)

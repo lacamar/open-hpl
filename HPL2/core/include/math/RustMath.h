@@ -101,6 +101,7 @@ bool ohpl_math_check_sphere_in_planes(const cVector3f*, float, const cPlanef*, i
 int ohpl_math_check_points_aabb_planes_collision(const cVector3f*, int, const cVector3f*, const cVector3f*);
 bool ohpl_math_check_separating_axis_intersection(const cVector3f*, int, const cPlanef*, int, const cVector3f*, int, const cPlanef*, int);
 bool ohpl_math_check_line_triangle_intersection(const cVector3f*, const cVector3f*, const cVector3f*, const cVector3f*, const cVector3f*, float*, bool);
+bool ohpl_math_check_point_in_flat_polygon(const cVector3f*, const cVector3f*, const cVector2f*, const cVector2f*, int, const unsigned int*, const float*, int, const cMatrixf*, const cMatrixf*, const cMatrixf*, unsigned int*, cVector3f*, cVector3f*);
 bool ohpl_math_check_line_tri_mesh_intersection(const cVector3f*, const cVector3f*, const cMatrixf*, const unsigned int*, int, const float*, int, cVector3f*, float*, int*, bool);
 
 float ohpl_math_quaternion_dot(const cQuaternion*, const cQuaternion*);
