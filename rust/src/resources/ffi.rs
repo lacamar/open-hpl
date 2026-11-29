@@ -152,6 +152,34 @@ pub unsafe extern "C" fn ohpl_h2_cfg_set(
     cfg.set(level, name, val);
 }
 
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h2_cfg_set_int(
+    cfg: *mut Config,
+    level: *const u8,
+    ln: usize,
+    name: *const u8,
+    nn: usize,
+    val: i32,
+) {
+    let (cfg, level, name) = unsafe { (&mut *cfg, units(level, ln), units(name, nn)) };
+    cfg.set_int(level, name, val);
+}
+
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h2_cfg_set_float(
+    cfg: *mut Config,
+    level: *const u8,
+    ln: usize,
+    name: *const u8,
+    nn: usize,
+    val: f32,
+) {
+    let (cfg, level, name) = unsafe { (&mut *cfg, units(level, ln), units(name, nn)) };
+    cfg.set_float(level, name, val);
+}
+
 /// # Safety
 /// `cfg` live; byte arguments valid for their lengths; `sink` accepts `ctx`.
 #[unsafe(no_mangle)]

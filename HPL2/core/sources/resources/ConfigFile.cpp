@@ -96,20 +96,14 @@ namespace hpl {
 
 	void cConfigFile::SetInt(const tString& asLevel, const tString& asName, int alVal)
 	{
-		char sBuffer[40];
-		sprintf(sBuffer,"%d",alVal);
-
-		SetString(asLevel,asName,sBuffer);
+		ohpl_h2_cfg_set_int(mpRs, asLevel.c_str(), asLevel.size(), asName.c_str(), asName.size(), alVal);
 	}
 	
 	//-----------------------------------------------------------------------
 	
 	void cConfigFile::SetFloat(const tString& asLevel, const tString& asName, float afVal)
 	{
-		char sBuffer[40];
-		sprintf(sBuffer,"%f",afVal);
-
-		SetString(asLevel,asName,sBuffer);
+		ohpl_h2_cfg_set_float(mpRs, asLevel.c_str(), asLevel.size(), asName.c_str(), asName.size(), afVal);
 	}
 	
 	//-----------------------------------------------------------------------
