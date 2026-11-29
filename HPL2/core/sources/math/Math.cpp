@@ -1053,50 +1053,7 @@ namespace hpl {
 	bool cMath::CheckRectIntersection(cRect2f aRect1, cRect2f aRect2) { return ohpl_math_check_rect_intersection_f(&aRect1, &aRect2); }
 
 	bool cMath::CheckSphereInPlanes(const cVector3f &avCenter, float afRadius, const cPlanef* apPlanes, int alPlaneCount) { return ohpl_math_check_sphere_in_planes(&avCenter, afRadius, apPlanes, alPlaneCount); }
-	bool cMath::CheckLineTriangleIntersection(	const cVector3f& avLineStart, const cVector3f& avLineEnd,
-												const cVector3f& avP0, const cVector3f& avP1, const cVector3f& avP2,
-												float *apT, bool abSkipBackfacing)
-	{
-		cVector3f vLineDelta = avLineEnd - avLineStart;
-
-		cVector3f vEdge1 = avP1 - avP0;
-		cVector3f vEdge2 = avP2 - avP0;
-
-		if(abSkipBackfacing)
-		{
-			cVector3f vNormal = Vector3Cross(vEdge1, vEdge2);
-
-			float fDDotN = Vector3Dot(vNormal, vLineDelta);
-			if(fDDotN<0)
-				return false;
-		}
-
-
-		cVector3f vDCrossE = Vector3Cross(vLineDelta, vEdge2);
-
-        float fEDotN = Vector3Dot(vEdge1, vDCrossE);
-		if(fabs(fEDotN) < 0.00001f) return false; //Line is parallel
-
-		float fF = 1.0f / fEDotN;
-
-		cVector3f vTriToStart = avLineStart - avP0;
-
-		//Get U
-		float fU = fF * Vector3Dot(vTriToStart, vDCrossE);
-		if(fU < 0.0f || fU > 1.0f) return false;
-
-		//Get V
-		cVector3f vQ = Vector3Cross(vTriToStart,vEdge1);
-		float fV = fF * Vector3Dot(vLineDelta, vQ);
-		if (fV < 0.0 || fU + fV > 1.0) return false;
-
-        //Get T
-		float fT = fF * Vector3Dot(vEdge2, vQ);
-        if(fT <0 || fT >1.0f) return false;
-
-		if(apT) *apT = fT;
-		return true;
-	}
+	bool cMath::CheckLineTriangleIntersection(const cVector3f& avLineStart, const cVector3f& avLineEnd, const cVector3f& avP0, const cVector3f& avP1, const cVector3f& avP2, float *apT, bool abSkipBackfacing) { return ohpl_math_check_line_triangle_intersection(&avLineStart, &avLineEnd, &avP0, &avP1, &avP2, apT, abSkipBackfacing); }
 	cMatrixf cMath::MatrixInverse(const cMatrixf &a_mtxA) { cMatrixf m; ohpl_math_matrix_inverse(&a_mtxA, &m); return m; }
 
 }

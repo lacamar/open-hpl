@@ -282,6 +282,18 @@ fn ohpl_math_check_separating_axis_intersection(
         [slice(pa, usize::try_from(npa).unwrap_or(0)), slice(pb, usize::try_from(npb).unwrap_or(0))],
     )
 }
+fn ohpl_math_check_line_triangle_intersection(
+    start: *const Vector3f, end: *const Vector3f, p0: *const Vector3f, p1: *const Vector3f, p2: *const Vector3f,
+    t: *mut f32, skip_backfacing: bool
+) -> bool {
+    match geom::line_triangle_intersection(*start, *end, *p0, *p1, *p2, skip_backfacing) {
+        Some(rt) => {
+            if !t.is_null() { *t = rt; }
+            true
+        }
+        None => false,
+    }
+}
 fn ohpl_math_check_line_tri_mesh_intersection(
     start: *const Vector3f, end: *const Vector3f, inv: *const Matrixf,
     indices: *const u32, index_count: i32, vertices: *const f32, stride: i32,

@@ -568,3 +568,98 @@ fn matrix_inverse_ffi_matches_cpp() {
     }
     assert_eq!(compared, 100_000);
 }
+
+fn cpp_line_triangle_intersection(
+    s: Vector3f,
+    e: Vector3f,
+    p: [Vector3f; 3],
+    skip: bool,
+) -> Option<f32> {
+    let sub = |a: Vector3f, b: Vector3f| v3(a.x - b.x, a.y - b.y, a.z - b.z);
+    let cross = |a: Vector3f, b: Vector3f| {
+        v3(
+            fma(a.y, b.z, -(a.z * b.y)),
+            fma(a.z, b.x, -(a.x * b.z)),
+            fma(a.x, b.y, -(a.y * b.x)),
+        )
+    };
+    let dot = |a: Vector3f, b: Vector3f| fma(a.z, b.z, fma(a.x, b.x, a.y * b.y));
+    let [p0, p1, p2] = p;
+    let d = sub(e, s);
+    let e1 = sub(p1, p0);
+    let e2 = sub(p2, p0);
+    if skip && dot(cross(e1, e2), d) < 0.0 {
+        return None;
+    }
+    let dxe = cross(d, e2);
+    let edotn = dot(e1, dxe);
+    if f64::from(edotn).abs() < f64::from(0.00001f32) {
+        return None;
+    }
+    let f = 1.0f32 / edotn;
+    let tts = sub(s, p0);
+    let u = f * dot(tts, dxe);
+    if u < 0.0 || u > 1.0 {
+        return None;
+    }
+    let q = cross(tts, e1);
+    let v = f * dot(d, q);
+    if f64::from(v) < 0.0 || f64::from(u + v) > 1.0 {
+        return None;
+    }
+    let t = f * dot(e2, q);
+    if t < 0.0 || t > 1.0 {
+        return None;
+    }
+    Some(t)
+}
+
+#[test]
+fn line_triangle_intersection_ffi_matches_cpp() {
+    let mut seed = 0x2545_f491u32;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        match seed % 11 {
+            0 => 0.0,
+            1 => -0.0,
+            2 => 1.0,
+            _ => ((seed >> 8) as f32 / 16_777_216.0 - 0.5) * 4.0,
+        }
+    };
+    let (mut compared, mut hits) = (0, 0);
+    for i in 0..100_000 {
+        let mut v = || v3(next(), next(), next());
+        let (s, e, p) = (v(), v(), [v(), v(), v()]);
+        let skip = i % 2 == 0;
+        let mut t = f32::NAN;
+        let got = unsafe {
+            super::ffi::ohpl_math_check_line_triangle_intersection(
+                &s, &e, &p[0], &p[1], &p[2], &mut t, skip,
+            )
+        };
+        let want = cpp_line_triangle_intersection(s, e, p, skip);
+        assert_eq!(
+            got.then_some(t.to_bits()),
+            want.map(f32::to_bits),
+            "{s:?} {e:?} {p:?} {skip}"
+        );
+        let null_t = unsafe {
+            super::ffi::ohpl_math_check_line_triangle_intersection(
+                &s,
+                &e,
+                &p[0],
+                &p[1],
+                &p[2],
+                std::ptr::null_mut(),
+                skip,
+            )
+        };
+        assert_eq!(null_t, got);
+        hits += usize::from(got);
+        compared += 1;
+    }
+    assert_eq!(compared, 100_000);
+    assert!(hits > 1000, "{hits}");
+}
