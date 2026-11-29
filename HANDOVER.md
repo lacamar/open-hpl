@@ -1,6 +1,6 @@
 # SOMA handover (2026-09-26, Rebirth notes 2026-10-14)
 
-Read with `CLAUDE.md` (commands, hard rules) and `SOMA_PLAN.md`. `TASKS.md` is the backlog.
+Read with `CLAUDE.md` (commands, hard rules) and `SOMA_PLAN.md`. Backlog: `bd`.
 
 ## State
 
@@ -53,5 +53,5 @@ albedo / accumulation / final frame; thin hits along silhouettes and alpha-test 
 
 ## Next
 
-See `TASKS.md`: light intensity vs the ref, audio levels (item 11), Newton broadphase,
+See beads (label tasks-md): light intensity vs the ref, audio levels, Newton broadphase,
 z-fighting repro (`open-hpl-a4i`).

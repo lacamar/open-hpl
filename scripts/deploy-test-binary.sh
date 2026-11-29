@@ -2,7 +2,7 @@
 #
 # Mandatory way to deploy a freshly-built test binary into a scratch dir
 # created by scripts/setup-test-scratch.sh. NEVER use a bare `cp`/`\cp -f`
-# for this - a real, confirmed incident (see PORTING_NOTES.md/TASKS.md)
+# for this - a real, confirmed incident (see PORTING_NOTES.md)
 # happened because a scratch dir's symlink farm can point a filename (e.g.
 # "Soma.bin.aarch64") at a REAL file that turns out to be owner-writable
 # (this happens whenever a *prior* stray build artifact already got left

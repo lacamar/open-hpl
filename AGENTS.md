@@ -63,7 +63,7 @@ Read it before driving the reference game or a running engine.
 
 - `soma/conformance/results.json`: per-map status, load report, render/frame/G-buffer stats,
   aggregated log errors, `failures`. Source of truth for what passes.
-- `TASKS.md`: todo list. `PORTING_NOTES.md`: narrative/root-cause history.
+- Todo: `bd` (beads). `PORTING_NOTES.md`: narrative/root-cause history.
 - Session start: read `HANDOVER.md` first, then `SOMA_PLAN.md`, `results.json` failures and
   `git log -15`; run `soma-init.sh`; sweep one map as a smoke test.
 
