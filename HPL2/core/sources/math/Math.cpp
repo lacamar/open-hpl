@@ -742,12 +742,7 @@ namespace hpl {
 
 	const char* cMath::MatrixToChar(const cMatrixf &a_mtxA)
 	{
-		sprintf(mpTempChar,"[%.3f, %.3f, %.3f, %.3f] [%.3f, %.3f, %.3f, %.3f] [%.3f, %.3f, %.3f, %.3f] [%.3f, %.3f, %.3f, %.3f]",
-							a_mtxA.m[0][0],a_mtxA.m[0][1],a_mtxA.m[0][2],a_mtxA.m[0][3],
-							a_mtxA.m[1][0],a_mtxA.m[1][1],a_mtxA.m[1][2],a_mtxA.m[1][3],
-							a_mtxA.m[2][0],a_mtxA.m[2][1],a_mtxA.m[2][2],a_mtxA.m[2][3],
-							a_mtxA.m[3][0],a_mtxA.m[3][1],a_mtxA.m[3][2],a_mtxA.m[3][3]);
-
+		mpTempChar[ohpl_math_matrix_to_char(&a_mtxA, mpTempChar, sizeof(mpTempChar) - 1)] = 0;
 		return mpTempChar;
 	}
 

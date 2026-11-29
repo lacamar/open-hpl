@@ -123,6 +123,7 @@ void ohpl_math_matrix_unit_vectors(const cVector3f*, const cVector3f*, const cVe
 void ohpl_math_projection_matrix_oblique_near_clip_plane(const cMatrixf*, const cPlanef*, cMatrixf*);
 void ohpl_math_matrix_perspective_projection(float, float, float, float, bool, cMatrixf*);
 void ohpl_math_matrix_orthographic_projection(float, float, const cVector2f*, cMatrixf*);
+size_t ohpl_math_matrix_to_char(const cMatrixf*, char*, size_t);
 void ohpl_math_create_tri_tangent_vectors(float*, const unsigned int*, int, const float*, int, const float*, const float*, int);
 
 void ohpl_quaternion_normalize(cQuaternion*);

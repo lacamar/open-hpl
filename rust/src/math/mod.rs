@@ -16,6 +16,7 @@ mod ffi;
 pub(crate) mod geom;
 pub(crate) mod libm;
 mod matrix;
+mod matrix_text;
 mod scalar;
 pub(crate) mod tangents;
 
