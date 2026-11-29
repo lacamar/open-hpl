@@ -80,6 +80,7 @@ extern "C" {
 						  OhplGs3Rel *out);
 	bool ohpl_gs3_carries(const hpl::cMatrixf *inv, const hpl::cVector3f *pos, const hpl::cVector3f *size);
 	void ohpl_gs3_arrive(const hpl::cMatrixf *new_area, const OhplGs3Rel *rel, OhplGs3Arrival *out);
+	bool ohpl_gs3_transfer_applies(bool captured, bool new_area_found);
 	int ohpl_gs3_after_load(bool loaded, bool captured, bool has_current_map);
 	int ohpl_gs3_restore_prop(bool found, bool bodies_match, bool is_static);
 	void ohpl_gs3_preload_tick(OhplGs3Preload *st, const unsigned char *want, size_t want_n, const unsigned char *loaded, size_t loaded_n,

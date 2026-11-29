@@ -783,7 +783,6 @@ void cSomaLuxUpdater::Update(float afTimeStep)
 		tString sPreload = SomaPreloadMap();
 		ohpl_gs3_map_begin(sPendingTransfer.empty(), bMap, U(sPreload), sPreload.size(), U(sMap), sMap.size(), &begin);
 		tString sTransfer = begin.mbUseTransfer ? sPendingTransfer : "";
-		ohpl_s9_set_transfer(sTransfer != "");
 		cSomaLuxPlayer *pPlayer = cSomaLuxPlayer::Get();
 		// cLuxMapHandler::PerformMapChange: MapTransferData runs only for the preloaded map; otherwise the player gets the start area
 		cSomaLuxEntity *pArea = begin.mbLookupArea ? cSomaLuxMap::GetCurrent()->GetEntity(sTransfer) : NULL;
@@ -792,6 +791,7 @@ void cSomaLuxUpdater::Update(float afTimeStep)
 		std::vector<std::pair<tString, std::vector<cMatrixf>>> vCarried;
 		OhplGs3Rel rel = {};
 		bool bCaptured = pArea && pBody;
+		ohpl_s9_set_transfer(bCaptured);
 		if (bCaptured)
 		{
 			cMatrixf mtxArea = pArea->GetMatrix();
@@ -832,7 +832,9 @@ void cSomaLuxUpdater::Update(float afTimeStep)
 			Error("SOMA script: %s\n", sError.c_str());
 		else if (lAfter == 2)
 		{
-			if (cSomaLuxEntity *pNew = cSomaLuxMap::GetCurrent()->GetEntity(sTransfer))
+			cSomaLuxEntity *pNew = cSomaLuxMap::GetCurrent()->GetEntity(sTransfer);
+			ohpl_s9_set_transfer(ohpl_gs3_transfer_applies(bCaptured, pNew != NULL));
+			if (pNew)
 			{
 				// iCharacterBody::CopyFromBodySettings after PlacePlayerAtStartPos: the transferred player keeps crouch and camera
 				cMatrixf mtxNew = pNew->GetMatrix();
@@ -858,6 +860,7 @@ void cSomaLuxUpdater::Update(float afTimeStep)
 			else
 				Warning("SOMA script: transfer area '%s' not found in %s\n", sTransfer.c_str(), sMap.c_str());
 		}
+		ohpl_s9_set_transfer(false);
 		return;
 	}
 	PreloadUpdate();

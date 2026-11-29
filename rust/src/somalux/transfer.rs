@@ -111,6 +111,10 @@ pub fn after_load(loaded: bool, captured: bool, has_current_map: bool) -> AfterL
     }
 }
 
+pub fn applies(captured: bool, new_area_found: bool) -> bool {
+    captured && new_area_found
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Restore {
     Skip,

@@ -194,6 +194,11 @@ pub extern "C" fn ohpl_gs3_after_load(loaded: bool, captured: bool, has_current_
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_gs3_transfer_applies(captured: bool, new_area_found: bool) -> bool {
+    transfer::applies(captured, new_area_found)
+}
+
 /// 0 skip, 1 set the matrices, 2 make the prop dynamic first.
 #[unsafe(no_mangle)]
 pub extern "C" fn ohpl_gs3_restore_prop(found: bool, bodies_match: bool, is_static: bool) -> i32 {
