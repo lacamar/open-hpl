@@ -11,7 +11,7 @@ find "$XDG_STATE_HOME" -name gamma_screen_seen -delete 2> /dev/null
 SOCK=$XDG_RUNTIME_DIR/${OHPL_PLAY_NAME:-ohpl-s8}.sock
 rm -f "$OUT"
 export OHPL_S8_DUMP=$OUT OHPL_S8_AUTOKEY=30
-read -r PID _ < <(scripts/soma-run.sh boot "$SOCK"); ST=$(pid_start "$PID")
+ohpl_start boot "$SOCK" 0
 for _ in $(seq "${S8_WAIT:-240}"); do grep -qs '^base_gamma_done' "$OUT" && break; pid_alive "$PID" "$ST" || break; sleep 2; done
 sleep 1
 pid_kill "$PID" "$ST"

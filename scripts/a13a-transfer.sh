@@ -14,8 +14,7 @@ C() { scripts/hpl_control.py --socket "$SOCK" --timeout 240 "$@"; }
 SFX=${A13A_SUFFIX:-}
 rm -f "$P"-[123]"$SFX".sav "$P-a7$SFX.txt"
 export OHPL_A7_MAPDUMP=$P-a7$SFX.txt OHPL_RUN_PREFIX="setarch -R"
-read -r PID _ < <(scripts/soma-run.sh "$FROM" "$SOCK"); ST=$(pid_start "$PID")
-for _ in $(seq 90); do C state > /dev/null 2>&1 && break; sleep 2; done
+ohpl_start "$FROM" "$SOCK"
 C start_map map="$FROM" > /dev/null
 C wait_frames n=150 max_ms=120000 > /dev/null
 C run_script "line=ChangeMap(\"$TO\", \"\", \"\", \"\");" > /dev/null
@@ -26,9 +25,7 @@ C wait_frames n=400 max_ms=240000 > /dev/null
 C save_game file="$P-2$SFX.sav" > /dev/null; C wait_frames n=10 > /dev/null
 C load_game file="$P-1$SFX.sav" > /dev/null; C wait_frames n=150 max_ms=120000 > /dev/null
 C save_game file="$P-3$SFX.sav" > /dev/null; C wait_frames n=10 > /dev/null
-C quit > /dev/null 2>&1
-for _ in $(seq 30); do pid_alive "$PID" "$ST" && sleep 1 || break; done
-pid_kill "$PID" "$ST"
+ohpl_stop
 : > "$P-struct$SFX.txt"
 for n in 1 2 3; do
 	[ -s "$P-$n$SFX.sav" ] || { echo "missing $P-$n$SFX.sav" >&2; continue; }
