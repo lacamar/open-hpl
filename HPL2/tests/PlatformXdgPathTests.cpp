@@ -138,11 +138,6 @@ static void TestUserDirsFileIsParsed()
 	file << "XDG_PICTURES_DIR=\"$HOME/Photos\"\n";
 	file.close();
 
-	// Known quirk (see TASKS.md): GetXDGUserDir() builds its own $HOME with a
-	// trailing slash already appended, then substitutes it verbatim into the
-	// "$HOME/Photos"-shaped value from the file, producing a doubled slash.
-	// Harmless in practice (POSIX collapses repeated slashes), but locked in
-	// here so a future accidental behavior change doesn't go unnoticed.
 	CHECK_EQ_STR(GetSpecialPath8(eSystemPath_XDGPictures), sHome + "//Photos/");
 }
 
