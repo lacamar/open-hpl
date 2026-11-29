@@ -111,6 +111,7 @@ void ohpl_math_matrix_mul_vec(const cMatrixf*, const cVector3f*, cVector3f*);
 void ohpl_math_matrix_mul_3x3(const cMatrixf*, const cVector3f*, cVector3f*);
 void ohpl_math_matrix_mul_divide_w(const cMatrixf*, const cVector3f*, cVector3f*);
 void ohpl_math_matrix_mul_scalar(const cMatrixf*, float, cMatrixf*);
+void ohpl_math_matrix_inverse(const cMatrixf*, cMatrixf*);
 void ohpl_math_matrix_rotate(const cVector3f*, int, cMatrixf*);
 void ohpl_math_matrix_rotate_x(float, cMatrixf*);
 void ohpl_math_matrix_rotate_y(float, cMatrixf*);

@@ -6,7 +6,7 @@ use super::scalar::*;
 use super::tangents::create_tri_tangent_vectors;
 use std::f32::consts::TAU;
 
-use super::{Matrixf, Planef, Quaternion, Rect2f, Rect2l, Vector3f, plane_dist, v3};
+use super::{Matrixf, Planef, Quaternion, Rect2f, Rect2l, Vector3f, fma, plane_dist, v3};
 
 fn bits(m: &Matrixf) -> [u32; 16] {
     let mut out = [0u32; 16];
@@ -482,4 +482,89 @@ fn sphere_in_planes_matches_cpp() {
             d: 0.0
         }]
     ));
+}
+
+#[expect(clippy::indexing_slicing, reason = "indices are literals below 4")]
+fn cpp_matrix_minor(a: &Matrixf, r: [usize; 3], c: [usize; 3]) -> f32 {
+    let m = &a.m;
+    let [r0, r1, r2] = r;
+    let [c0, c1, c2] = c;
+    let d0 = fma(m[r1][c1], m[r2][c2], -(m[r2][c1] * m[r1][c2]));
+    let d1 = fma(m[r1][c0], m[r2][c2], -(m[r2][c0] * m[r1][c2]));
+    let d2 = fma(m[r1][c0], m[r2][c1], -(m[r2][c0] * m[r1][c1]));
+    fma(m[r0][c2], d2, fma(m[r0][c0], d0, -(m[r0][c1] * d1)))
+}
+
+#[expect(clippy::indexing_slicing, reason = "indices are literals below 4")]
+fn cpp_matrix_minor_neg(a: &Matrixf, r: [usize; 3], c: [usize; 3]) -> f32 {
+    let m = &a.m;
+    let [r0, r1, r2] = r;
+    let [c0, c1, c2] = c;
+    let d0 = fma(m[r1][c1], m[r2][c2], -(m[r2][c1] * m[r1][c2]));
+    let d1 = fma(m[r1][c0], m[r2][c2], -(m[r2][c0] * m[r1][c2]));
+    let d2 = fma(m[r1][c0], m[r2][c1], -(m[r2][c0] * m[r1][c1]));
+    fma(-m[r0][c2], d2, -fma(m[r0][c0], d0, -(m[r0][c1] * d1)))
+}
+
+fn cpp_matrix_inverse(a: &Matrixf) -> Matrixf {
+    let mn = |r, c| cpp_matrix_minor(a, r, c);
+    let ng = |r, c| cpp_matrix_minor_neg(a, r, c);
+    let adj = mat([
+        mn([1, 2, 3], [1, 2, 3]),
+        ng([0, 2, 3], [1, 2, 3]),
+        mn([0, 1, 3], [1, 2, 3]),
+        ng([0, 1, 2], [1, 2, 3]),
+        ng([1, 2, 3], [0, 2, 3]),
+        mn([0, 2, 3], [0, 2, 3]),
+        ng([0, 1, 3], [0, 2, 3]),
+        mn([0, 1, 2], [0, 2, 3]),
+        mn([1, 2, 3], [0, 1, 3]),
+        ng([0, 2, 3], [0, 1, 3]),
+        mn([0, 1, 3], [0, 1, 3]),
+        ng([0, 1, 2], [0, 1, 3]),
+        ng([1, 2, 3], [0, 1, 2]),
+        mn([0, 2, 3], [0, 1, 2]),
+        ng([0, 1, 3], [0, 1, 2]),
+        mn([0, 1, 2], [0, 1, 2]),
+    ]);
+    let m = &a.m;
+    let det = fma(
+        -m[0][3],
+        mn([1, 2, 3], [0, 1, 2]),
+        fma(
+            m[0][2],
+            mn([1, 2, 3], [0, 1, 3]),
+            fma(
+                m[0][0],
+                mn([1, 2, 3], [1, 2, 3]),
+                -(m[0][1] * mn([1, 2, 3], [0, 2, 3])),
+            ),
+        ),
+    );
+    matrix_mul_scalar(&adj, 1.0f32 / det)
+}
+
+#[test]
+fn matrix_inverse_ffi_matches_cpp() {
+    let mut seed = 0x9e37_79b9u32;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        match seed % 9 {
+            0 => 0.0,
+            1 => -0.0,
+            2 => 1.0,
+            _ => ((seed >> 8) as f32 / 16_777_216.0 - 0.5) * 8.0,
+        }
+    };
+    let mut compared = 0;
+    for _ in 0..100_000 {
+        let a = mat(std::array::from_fn(|_| next()));
+        let mut got = IDENTITY;
+        unsafe { super::ffi::ohpl_math_matrix_inverse(&a, &mut got) };
+        assert_eq!(bits(&got), bits(&cpp_matrix_inverse(&a)), "{a:?}");
+        compared += 1;
+    }
+    assert_eq!(compared, 100_000);
 }

@@ -323,6 +323,7 @@ fn ohpl_math_matrix_mul_divide_w(a: *const Matrixf, b: *const Vector3f, out: *mu
 fn ohpl_math_matrix_mul_scalar(a: *const Matrixf, s: f32, out: *mut Matrixf) {
     *out = matrix::matrix_mul_scalar(&*a, s)
 }
+fn ohpl_math_matrix_inverse(a: *const Matrixf, out: *mut Matrixf) { *out = matrix::matrix_inverse(&*a) }
 fn ohpl_math_matrix_rotate(rot: *const Vector3f, order: i32, out: *mut Matrixf) {
     *out = matrix::matrix_rotate(*rot, order)
 }

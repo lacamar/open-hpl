@@ -1097,55 +1097,6 @@ namespace hpl {
 		if(apT) *apT = fT;
 		return true;
 	}
-	float cMath::MatrixMinor(const cMatrixf &a_mtxA,
-		const size_t r0, const size_t r1, const size_t r2,
-		const size_t c0, const size_t c1, const size_t c2)
-	{
-		return a_mtxA.m[r0][c0] * (a_mtxA.m[r1][c1] * a_mtxA.m[r2][c2] - a_mtxA.m[r2][c1] * a_mtxA.m[r1][c2]) -
-				a_mtxA.m[r0][c1] * (a_mtxA.m[r1][c0] * a_mtxA.m[r2][c2] - a_mtxA.m[r2][c0] * a_mtxA.m[r1][c2]) +
-				a_mtxA.m[r0][c2] * (a_mtxA.m[r1][c0] * a_mtxA.m[r2][c1] - a_mtxA.m[r2][c0] * a_mtxA.m[r1][c1]);
-	}
-
-	//-----------------------------------------------------------------------
-
-	cMatrixf cMath::MatrixAdjoint(const cMatrixf &a_mtxA)
-	{
-		return cMatrixf( MatrixMinor(a_mtxA, 1, 2, 3, 1, 2, 3),
-						-MatrixMinor(a_mtxA, 0, 2, 3, 1, 2, 3),
-						MatrixMinor(a_mtxA, 0, 1, 3, 1, 2, 3),
-						-MatrixMinor(a_mtxA, 0, 1, 2, 1, 2, 3),
-
-						-MatrixMinor(a_mtxA, 1, 2, 3, 0, 2, 3),
-						MatrixMinor(a_mtxA, 0, 2, 3, 0, 2, 3),
-						-MatrixMinor(a_mtxA, 0, 1, 3, 0, 2, 3),
-						MatrixMinor(a_mtxA, 0, 1, 2, 0, 2, 3),
-
-						MatrixMinor(a_mtxA, 1, 2, 3, 0, 1, 3),
-						-MatrixMinor(a_mtxA, 0, 2, 3, 0, 1, 3),
-						MatrixMinor(a_mtxA, 0, 1, 3, 0, 1, 3),
-						-MatrixMinor(a_mtxA, 0, 1, 2, 0, 1, 3),
-
-						-MatrixMinor(a_mtxA, 1, 2, 3, 0, 1, 2),
-						MatrixMinor(a_mtxA, 0, 2, 3, 0, 1, 2),
-						-MatrixMinor(a_mtxA, 0, 1, 3, 0, 1, 2),
-						MatrixMinor(a_mtxA, 0, 1, 2, 0, 1, 2));
-	}
-
-	//-----------------------------------------------------------------------
-
-	float cMath::MatrixDeterminant(const cMatrixf &a_mtxA)
-	{
-		return	a_mtxA.m[0][0] * MatrixMinor(a_mtxA, 1, 2, 3, 1, 2, 3) -
-				a_mtxA.m[0][1] * MatrixMinor(a_mtxA, 1, 2, 3, 0, 2, 3) +
-				a_mtxA.m[0][2] * MatrixMinor(a_mtxA, 1, 2, 3, 0, 1, 3) -
-				a_mtxA.m[0][3] * MatrixMinor(a_mtxA, 1, 2, 3, 0, 1, 2);
-	}
-
-	//-----------------------------------------------------------------------
-
-	cMatrixf cMath::MatrixInverse(const cMatrixf &a_mtxA)
-	{
-		return MatrixMulScalar(MatrixAdjoint(a_mtxA), (1.0f / MatrixDeterminant(a_mtxA)) );
-	}
+	cMatrixf cMath::MatrixInverse(const cMatrixf &a_mtxA) { cMatrixf m; ohpl_math_matrix_inverse(&a_mtxA, &m); return m; }
 
 }
