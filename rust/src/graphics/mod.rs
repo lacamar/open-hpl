@@ -8,6 +8,7 @@ pub mod anim;
 pub mod animdata;
 pub mod atlas;
 pub mod bitmap;
+pub mod color;
 pub mod combo;
 pub mod decal;
 mod ffi;
