@@ -18,6 +18,7 @@ pub struct G2Popup {
     pub(super) set: usize,
     pub(super) skin: usize,
     queued: bool,
+    pending: Vec<(i32, W, Msg)>,
     bindings: LinkedList<Binding>,
     strs: [Vec<u32>; 3],
     pub(super) fb: usize,
@@ -33,6 +34,7 @@ fn alloc(set: usize, skin: usize) -> *mut G2Popup {
         set,
         skin,
         queued: false,
+        pending: Vec::new(),
         bindings: LinkedList::new(),
         strs: [Vec::new(), Vec::new(), Vec::new()],
         fb: 0,
@@ -54,8 +56,19 @@ fn build(
 ) -> *mut G2Popup {
     let p = alloc(set, skin);
     let st = make(p, &vt(p));
-    unsafe { (*p).state = st };
+    unsafe {
+        install(p, st, |tag, w, d| {
+            ffi::event(&vt(p), st, tag, w, d);
+        });
+    }
     p
+}
+
+unsafe fn install(p: *mut G2Popup, st: *mut Popup, mut f: impl FnMut(i32, W, *const Msg)) {
+    unsafe { (*p).state = st };
+    for (tag, w, d) in std::mem::take(unsafe { &mut (*p).pending }) {
+        f(tag, w, &d);
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -108,7 +121,10 @@ pub unsafe extern "C" fn ohpl_g2_popup_filepicker(
     unsafe {
         let start = std::slice::from_raw_parts(path, path_n);
         (*p).fb = Box::into_raw(Box::new(FileBrowser::new(p, start, hidden))) as usize;
-        (*p).state = ffi::fp_new(&vt(p), kind, path, path_n, name, name_n, cb_obj, cb_fn);
+        let st = ffi::fp_new(&vt(p), kind, path, path_n, name, name_n, cb_obj, cb_fn);
+        install(p, st, |tag, w, d| {
+            ffi::event(&vt(p), st, tag, w, d);
+        });
     }
     p
 }
@@ -219,12 +235,15 @@ pub unsafe extern "C" fn ohpl_g2_popup_dispatch(obj: *mut c_void, w: W, d: *cons
         let b = obj.cast::<Binding>();
         ((*b).popup, (*b).tag)
     };
-    unsafe { ffi::event(&vt(popup), state(popup), tag, w, d) }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_g2_popup_fp_init(p: *mut G2Popup) {
-    unsafe { ffi::fp_init(&vt(p), state(p)) };
+    unsafe {
+        if state(popup).is_null() {
+            if let Some(m) = d.as_ref() {
+                (*popup).pending.push((tag, w, *m));
+            }
+            return false;
+        }
+        ffi::event(&vt(popup), state(popup), tag, w, d)
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -283,4 +302,37 @@ pub unsafe extern "C" fn ohpl_g2_popup_on_add_filter(p: *mut G2Popup) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_g2_popup_on_navigate(p: *mut G2Popup) {
     unsafe { ffi::fp_on_navigate(&vt(p), state(p)) };
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_g2_popup_fp_init(p: *mut G2Popup) {
+    unsafe { ffi::fp_init(&vt(p), state(p)) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn event_raised_inside_new_is_delivered_in_order() {
+        let p = alloc(0, 0);
+        let mut first = Msg::zero();
+        first.0[0] = 1;
+        let mut second = Msg::zero();
+        second.0[0] = 2;
+        let (a, b) = unsafe { (ohpl_g2_popup_binding(p, 7), ohpl_g2_popup_binding(p, 9)) };
+        assert!(!unsafe { ohpl_g2_popup_dispatch(a, 11, &first) });
+        assert!(!unsafe { ohpl_g2_popup_dispatch(b, 12, &second) });
+        let mut got = Vec::new();
+        let st = 0x10 as *mut Popup;
+        unsafe {
+            install(p, st, |tag, w, d| got.push((tag, w, (*d).0[0])));
+        }
+        assert_eq!(got, [(7, 11, 1), (9, 12, 2)]);
+        assert_eq!(unsafe { state(p) }, st);
+        let mut again = Vec::new();
+        unsafe { install(p, st, |tag, w, d| again.push((tag, w, (*d).0[0]))) };
+        assert!(again.is_empty());
+        drop(unsafe { Box::from_raw(p) });
+    }
 }
