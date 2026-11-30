@@ -21,6 +21,7 @@
 #define HPL_GLSL_SHADER_H
 
 //#include <windows.h>
+#include <cstring>
 #include <GL/glew.h>
 
 #include "system/SystemTypes.h"
@@ -66,7 +67,7 @@ namespace hpl {
 
 		bool CreateFromString(const char *apStringData, const tString& asEntry="main", bool abPrintInfoIfFail=true)
 		{
-			ohpl_glsh_set_source(mlRs, apStringData);
+			ohpl_glsh_set_source(mlRs, apStringData, apStringData ? strlen(apStringData) : 0);
 			return Build(abPrintInfoIfFail);
 		}
 

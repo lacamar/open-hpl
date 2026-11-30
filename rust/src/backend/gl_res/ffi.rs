@@ -444,40 +444,27 @@ pub unsafe extern "C" fn ohpl_glsh_compile(h: u64, source: *const c_char) -> boo
     SHADERS.with(h, |s| s.compile(source)).unwrap_or(false)
 }
 
-/// # Safety
-/// `path` has `n` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_glsh_load(h: u64, path: *const c_char, n: usize) -> bool {
+pub extern "C" fn ohpl_glsh_load(h: u64, path: *const c_char, n: usize) -> bool {
     let path = name_bytes(path, n);
     SHADERS.with(h, |s| s.load(path)).unwrap_or(false)
 }
 
-/// # Safety
-/// `source` is NUL-terminated.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_glsh_set_source(h: u64, source: *const c_char) {
-    // SAFETY: caller contract.
-    let src = unsafe { core::ffi::CStr::from_ptr(source) }.to_bytes();
+pub extern "C" fn ohpl_glsh_set_source(h: u64, source: *const c_char, n: usize) {
+    let src = name_bytes(source, n);
     SHADERS.with(h, |s| s.set_source(src));
 }
 
-/// # Safety
-/// `name` has `n` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_glsh_build(
-    h: u64,
-    name: *const c_char,
-    n: usize,
-    vertex: bool,
-) -> bool {
+pub extern "C" fn ohpl_glsh_build(h: u64, name: *const c_char, n: usize, vertex: bool) -> bool {
     let name = name_bytes(name, n);
     SHADERS.with(h, |s| s.build(name, vertex)).unwrap_or(false)
 }
 
-/// # Safety
-/// `path` has `path_n` bytes, `name` has `name_n` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_glsh_report(
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn ohpl_glsh_report(
     h: u64,
     path: *const c_char,
     path_n: usize,

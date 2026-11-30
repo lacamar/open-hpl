@@ -92,7 +92,7 @@ void ohpl_glsh_free(uint64_t);
 bool ohpl_glsh_compile(uint64_t, const char *source);
 const unsigned char* ohpl_glsh_log(uint64_t, size_t *len);
 bool ohpl_glsh_load(uint64_t, const char *path, size_t n);
-void ohpl_glsh_set_source(uint64_t, const char *source);
+void ohpl_glsh_set_source(uint64_t, const char *source, size_t n);
 bool ohpl_glsh_build(uint64_t, const char *name, size_t n, bool vertex);
 void ohpl_glsh_report(uint64_t, const char *path, size_t path_n, const char *name, size_t name_n, bool ok, bool print, bool debug);
 const unsigned char* ohpl_glsh_dump_log(uint64_t, size_t *len);
