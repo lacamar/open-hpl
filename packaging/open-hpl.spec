@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.17
+Version:        1.4.18
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,10 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.18-1
+- Bead re-scoped to the delivered slice (iPhysicsMaterial ctor Rust-owned, PhysicsMaterialNewton.cpp d
+- remaining physics/ + impl/*Newton* work split into open-hpl-smj.22.144-.149 for the 400-line gate
+
 * Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.17-1
 - Bead narrowed to cGLSLShader only
 - textures, framebuffers, programs, LowLevelGraphicsSDL and host ops moved to open-hpl-smj.22.139-.143
