@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.16
+Version:        1.4.17
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.17-1
+- Bead narrowed to cGLSLShader only
+- textures, framebuffers, programs, LowLevelGraphicsSDL and host ops moved to open-hpl-smj.22.139-.143
+- Amnesia builds
+
 * Sun Nov 29 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.16-1
 - Added ohpl_start/ohpl_stop to scripts/lib-pid.sh and used them in 12 scenario scripts
 - added scripts/lib-pid-test.sh
