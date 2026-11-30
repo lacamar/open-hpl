@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.18
+Version:        1.4.19
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,13 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.19-1
+- cMeshCreator header-only over the iVertexBuffer virtuals
+- dropped the iVertexBufferOpenGL cast and GetRs
+- restored unsafe ohpl_meshgen_free
+- ohpl_meshgen_wireframe_into writes into the dest index array
+- Rust test added. Fonts, bitmaps, DevIL and mesh loaders not done
+
 * Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.18-1
 - Bead re-scoped to the delivered slice (iPhysicsMaterial ctor Rust-owned, PhysicsMaterialNewton.cpp d
 - remaining physics/ + impl/*Newton* work split into open-hpl-smj.22.144-.149 for the 400-line gate
