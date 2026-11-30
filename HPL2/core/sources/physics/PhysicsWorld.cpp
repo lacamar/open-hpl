@@ -152,7 +152,7 @@ namespace hpl {
 	iPhysicsWorld::iPhysicsWorld()
 	{
 		mpWorld = NULL;
-		static_assert(sizeof(cColor) == 16 && offsetof(iPhysicsWorld, mRsBook) == 32 && offsetof(iPhysicsWorld, mhRust) == 176 && sizeof(tString) == 32, "rust/src/physics/cxx_world.rs offsets");
+		static_assert(sizeof(cColor) == 16 && offsetof(iPhysicsWorld, mRsBook) == 32 && offsetof(iPhysicsWorld, mpNewtonWorld) == 168 && offsetof(iPhysicsWorld, mhRust) == 176 && sizeof(tString) == 32, "rust/src/physics/cxx_world.rs offsets");
 		mRsBook = ohpl_h15w_new(WorldOp, reinterpret_cast<size_t>(this));
 
 		OhplL4InstallHost();

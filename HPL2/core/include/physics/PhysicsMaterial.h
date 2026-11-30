@@ -20,9 +20,11 @@
 #ifndef HPL_PHYSICS_MATERIAL_H
 #define HPL_PHYSICS_MATERIAL_H
 
+#include <cstddef>
 #include "math/MathTypes.h"
 
 class NewtonWorld;
+extern "C" void ohpl_ntm_material_init(void *apMaterial, int alMatId);
 
 namespace hpl {
 
@@ -68,7 +70,12 @@ namespace hpl {
 	class iPhysicsMaterial
 	{
 	public:
-		iPhysicsMaterial(const tString &asName, iPhysicsWorld *apWorld, int alMatId=-1);
+		iPhysicsMaterial(const tString &asName, iPhysicsWorld *apWorld, int alMatId=-1)
+			: mpWorld(apWorld), msName(asName), mbPreloaded(false), mpSurfaceData(NULL)
+		{
+			static_assert(offsetof(iPhysicsMaterial, mpSurfaceData) == 48 && offsetof(iPhysicsMaterial, mpNewtonWorld) == 56 && offsetof(iPhysicsMaterial, mlMaterialId) == 64 && offsetof(iPhysicsMaterial, mFrictionMode) == 68, "rust/src/physics/cxx_newton.rs material offsets");
+			ohpl_ntm_material_init(this, alMatId);
+		}
 		~iPhysicsMaterial(){}
 
 		const tString& GetName() const{ return msName;}

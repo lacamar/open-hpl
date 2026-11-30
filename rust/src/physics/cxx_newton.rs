@@ -10,6 +10,8 @@ use std::arch::global_asm;
 const MAT_WORLD: usize = 0;
 const MAT_ID: usize = 64;
 const MAT_PROPS: usize = 68;
+const MAT_NEWTON_WORLD: usize = 56;
+const WORLD_NEWTON_PTR: usize = 168;
 const WORLD_BOOK: usize = 32;
 const WORLD_NEWTON: usize = 176;
 const ENT_POD: usize = 8;
@@ -62,6 +64,29 @@ mat_prop! {
     "_ZN3hpl16iPhysicsMaterial13SetElasticityEf" set_elasticity "_ZNK3hpl16iPhysicsMaterial13GetElasticityEv" elasticity f32, 8;
     "_ZN3hpl16iPhysicsMaterial17SetStaticFrictionEf" set_static_friction "_ZNK3hpl16iPhysicsMaterial17GetStaticFrictionEv" static_friction f32, 12;
     "_ZN3hpl16iPhysicsMaterial18SetKineticFrictionEf" set_kinetic_friction "_ZNK3hpl16iPhysicsMaterial18GetKineticFrictionEv" kinetic_friction f32, 16;
+}
+
+unsafe fn init_material(this: *mut u8, mat_id: i32, create_group: impl FnOnce(u64) -> i32) {
+    unsafe {
+        let world: *const u8 = val_member(this, MAT_WORLD);
+        *this.add(MAT_NEWTON_WORLD).cast::<usize>() = val_member(world, WORLD_NEWTON_PTR);
+        *this.add(MAT_ID).cast::<i32>() = match mat_id {
+            -1 => create_group(val_member(world, WORLD_NEWTON)),
+            id => id,
+        };
+        *this.add(MAT_PROPS).cast::<MatProps>() = MatProps {
+            friction_mode: 0,
+            elasticity_mode: 0,
+            elasticity: 0.5,
+            static_friction: 0.3,
+            kinetic_friction: 0.3,
+        };
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_ntm_material_init(this: *mut u8, mat_id: i32) {
+    unsafe { init_material(this, mat_id, |w| nm::ohpl_ntm_create_group(w)) }
 }
 
 #[unsafe(export_name = "_ZN3hpl16iPhysicsMaterial15UpdateMaterialsEv")]
@@ -223,4 +248,53 @@ super::cxx::cxx! {
         let q = wreg::Query { skip_body: skip, flags, collide_character: collide_char, is_character: is_char, skip_static, min_push };
         wreg::shape_world_collision(s.0, push, shape, m, &q, cb)
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[repr(C, align(8))]
+    struct Buf([u8; 192]);
+
+    fn material_on(world: &mut Buf, mat_id: i32, group: i32) -> (Buf, u64) {
+        world.0[WORLD_NEWTON_PTR..WORLD_NEWTON_PTR + 8].copy_from_slice(&0xabcdusize.to_ne_bytes());
+        world.0[WORLD_NEWTON..WORLD_NEWTON + 8].copy_from_slice(&77u64.to_ne_bytes());
+        let mut mat = Buf([0; 192]);
+        mat.0[..8].copy_from_slice(&(world as *mut Buf as usize).to_ne_bytes());
+        let mut seen = 0;
+        unsafe {
+            init_material(mat.0.as_mut_ptr(), mat_id, |w| {
+                seen = w;
+                group
+            })
+        };
+        (mat, seen)
+    }
+
+    #[test]
+    fn material_init_defaults_and_newton_world() {
+        let mut world = Buf([0; 192]);
+        let (mat, seen) = material_on(&mut world, 5, 9);
+        let p = mat.0.as_ptr();
+        unsafe {
+            assert_eq!(val_member::<usize>(p, MAT_NEWTON_WORLD), 0xabcd);
+            assert_eq!(val_member::<i32>(p, MAT_ID), 5);
+            let m = props(p);
+            assert_eq!((m.friction_mode, m.elasticity_mode), (0, 0));
+            assert_eq!(
+                (m.elasticity, m.static_friction, m.kinetic_friction),
+                (0.5, 0.3, 0.3)
+            );
+        }
+        assert_eq!(seen, 0);
+    }
+
+    #[test]
+    fn material_init_creates_group_for_minus_one() {
+        let mut world = Buf([0; 192]);
+        let (mat, seen) = material_on(&mut world, -1, 9);
+        assert_eq!(unsafe { val_member::<i32>(mat.0.as_ptr(), MAT_ID) }, 9);
+        assert_eq!(seen, 77);
+    }
 }
