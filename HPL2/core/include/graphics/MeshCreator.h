@@ -27,8 +27,8 @@
 #include "graphics/LowLevelGraphics.h"
 #include "graphics/Mesh.h"
 #include "graphics/SubMesh.h"
+#include "graphics/VertexBuffer.h"
 #include "graphics/RustMesh.h"
-#include "impl/VertexBufferOpenGL.h"
 #include "resources/Resources.h"
 #include "resources/MaterialManager.h"
 #include "resources/AnimationManager.h"
@@ -44,7 +44,8 @@ namespace hpl {
 		iVertexBuffer* CreateWireframeVertexBuffer(iVertexBuffer *apSrc)
 		{
 			iVertexBuffer *pDest = apSrc->CreateCopy(eVertexBufferType_Hardware, eVertexBufferUsageType_Static, apSrc->GetVertexElementFlags());
-			ohpl_meshgen_wireframe_into(Rs(pDest), Rs(apSrc));
+			pDest->ResizeIndices(apSrc->GetIndexNum()*4);
+			ohpl_meshgen_wireframe_into(apSrc->GetIndices(), (size_t)apSrc->GetIndexNum(), pDest->GetIndices());
 			pDest->UpdateData(0, true);
 			return pDest;
 		}
@@ -97,7 +98,7 @@ namespace hpl {
 			pSkyBox->CreateElementArray(eVertexBufferElement_Color0, eVertexBufferElementFormat_Float, 4);
 			pSkyBox->CreateElementArray(eVertexBufferElement_Texture0, eVertexBufferElementFormat_Float, 3);
 			pSkyBox->CreateElementArray(eVertexBufferElement_Position, eVertexBufferElementFormat_Float, 4);
-			ohpl_meshgen_fill_free(Rs(pSkyBox), ohpl_meshgen_sky_box(afSize), false);
+			FillFree(pSkyBox, ohpl_meshgen_sky_box(afSize), false);
 			return Compiled(pSkyBox, 0);
 		}
 
@@ -107,7 +108,19 @@ namespace hpl {
 		}
 
 	private:
-		static uint64_t Rs(iVertexBuffer *apVtx) { return static_cast<iVertexBufferOpenGL*>(apVtx)->GetRs(); }
+		static void FillFree(iVertexBuffer *apVtx, OhplMeshData *apData, bool abNormals)
+		{
+			const cColor col(1,1,1,1);
+			for(uint32_t i=0; i<apData->vertexCount; ++i)
+			{
+				apVtx->AddVertexVec3f(eVertexBufferElement_Position, apData->positions[i]);
+				if(abNormals) apVtx->AddVertexVec3f(eVertexBufferElement_Normal, apData->normals[i]);
+				apVtx->AddVertexColor(eVertexBufferElement_Color0, col);
+				apVtx->AddVertexVec3f(eVertexBufferElement_Texture0, apData->texcoords[i]);
+			}
+			for(uint32_t i=0; i<apData->indexCount; ++i) apVtx->AddIndex(apData->indices[i]);
+			ohpl_meshgen_free(apData);
+		}
 
 		static iVertexBuffer* Compiled(iVertexBuffer *apVtx, tVertexCompileFlag aFlags)
 		{
@@ -122,7 +135,7 @@ namespace hpl {
 			apVtx->CreateElementArray(eVertexBufferElement_Normal, eVertexBufferElementFormat_Float, 3);
 			apVtx->CreateElementArray(eVertexBufferElement_Color0, eVertexBufferElementFormat_Float, 4);
 			apVtx->CreateElementArray(eVertexBufferElement_Texture0, eVertexBufferElementFormat_Float, 3);
-			ohpl_meshgen_fill_free(Rs(apVtx), apData, true);
+			FillFree(apVtx, apData, true);
 			return apVtx;
 		}
 

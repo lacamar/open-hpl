@@ -252,37 +252,18 @@ fn bone_radii_take_max_and_skip_missing() {
 }
 
 #[test]
-fn fill_vertex_buffer_matches_add_calls() {
-    use crate::backend::gl_res::vbdata_ffi::*;
+fn wireframe_into_writes_line_indices() {
     let data = meshgen::box_mesh(Vector3f {
         x: 1.0,
         y: 2.0,
         z: 3.0,
     });
-    let vb = ohpl_vb_new(false, 0, 0);
-    for (kind, n) in [(1, 4), (0, 3), (2, 4), (5, 3)] {
-        ohpl_vb_create_array(vb, kind, 0, n, 0);
-    }
-    super::ffi_mesh::fill_vertex_buffer(vb, &data, true);
-    assert_eq!(ohpl_vb_vertex_num(vb) as usize, data.positions.len());
-    assert_eq!(ohpl_vb_index_num(vb) as usize, data.indices.len());
-    let pos = ohpl_vb_array_ptr(vb, 1) as *const f32;
-    let p = unsafe { std::slice::from_raw_parts(pos, 4) };
-    assert_eq!(
-        p,
-        [
-            data.positions[0].x,
-            data.positions[0].y,
-            data.positions[0].z,
-            1.0
-        ]
-    );
-    let wire = ohpl_vb_new(false, 0, 0);
-    super::ffi_mesh::ohpl_meshgen_wireframe_into(wire, vb);
     let n = data.indices.len();
-    let got = unsafe { std::slice::from_raw_parts(ohpl_vb_indices(wire), n * 4) };
+    let mut out = vec![u32::MAX; n * 4];
+    unsafe {
+        super::ffi_mesh::ohpl_meshgen_wireframe_into(data.indices.as_ptr(), n, out.as_mut_ptr())
+    };
     let want = meshgen::wireframe_indices(&data.indices);
-    assert_eq!(&got[..want.len()], &want[..]);
-    ohpl_vb_free(wire);
-    ohpl_vb_free(vb);
+    assert_eq!(&out[..want.len()], &want[..]);
+    assert!(out[want.len()..].iter().all(|&i| i == u32::MAX));
 }

@@ -121,47 +121,26 @@ pub unsafe extern "C" fn ohpl_meshgen_plane(
     }
 }
 
-const ELEMENT_NORMAL: i32 = 0;
-const ELEMENT_POSITION: i32 = 1;
-const ELEMENT_COLOR0: i32 = 2;
-const ELEMENT_TEXTURE0: i32 = 5;
-
-pub(crate) fn fill_vertex_buffer(vb: u64, data: &MeshData, normals: bool) {
-    use crate::backend::gl_res::vbdata_ffi::{
-        ohpl_vb_add_color, ohpl_vb_add_index, ohpl_vb_add_vec3,
-    };
-    let normal = |i: usize| data.normals.get(i).copied().unwrap_or_default();
-    for (i, (p, t)) in data.positions.iter().zip(&data.texcoords).enumerate() {
-        ohpl_vb_add_vec3(vb, ELEMENT_POSITION, p.x, p.y, p.z);
-        if normals {
-            let n = normal(i);
-            ohpl_vb_add_vec3(vb, ELEMENT_NORMAL, n.x, n.y, n.z);
-        }
-        ohpl_vb_add_color(vb, ELEMENT_COLOR0, 1.0, 1.0, 1.0, 1.0);
-        ohpl_vb_add_vec3(vb, ELEMENT_TEXTURE0, t.x, t.y, t.z);
+/// # Safety
+/// `indices` points to `count` readable entries.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_meshgen_wireframe_into(
+    indices: *const u32,
+    count: usize,
+    dst: *mut u32,
+) {
+    let lines = meshgen::wireframe_indices(slice_of(indices, count));
+    if !dst.is_null() {
+        unsafe { std::ptr::copy_nonoverlapping(lines.as_ptr(), dst, lines.len().min(count * 4)) };
     }
-    data.indices.iter().for_each(|&i| ohpl_vb_add_index(vb, i));
 }
 
+/// # Safety
+/// `m` comes from an `ohpl_meshgen_*` call (or is null) and is not used afterwards.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_meshgen_fill_free(vb: u64, m: *mut OhplMeshData, normals: bool) {
+pub unsafe extern "C" fn ohpl_meshgen_free(m: *mut OhplMeshData) {
     if !m.is_null() {
-        let m = unsafe { Box::from_raw(m) };
-        fill_vertex_buffer(vb, &m.data, normals);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_meshgen_wireframe_into(dst: u64, src: u64) {
-    use crate::backend::gl_res::vbdata_ffi::{
-        ohpl_vb_index_num, ohpl_vb_indices, ohpl_vb_resize_indices,
-    };
-    let count = ohpl_vb_index_num(src) as usize;
-    let lines = meshgen::wireframe_indices(slice_of(ohpl_vb_indices(src), count));
-    ohpl_vb_resize_indices(dst, (count * 4) as i32);
-    let out = ohpl_vb_indices(dst);
-    if !out.is_null() {
-        let n = lines.len().min(count * 4);
-        unsafe { std::ptr::copy_nonoverlapping(lines.as_ptr(), out, n) };
+        // SAFETY: caller contract.
+        drop(unsafe { Box::from_raw(m) });
     }
 }
