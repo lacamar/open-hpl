@@ -445,26 +445,34 @@ pub unsafe extern "C" fn ohpl_glsh_compile(h: u64, source: *const c_char) -> boo
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_glsh_load(h: u64, path: *const c_char, n: usize) -> bool {
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn ohpl_glsh_load(h: u64, path: *const c_char, n: usize) -> bool {
     let path = name_bytes(path, n);
     SHADERS.with(h, |s| s.load(path)).unwrap_or(false)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_glsh_set_source(h: u64, source: *const c_char, n: usize) {
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn ohpl_glsh_set_source(h: u64, source: *const c_char, n: usize) {
     let src = name_bytes(source, n);
     SHADERS.with(h, |s| s.set_source(src));
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_glsh_build(h: u64, name: *const c_char, n: usize, vertex: bool) -> bool {
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn ohpl_glsh_build(
+    h: u64,
+    name: *const c_char,
+    n: usize,
+    vertex: bool,
+) -> bool {
     let name = name_bytes(name, n);
     SHADERS.with(h, |s| s.build(name, vertex)).unwrap_or(false)
 }
 
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
-pub extern "C" fn ohpl_glsh_report(
+#[allow(clippy::too_many_arguments, clippy::missing_safety_doc)]
+pub unsafe extern "C" fn ohpl_glsh_report(
     h: u64,
     path: *const c_char,
     path_n: usize,
