@@ -31,8 +31,8 @@ OhplMeshData* ohpl_meshgen_cylinder(const cVector2f*, int);
 OhplMeshData* ohpl_meshgen_capsule(const cVector2f*, int, int);
 OhplMeshData* ohpl_meshgen_cone(const cVector2f*, int);
 int ohpl_meshgen_plane(const cVector3f*, const cVector3f*, const cVector2f*, OhplMeshData**);
-OhplMeshData* ohpl_meshgen_wireframe(const unsigned int*, size_t);
-void ohpl_meshgen_free(OhplMeshData*);
+void ohpl_meshgen_fill_free(uint64_t, OhplMeshData*, bool);
+void ohpl_meshgen_wireframe_into(uint64_t, uint64_t);
 
 }
 }

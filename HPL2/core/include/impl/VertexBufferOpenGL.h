@@ -119,6 +119,7 @@ namespace hpl {
 		}
 		void Bind(){ ohpl_vb_bind(mlRs, mUsageType); }
 		void UnBind(){ ohpl_vb_unbind(mlRs); }
+		uint64_t GetRs() const { return mlRs; }
 
 	protected:
 		virtual void CompileSpecific(){ ohpl_vb_compile(mlRs, mUsageType); }
