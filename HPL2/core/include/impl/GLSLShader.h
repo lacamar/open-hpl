@@ -24,45 +24,68 @@
 #include <GL/glew.h>
 
 #include "system/SystemTypes.h"
+#include "system/String.h"
+#include "system/EngineDiagnostics.h"
 #include "math/MathTypes.h"
 #include "graphics/GPUShader.h"
 #include "impl/RustGlRes.h"
 
-
 namespace hpl {
-
-	//----------------------------------------------
 
 	class iLowLevelGraphics;
 
-	//----------------------------------------------
 	class cGLSLShader : public iGpuShader
 	{
 	public:
-		cGLSLShader(const tString& asName, eGpuShaderType aType, iLowLevelGraphics *apLowLevelGraphics);
+		cGLSLShader(const tString& asName, eGpuShaderType aType, iLowLevelGraphics *apLowLevelGraphics)
+			: iGpuShader(asName, _W(""), aType, eGpuProgramFormat_GLSL), mpLowLevelGraphics(apLowLevelGraphics)
+		{
+			mlRs = ohpl_glsh_new(aType, &mlHandle);
+		}
 		~cGLSLShader();
 
-		bool Reload();
-		void Unload();
-		void Destroy();
+		bool Reload(){ return false; }
+		void Unload(){}
+		void Destroy(){}
 
 		bool SamplerNeedsTextureUnitSetup(){ return true;}
 
 		tString GetProgramName(){ return msName; }
 
-		bool CreateFromFile(const tWString& asFile, const tString& asEntry="main", bool abPrintInfoIfFail=true);
-		bool CreateFromString(const char *apStringData, const tString& asEntry="main", bool abPrintInfoIfFail=true);
+		bool CreateFromFile(const tWString& asFile, const tString& asEntry="main", bool abPrintInfoIfFail=true)
+		{
+			tString sPath = cString::To8Char(asFile);
+			if(!ohpl_glsh_load(mlRs, sPath.data(), sPath.size()))
+			{
+				Error("Could not open file %ls\n", asFile.c_str());
+				return false;
+			}
+			SetFullPath(asFile);
+			return Build(abPrintInfoIfFail);
+		}
 
-		//GLSL Specific
+		bool CreateFromString(const char *apStringData, const tString& asEntry="main", bool abPrintInfoIfFail=true)
+		{
+			ohpl_glsh_set_source(mlRs, apStringData);
+			return Build(abPrintInfoIfFail);
+		}
+
 		GLuint GetHandle(){ return mlHandle;}
-	
+
 	protected:
-		void LogShaderInfoLog();
-		void LogShaderCode(const char *apStringData);
-		GLenum GetGLShaderType(eGpuShaderType aType);
+		bool Build(bool abPrintInfoIfFail)
+		{
+			bool bOk = ohpl_glsh_build(mlRs, msName.data(), msName.size(), mShaderType == eGpuShaderType_Vertex);
+			size_t lLogLen = 0;
+			const unsigned char *pLog = ohpl_glsh_log(mlRs, &lLogLen);
+			cEngineDiagnostics::ReportShader(msName, "compile", bOk, tString((const char*)pLog, lLogLen));
+			tString sPath = cString::To8Char(GetFullPath());
+			ohpl_glsh_report(mlRs, sPath.data(), sPath.size(), msName.data(), msName.size(), bOk, abPrintInfoIfFail, mbDebugInfo);
+			return bOk;
+		}
 
 		iLowLevelGraphics *mpLowLevelGraphics;
-		
+
 		GLuint mlHandle;
 		uint64_t mlRs;
 	};
