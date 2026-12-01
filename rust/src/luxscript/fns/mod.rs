@@ -15,6 +15,7 @@ pub(super) mod world;
 
 use super::a1::{Arg, host, raw_bytes};
 use super::lookup::{self, Wild};
+use crate::script::addons::string::{self, ScriptString};
 use std::ffi::c_void;
 
 pub(super) trait P: Copy {
@@ -131,10 +132,61 @@ impl R for RStr {
     type Raw = *const c_void;
     const K: char = 'p';
     fn into_raw(self) -> *const c_void {
-        self.0
+        #[cfg(test)]
+        {
+            self.0
+        }
+        #[cfg(not(test))]
+        {
+            own_string_ref(unsafe { raw_bytes(self.0) })
+        }
     }
     fn arg(&self) -> Arg {
         Arg::ptr(self.0)
+    }
+}
+
+const OWNED_REFS: usize = 16;
+
+thread_local! {
+    static OWNED: std::cell::RefCell<([*mut ScriptString; OWNED_REFS], usize)> =
+        const { std::cell::RefCell::new(([std::ptr::null_mut(); OWNED_REFS], 0)) };
+}
+
+pub(super) fn own_string_ref(b: &[u8]) -> *const c_void {
+    let s = ScriptString::new_raw(b);
+    OWNED.with(|o| {
+        let (ring, next) = &mut *o.borrow_mut();
+        if let Some(slot) = ring.get_mut(*next & (OWNED_REFS - 1)) {
+            unsafe { string::release(*slot) };
+            *slot = s;
+        }
+        *next = next.wrapping_add(1);
+    });
+    s.cast_const().cast()
+}
+
+#[cfg(test)]
+mod own_tests {
+    use super::*;
+
+    #[test]
+    fn engine_ref_counting_stays_inside_the_returned_string() {
+        let p = own_string_ref(b"AreaMonolithRotAxis_3").cast::<ScriptString>();
+        unsafe {
+            (*p).add_ref();
+            string::release(p);
+            assert_eq!((*p).bytes(), b"AreaMonolithRotAxis_3");
+        }
+    }
+
+    #[test]
+    fn a_reference_survives_later_calls_within_the_ring() {
+        let first = own_string_ref(b"a").cast::<ScriptString>();
+        for _ in 1..OWNED_REFS {
+            own_string_ref(b"b");
+        }
+        assert_eq!(unsafe { (*first).bytes() }, b"a");
     }
 }
 
