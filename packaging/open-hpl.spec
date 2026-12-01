@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.19
+Version:        1.4.20
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,13 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Tue Dec 01 2026 lacamar <lchlnm@pm.me> - 1.4.20-1
+- SOMA: voice scenes and dialogs survive save/load
+- Player states, props, ManPig on Rust shells
+- SOMA headless commands in Rust
+- Rust engine API for entity pods
+- Gate: a9 runs in its own scratch
+
 * Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.19-1
 - cMeshCreator header-only over the iVertexBuffer virtuals
 - dropped the iVertexBufferOpenGL cast and GetRs
