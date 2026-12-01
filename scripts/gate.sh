@@ -50,7 +50,7 @@ export CCACHE_BASEDIR=${CCACHE_BASEDIR:-$REPO} CCACHE_NOHASHDIR=1
 SUM=$OUT/summary.txt; : > "$SUM"
 say() { echo "$*" | tee -a "$SUM"; }
 # run a dump step; a missing dump (start/lock flake) gets one more run, reported as RETRIED
-ienv() { local impl=$1; shift; env OPENHPL_SCRATCH_ROOT="$SCRATCH-$impl" OHPL_IMPL="$impl" "$@"; }
+ienv() { local impl=$1; shift; env OPENHPL_SCRATCH_ROOT="${SCR:-$SCRATCH-$impl}" OHPL_IMPL="$impl" "$@"; }
 twice() { local f=$1; shift; "$@"; [ -s "$f" ] && return 0; say "RETRIED dump ${f##*/}: missing after the first run"; rm -f "$f"; "$@"; }
 
 if [ -n "$QUICK" ]; then
