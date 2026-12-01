@@ -85,107 +85,13 @@ namespace hpl {
 	}
 
 
-	bool cMath::CheckPointInFlatPolygon( const cVector3f& avRayStart, const cVector3f& avRayEnd,
-										 const cVector2f& avPoint, const cVector2f& avViewportSize,
-										 int alNumIndices, unsigned int* avIndices, float* avVertexPos, int alStride,
-										 const cMatrixf& amtxObjWorldMatrix,
-										 const cMatrixf& amtxCamViewMatrix, const cMatrixf& amtxCamProjMatrix,
-										 unsigned int* apIntersectedTriIndex, cVector3f* apIntersectionWorldSpace, tVector3fVec* apTriangle)
+	bool cMath::CheckPointInFlatPolygon(const cVector3f& avRayStart, const cVector3f& avRayEnd, const cVector2f& avPoint, const cVector2f& avViewportSize, int alNumIndices, unsigned int* avIndices, float* avVertexPos, int alStride, const cMatrixf& amtxObjWorldMatrix, const cMatrixf& amtxCamViewMatrix, const cMatrixf& amtxCamProjMatrix, unsigned int* apIntersectedTriIndex, cVector3f* apIntersectionWorldSpace, tVector3fVec* apTriangle)
 	{
-		////////////////////////////////////////////////////////////////////////////////////////////////
-		// HUGE inconvenience with this algo: if one of the vertices of a triangle lies
-		// behind the camera, the normal is inverted and the triangle automatically skipped.
-		// No improvement if forced to check anyway, as the CheckPointInsideTriangle2D will also fail
-		// because of this.
-		// Need to find a way around for this.
-		bool bInside = false;
-
-		cVector2f vPoint = (avPoint*2)/avViewportSize - 1;
-
-		cMatrixf mtxScreenSpaceTransform = cMath::MatrixMul(amtxCamProjMatrix,
-															amtxCamViewMatrix);
-
-		cVector3f vForward = cVector3f(0,0,1);
-
-		float fShortestT = 1000.0f;
-
-		unsigned int lTriIndex;
-
-		cVector3f vClosestIntersection;
-		tVector3fVec vTriangleWorldSpace;
-		tVector3fVec vTriangleMinDistWorldSpace;
-		tVector3fVec vTriangleScreenSpace;
-		vTriangleWorldSpace.resize(3);
-		vTriangleMinDistWorldSpace.resize(3);
-		vTriangleScreenSpace.resize(3);
-
-		cPlanef trianglePlane;
-
-		for(int i=0; i<alNumIndices;i+=3)
-		{
-			for(int j=0;j<3;++j)
-			{
-				int lBaseIndex = avIndices[i+j]*alStride;
-				vTriangleWorldSpace[j] = cMath::MatrixMul(amtxObjWorldMatrix,
-														  cVector3f(
-																	avVertexPos[lBaseIndex],
-																	avVertexPos[lBaseIndex+1],
-																	avVertexPos[lBaseIndex+2])
-														 );
-				vTriangleScreenSpace[j] = cMath::MatrixMulDivideW(mtxScreenSpaceTransform, vTriangleWorldSpace[j]);
-			}
-
-			//////////////////////////////////////////////////////////
-			// Check if triangle is facing away and skip if so
-
-			cVector3f vEdge1 = vTriangleScreenSpace[1] - vTriangleScreenSpace[0];
-			cVector3f vEdge2 = vTriangleScreenSpace[2] - vTriangleScreenSpace[0];
-
-			cVector3f vTriNormal = cMath::Vector3Cross(vEdge1, vEdge2);
-			vTriNormal.Normalize();
-
-			float fDotProduct = cMath::Vector3Dot(vTriNormal, vForward);
-			if(fDotProduct >= -kEpsilonf)
-				continue;
-
-			float fT;
-			cVector3f vIntersection;
-			if(cMath::CheckPointInsideTriangle2D(vPoint, vTriangleScreenSpace))
-			{
-				trianglePlane.FromPoints(vTriangleWorldSpace[0],vTriangleWorldSpace[1],vTriangleWorldSpace[2]);
-				if(cMath::CheckPlaneLineIntersection(trianglePlane, avRayStart, avRayEnd, &vIntersection, &fT))
-				{
-					if(fT<fShortestT)
-					{
-						fShortestT = fT;
-						lTriIndex = i;
-
-						bInside = true;
-
-						vTriangleMinDistWorldSpace[0] = vTriangleWorldSpace[0];
-						vTriangleMinDistWorldSpace[1] = vTriangleWorldSpace[1];
-						vTriangleMinDistWorldSpace[2] = vTriangleWorldSpace[2];
-
-						vClosestIntersection = vIntersection;
-					}
-				}
-			}
-		}
-
-		if(bInside)
-		{
-			if(apIntersectedTriIndex)
-				*apIntersectedTriIndex = lTriIndex;
-			if(apIntersectionWorldSpace)
-				*apIntersectionWorldSpace = vClosestIntersection;
-			if(apTriangle)
-			{
-				apTriangle->clear();
-				*apTriangle = vTriangleMinDistWorldSpace;
-			}
-		}
-
-		return bInside;
+		cVector3f vTriangle[3];
+		if(!ohpl_math_check_point_in_flat_polygon(&avRayStart, &avRayEnd, &avPoint, &avViewportSize, alNumIndices, avIndices, avVertexPos, alStride, &amtxObjWorldMatrix, &amtxCamViewMatrix, &amtxCamProjMatrix, apIntersectedTriIndex, apIntersectionWorldSpace, vTriangle))
+			return false;
+		if(apTriangle) apTriangle->assign(vTriangle, vTriangle+3);
+		return true;
 	}
 
 	bool cMath::CheckPointInsideTriangle2D(const cVector2f& avPoint, const tVector3fVec& avTriangle)
@@ -199,40 +105,7 @@ namespace hpl {
 	}
 
 
-	bool cMath::CheckBVIntersection(cBoundingVolume& aBV1,cBoundingVolume& aBV2)
-	{
-		//////////////////////////////////////////
-		//Check Sphere collision.
-		//Not needed I think.
-		/*float fRadiusSum = aBV1->GetRadius() + aBV2->GetRadius();
-		cVector3f vSepAxis = aBV1->GetWorldCenter() - aBV2->GetWorldCenter();
-		if(vSepAxis.SqrLength() > (fRadiusSum * fRadiusSum))
-		{
-		return eBVCollision_Outside;
-		}*/
-
-		///////////////////////////////////////////
-		//Check box collision
-		aBV1.UpdateSize();
-		aBV2.UpdateSize();
-
-		const cVector3f &vMin1 = aBV1.mvWorldMin;
-		const cVector3f &vMin2 = aBV2.mvWorldMin;
-
-		const cVector3f &vMax1 = aBV1.mvWorldMax;
-		const cVector3f &vMax2 = aBV2.mvWorldMax;
-
-		//Log("Min1: %s Max1: %s  vs  Min2: %s Max2: %s\n", vMin1.ToString().c_str(),vMax1.ToString().c_str(),
-		//												vMin2.ToString().c_str(), vMax2.ToString().c_str());
-
-		if(vMax1.x < vMin2.x || vMax1.y < vMin2.y || vMax1.z < vMin2.z ||
-			vMax2.x < vMin1.x || vMax2.y < vMin1.y || vMax2.z < vMin1.z)
-		{
-			return false;
-		}
-
-		return true;
-	}
+	bool cMath::CheckBVIntersection(cBoundingVolume& aBV1,cBoundingVolume& aBV2) { return ohpl_bv_intersect(aBV1.Rs(), aBV2.Rs()); }
 
 	bool cMath::CheckAABBIntersection(	const cVector3f& avMin1,const cVector3f& avMax1,
 										const cVector3f& avMin2,const cVector3f& avMax2)
@@ -247,19 +120,7 @@ namespace hpl {
 	}
 
 
-	bool cMath::CheckPointInBVIntersection(const cVector3f& avPoint, cBoundingVolume& aBV)
-	{
-		cVector3f vMax = aBV.GetMax();
-		cVector3f vMin = aBV.GetMin();
-
-		if(avPoint.x > vMax.x || avPoint.y > vMax.y || avPoint.z > vMax.z ||
-			avPoint.x < vMin.x || avPoint.y < vMin.y || avPoint.z < vMin.z)
-		{
-			return false;
-		}
-
-		return true;
-	}
+	bool cMath::CheckPointInBVIntersection(const cVector3f& avPoint, cBoundingVolume& aBV) { return ohpl_bv_point_inside(aBV.Rs(), &avPoint); }
 
 	bool cMath::CheckPointInAABBIntersection(const cVector3f& avPoint, const cVector3f& avMin,const cVector3f& avMax)
 	{
@@ -742,12 +603,7 @@ namespace hpl {
 
 	const char* cMath::MatrixToChar(const cMatrixf &a_mtxA)
 	{
-		sprintf(mpTempChar,"[%.3f, %.3f, %.3f, %.3f] [%.3f, %.3f, %.3f, %.3f] [%.3f, %.3f, %.3f, %.3f] [%.3f, %.3f, %.3f, %.3f]",
-							a_mtxA.m[0][0],a_mtxA.m[0][1],a_mtxA.m[0][2],a_mtxA.m[0][3],
-							a_mtxA.m[1][0],a_mtxA.m[1][1],a_mtxA.m[1][2],a_mtxA.m[1][3],
-							a_mtxA.m[2][0],a_mtxA.m[2][1],a_mtxA.m[2][2],a_mtxA.m[2][3],
-							a_mtxA.m[3][0],a_mtxA.m[3][1],a_mtxA.m[3][2],a_mtxA.m[3][3]);
-
+		mpTempChar[ohpl_math_matrix_to_char(&a_mtxA, mpTempChar, sizeof(mpTempChar) - 1)] = 0;
 		return mpTempChar;
 	}
 
@@ -1099,172 +955,11 @@ namespace hpl {
 	}
 
 
-	bool cMath::CheckRectIntersection(cRect2l aRect1, cRect2l aRect2)
-	{
-		if(aRect1.w<0)
-		{
-			aRect1.w*=-1;
-			aRect1.x-=aRect1.w;
-		}
+	bool cMath::CheckRectIntersection(cRect2l aRect1, cRect2l aRect2) { return ohpl_math_check_rect_intersection_l(&aRect1, &aRect2); }
+	bool cMath::CheckRectIntersection(cRect2f aRect1, cRect2f aRect2) { return ohpl_math_check_rect_intersection_f(&aRect1, &aRect2); }
 
-		if(aRect1.h<0)
-		{
-			aRect1.h*=-1;
-			aRect1.y-=aRect1.h;
-		}
-
-		if(aRect2.w<0)
-		{
-			aRect2.w*=-1;
-			aRect2.x-=aRect2.w;
-		}
-
-		if(aRect2.h<0)
-		{
-			aRect2.h*=-1;
-			aRect2.y-=aRect2.h;
-		}
-
-		return (aRect1.x>aRect2.x+(aRect2.w-1) || aRect2.x>aRect1.x+(aRect1.w-1) ||
-			aRect1.y>aRect2.y+(aRect2.h-1) || aRect2.y>aRect1.y+(aRect1.h-1))==false;
-	}
-
-	//-----------------------------------------------------------------------
-
-	bool cMath::CheckRectIntersection(cRect2f aRect1, cRect2f aRect2)
-	{
-		if(aRect1.w<0)
-		{
-			aRect1.w*=-1;
-			aRect1.x-=aRect1.w;
-		}
-
-		if(aRect1.h<0)
-		{
-			aRect1.h*=-1;
-			aRect1.y-=aRect1.h;
-		}
-
-		if(aRect2.w<0)
-		{
-			aRect2.w*=-1;
-			aRect2.x-=aRect2.w;
-		}
-
-		if(aRect2.h<0)
-		{
-			aRect2.h*=-1;
-			aRect2.y-=aRect2.h;
-		}
-		return (aRect1.x>aRect2.x+(aRect2.w) || aRect2.x>aRect1.x+(aRect1.w) ||
-			aRect1.y>aRect2.y+(aRect2.h) || aRect2.y>aRect1.y+(aRect1.h))==false;
-	}
-	bool cMath::CheckSphereInPlanes(const cVector3f &avCenter, float afRadius, const cPlanef* apPlanes, int alPlaneCount)
-	{
-		for(int i=0; i<alPlaneCount; i++)
-		{
-			float fDist = cMath::PlaneToPointDist(apPlanes[i],avCenter);
-
-			if(fDist < -afRadius){
-				return false;
-			}
-		}
-
-		return true;
-	}
-	bool cMath::CheckLineTriangleIntersection(	const cVector3f& avLineStart, const cVector3f& avLineEnd,
-												const cVector3f& avP0, const cVector3f& avP1, const cVector3f& avP2,
-												float *apT, bool abSkipBackfacing)
-	{
-		cVector3f vLineDelta = avLineEnd - avLineStart;
-
-		cVector3f vEdge1 = avP1 - avP0;
-		cVector3f vEdge2 = avP2 - avP0;
-
-		if(abSkipBackfacing)
-		{
-			cVector3f vNormal = Vector3Cross(vEdge1, vEdge2);
-
-			float fDDotN = Vector3Dot(vNormal, vLineDelta);
-			if(fDDotN<0)
-				return false;
-		}
-
-
-		cVector3f vDCrossE = Vector3Cross(vLineDelta, vEdge2);
-
-        float fEDotN = Vector3Dot(vEdge1, vDCrossE);
-		if(fabs(fEDotN) < 0.00001f) return false; //Line is parallel
-
-		float fF = 1.0f / fEDotN;
-
-		cVector3f vTriToStart = avLineStart - avP0;
-
-		//Get U
-		float fU = fF * Vector3Dot(vTriToStart, vDCrossE);
-		if(fU < 0.0f || fU > 1.0f) return false;
-
-		//Get V
-		cVector3f vQ = Vector3Cross(vTriToStart,vEdge1);
-		float fV = fF * Vector3Dot(vLineDelta, vQ);
-		if (fV < 0.0 || fU + fV > 1.0) return false;
-
-        //Get T
-		float fT = fF * Vector3Dot(vEdge2, vQ);
-        if(fT <0 || fT >1.0f) return false;
-
-		if(apT) *apT = fT;
-		return true;
-	}
-	float cMath::MatrixMinor(const cMatrixf &a_mtxA,
-		const size_t r0, const size_t r1, const size_t r2,
-		const size_t c0, const size_t c1, const size_t c2)
-	{
-		return a_mtxA.m[r0][c0] * (a_mtxA.m[r1][c1] * a_mtxA.m[r2][c2] - a_mtxA.m[r2][c1] * a_mtxA.m[r1][c2]) -
-				a_mtxA.m[r0][c1] * (a_mtxA.m[r1][c0] * a_mtxA.m[r2][c2] - a_mtxA.m[r2][c0] * a_mtxA.m[r1][c2]) +
-				a_mtxA.m[r0][c2] * (a_mtxA.m[r1][c0] * a_mtxA.m[r2][c1] - a_mtxA.m[r2][c0] * a_mtxA.m[r1][c1]);
-	}
-
-	//-----------------------------------------------------------------------
-
-	cMatrixf cMath::MatrixAdjoint(const cMatrixf &a_mtxA)
-	{
-		return cMatrixf( MatrixMinor(a_mtxA, 1, 2, 3, 1, 2, 3),
-						-MatrixMinor(a_mtxA, 0, 2, 3, 1, 2, 3),
-						MatrixMinor(a_mtxA, 0, 1, 3, 1, 2, 3),
-						-MatrixMinor(a_mtxA, 0, 1, 2, 1, 2, 3),
-
-						-MatrixMinor(a_mtxA, 1, 2, 3, 0, 2, 3),
-						MatrixMinor(a_mtxA, 0, 2, 3, 0, 2, 3),
-						-MatrixMinor(a_mtxA, 0, 1, 3, 0, 2, 3),
-						MatrixMinor(a_mtxA, 0, 1, 2, 0, 2, 3),
-
-						MatrixMinor(a_mtxA, 1, 2, 3, 0, 1, 3),
-						-MatrixMinor(a_mtxA, 0, 2, 3, 0, 1, 3),
-						MatrixMinor(a_mtxA, 0, 1, 3, 0, 1, 3),
-						-MatrixMinor(a_mtxA, 0, 1, 2, 0, 1, 3),
-
-						-MatrixMinor(a_mtxA, 1, 2, 3, 0, 1, 2),
-						MatrixMinor(a_mtxA, 0, 2, 3, 0, 1, 2),
-						-MatrixMinor(a_mtxA, 0, 1, 3, 0, 1, 2),
-						MatrixMinor(a_mtxA, 0, 1, 2, 0, 1, 2));
-	}
-
-	//-----------------------------------------------------------------------
-
-	float cMath::MatrixDeterminant(const cMatrixf &a_mtxA)
-	{
-		return	a_mtxA.m[0][0] * MatrixMinor(a_mtxA, 1, 2, 3, 1, 2, 3) -
-				a_mtxA.m[0][1] * MatrixMinor(a_mtxA, 1, 2, 3, 0, 2, 3) +
-				a_mtxA.m[0][2] * MatrixMinor(a_mtxA, 1, 2, 3, 0, 1, 3) -
-				a_mtxA.m[0][3] * MatrixMinor(a_mtxA, 1, 2, 3, 0, 1, 2);
-	}
-
-	//-----------------------------------------------------------------------
-
-	cMatrixf cMath::MatrixInverse(const cMatrixf &a_mtxA)
-	{
-		return MatrixMulScalar(MatrixAdjoint(a_mtxA), (1.0f / MatrixDeterminant(a_mtxA)) );
-	}
+	bool cMath::CheckSphereInPlanes(const cVector3f &avCenter, float afRadius, const cPlanef* apPlanes, int alPlaneCount) { return ohpl_math_check_sphere_in_planes(&avCenter, afRadius, apPlanes, alPlaneCount); }
+	bool cMath::CheckLineTriangleIntersection(const cVector3f& avLineStart, const cVector3f& avLineEnd, const cVector3f& avP0, const cVector3f& avP1, const cVector3f& avP2, float *apT, bool abSkipBackfacing) { return ohpl_math_check_line_triangle_intersection(&avLineStart, &avLineEnd, &avP0, &avP1, &avP2, apT, abSkipBackfacing); }
+	cMatrixf cMath::MatrixInverse(const cMatrixf &a_mtxA) { cMatrixf m; ohpl_math_matrix_inverse(&a_mtxA, &m); return m; }
 
 }

@@ -56,6 +56,8 @@ fn ohpl_math_check_point_in_rect(p: *const Vector2f, r: *const Rect2f) -> bool {
 }
 fn ohpl_math_check_rect_fit_l(s: *const Rect2l, d: *const Rect2l) -> bool { geom::rect_fit_l(&*s, &*d) }
 fn ohpl_math_check_rect_fit_f(s: *const Rect2f, d: *const Rect2f) -> bool { geom::rect_fit_f(&*s, &*d) }
+fn ohpl_math_check_rect_intersection_l(a: *const Rect2l, b: *const Rect2l) -> bool { geom::rect_intersection_l(&*a, &*b) }
+fn ohpl_math_check_rect_intersection_f(a: *const Rect2f, b: *const Rect2f) -> bool { geom::rect_intersection_f(&*a, &*b) }
 fn ohpl_math_get_clip_rect(s: *const Rect2f, d: *const Rect2f, out: *mut Rect2f) {
     *out = geom::clip_rect(&*s, &*d)
 }
@@ -265,6 +267,9 @@ fn ohpl_math_check_plane_line_intersection(
 fn ohpl_math_check_points_planes_collision(v: *const Vector3f, nv: i32, p: *const Planef, np: i32) -> i32 {
     geom::points_planes_collision(slice(v, usize::try_from(nv).unwrap_or(0)), slice(p, usize::try_from(np).unwrap_or(0)))
 }
+fn ohpl_math_check_sphere_in_planes(c: *const Vector3f, r: f32, p: *const Planef, np: i32) -> bool {
+    geom::sphere_in_planes(*c, r, slice(p, usize::try_from(np).unwrap_or(0)))
+}
 fn ohpl_math_check_points_aabb_planes_collision(v: *const Vector3f, nv: i32, min: *const Vector3f, max: *const Vector3f) -> i32 {
     geom::points_aabb_planes_collision(slice(v, usize::try_from(nv).unwrap_or(0)), *min, *max)
 }
@@ -277,6 +282,18 @@ fn ohpl_math_check_separating_axis_intersection(
         [slice(pa, usize::try_from(npa).unwrap_or(0)), slice(pb, usize::try_from(npb).unwrap_or(0))],
     )
 }
+fn ohpl_math_check_line_triangle_intersection(
+    start: *const Vector3f, end: *const Vector3f, p0: *const Vector3f, p1: *const Vector3f, p2: *const Vector3f,
+    t: *mut f32, skip_backfacing: bool
+) -> bool {
+    match geom::line_triangle_intersection(*start, *end, *p0, *p1, *p2, skip_backfacing) {
+        Some(rt) => {
+            if !t.is_null() { *t = rt; }
+            true
+        }
+        None => false,
+    }
+}
 fn ohpl_math_check_line_tri_mesh_intersection(
     start: *const Vector3f, end: *const Vector3f, inv: *const Matrixf,
     indices: *const u32, index_count: i32, vertices: *const f32, stride: i32,
@@ -287,6 +304,24 @@ fn ohpl_math_check_line_tri_mesh_intersection(
             if !t.is_null() { *t = h.t; }
             if !pos.is_null() { *pos = h.pos; }
             if !tri.is_null() { *tri = h.tri; }
+            true
+        }
+        None => false,
+    }
+}
+
+fn ohpl_math_check_point_in_flat_polygon(
+    ray_start: *const Vector3f, ray_end: *const Vector3f, point: *const Vector2f, viewport: *const Vector2f,
+    index_count: i32, indices: *const u32, vertices: *const f32, stride: i32,
+    world: *const Matrixf, view: *const Matrixf, proj: *const Matrixf,
+    tri: *mut u32, pos: *mut Vector3f, triangle: *mut Vector3f
+) -> bool {
+    let mesh = geom::FlatPolygonMesh { indices, index_count, vertices, stride };
+    match geom::point_in_flat_polygon(*ray_start, *ray_end, *point, *viewport, &mesh, &*world, &*view, &*proj) {
+        Some(h) => {
+            if !tri.is_null() { *tri = h.tri; }
+            if !pos.is_null() { *pos = h.pos; }
+            if !triangle.is_null() { triangle.cast::<[Vector3f; 3]>().write(h.triangle); }
             true
         }
         None => false,
@@ -318,6 +353,7 @@ fn ohpl_math_matrix_mul_divide_w(a: *const Matrixf, b: *const Vector3f, out: *mu
 fn ohpl_math_matrix_mul_scalar(a: *const Matrixf, s: f32, out: *mut Matrixf) {
     *out = matrix::matrix_mul_scalar(&*a, s)
 }
+fn ohpl_math_matrix_inverse(a: *const Matrixf, out: *mut Matrixf) { *out = matrix::matrix_inverse(&*a) }
 fn ohpl_math_matrix_rotate(rot: *const Vector3f, order: i32, out: *mut Matrixf) {
     *out = matrix::matrix_rotate(*rot, order)
 }

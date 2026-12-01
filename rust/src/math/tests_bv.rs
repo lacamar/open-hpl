@@ -407,3 +407,57 @@ fn replay_golden() {
     }
     let _ = (IDENTITY, INSIDE, INTERSECT, OUTSIDE);
 }
+
+fn cpp_check_bv_intersection(a: &mut Bv, b: &mut Bv) -> bool {
+    a.update_size();
+    b.update_size();
+    let (mn1, mn2, mx1, mx2) = (a.world_min, b.world_min, a.world_max, b.world_max);
+    !(mx1.x < mn2.x
+        || mx1.y < mn2.y
+        || mx1.z < mn2.z
+        || mx2.x < mn1.x
+        || mx2.y < mn1.y
+        || mx2.z < mn1.z)
+}
+
+fn cpp_check_point_in_bv(p: Vector3f, bv: &mut Bv) -> bool {
+    bv.update_size();
+    let (mx, mn) = (bv.world_max, bv.world_min);
+    !(p.x > mx.x || p.y > mx.y || p.z > mx.z || p.x < mn.x || p.y < mn.y || p.z < mn.z)
+}
+
+fn random_bv(rng: &mut Rng) -> Bv {
+    let mn = rng.vec(4.0);
+    let mx = add(mn, rng.v3(0.0, 3.0));
+    let mut b = bv_at(mn, mx, rng.vec(1.0));
+    if rng.i(2) == 0 {
+        let mut m = matrix_rotate(rng.vec(3.2), rng.i(6));
+        m.m[0][3] = rng.f(-2.0, 2.0);
+        m.m[1][3] = rng.f(-2.0, 2.0);
+        b.set_transform(&m);
+    }
+    b
+}
+
+#[test]
+fn bv_intersection_and_point_inside_match_cpp() {
+    use super::ffi_bv::{ohpl_bv_intersect, ohpl_bv_point_inside};
+    let mut rng = Rng(77);
+    let (mut hits, mut inside) = (0, 0);
+    for _ in 0..20000 {
+        let (a, b) = (random_bv(&mut rng), random_bv(&mut rng));
+        let (mut ra, mut rb, mut ca, mut cb) = (a.clone(), b.clone(), a, b);
+        let got = unsafe { ohpl_bv_intersect(&mut ra, &mut rb) };
+        assert_eq!(got, cpp_check_bv_intersection(&mut ca, &mut cb));
+        assert!(unsafe { ohpl_bv_intersect(&mut ra, &mut ra) });
+        hits += i32::from(got);
+        let p = rng.vec(2.5);
+        let mut rc = random_bv(&mut rng);
+        let mut cc = rc.clone();
+        let got = unsafe { ohpl_bv_point_inside(&mut rc, &p) };
+        assert_eq!(got, cpp_check_point_in_bv(p, &mut cc));
+        inside += i32::from(got);
+    }
+    assert!(hits > 500 && hits < 19500, "{hits}");
+    assert!(inside > 200 && inside < 19500, "{inside}");
+}

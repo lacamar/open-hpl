@@ -549,7 +549,25 @@ namespace hpl {
 		float mfPaperWhite = 203, mfPeakNits = 1000;
 	public:
 		bool GetScreenFloatStats(float &afMax, float &afMean, float &afFracOver1) override;
-		float GetHdrHeadroom() override { return mlOutputMode == 0 ? 1.0f : powf(std::max(1.0f, mfPeakNits / mfPaperWhite), 1.0f / 2.2f); }
+		static float HdrHeadroom(int alOutputMode, float afPaperWhite, float afPeakNits)
+		{
+			bool bExtendedRange = alOutputMode == 1 || alOutputMode == 2;
+			return bExtendedRange ? powf(std::max(1.0f, afPeakNits / afPaperWhite), 1.0f / 2.2f) : 1.0f;
+		}
+		float GetHdrHeadroom() override { return HdrHeadroom(mlOutputMode, mfPaperWhite, mfPeakNits); }
+		static VkHdrMetadataEXT HdrMetadata(int alOutputMode, float afPaperWhite, float afPeakNits)
+		{
+			VkHdrMetadataEXT md{VK_STRUCTURE_TYPE_HDR_METADATA_EXT};
+			bool bBt709 = alOutputMode == 2;
+			md.displayPrimaryRed = bBt709 ? VkXYColorEXT{0.640f, 0.330f} : VkXYColorEXT{0.708f, 0.292f};
+			md.displayPrimaryGreen = bBt709 ? VkXYColorEXT{0.300f, 0.600f} : VkXYColorEXT{0.170f, 0.797f};
+			md.displayPrimaryBlue = bBt709 ? VkXYColorEXT{0.150f, 0.060f} : VkXYColorEXT{0.131f, 0.046f};
+			md.whitePoint = {0.3127f, 0.3290f};
+			md.maxLuminance = afPeakNits;
+			md.maxContentLightLevel = afPeakNits;
+			md.maxFrameAverageLightLevel = std::min(afPaperWhite, afPeakNits);
+			return md;
+		}
 	private:
 
 		bool mbRendering = false;

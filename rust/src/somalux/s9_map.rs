@@ -605,6 +605,13 @@ fn bytes_per_pixel(format: u32) -> i32 {
     (format & 0xFF) as i32
 }
 
+fn order_modes(modes: &mut Vec<(i32, i32, i32)>, unique: bool) {
+    crate::graphics::stdsort::sort(modes, |a, b| if a.0 != b.0 { a.0 < b.0 } else { a.1 < b.1 });
+    if unique {
+        modes.dedup_by_key(|&mut (w, h, _)| (w, h));
+    }
+}
+
 fn video_modes(f: &Frame) {
     use crate::sys::sdl2::{
         SDL_DisplayMode, SDL_GetDisplayMode, SDL_GetNumDisplayModes, SDL_GetNumVideoDisplays,
@@ -635,10 +642,7 @@ fn video_modes(f: &Frame) {
             }
         }
     }
-    modes.sort_by_key(|&(w, h, _)| (w, h));
-    if unique {
-        modes.dedup_by_key(|&mut (w, h, _)| (w, h));
-    }
+    order_modes(&mut modes, unique);
     rates.sort_unstable();
     if rates.is_empty() {
         rates.push(60);

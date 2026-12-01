@@ -2,7 +2,16 @@
 #define HPL_DEBUG_FREE_CAMERA_H
 
 #include "engine/Updateable.h"
-#include "math/MathTypes.h"
+
+struct OhplFreeCamera
+{
+	bool first_update;
+	int last_mouse_x;
+	int last_mouse_y;
+};
+
+extern "C" void ohpl_debug_free_camera_update(OhplFreeCamera *state, void *camera, bool look, int mouse_x, int mouse_y,
+											  bool has_keyboard, unsigned int keys, float time_step);
 
 namespace hpl {
 
@@ -19,10 +28,9 @@ namespace hpl {
 	private:
 		cCamera *mpCamera;
 		cInput *mpInput;
-		bool mbFirstUpdate = true;
-		cVector2l mvLastMousePos = cVector2l(0, 0);
+		OhplFreeCamera mState = {true, 0, 0};
 	};
 
 }
 
-#endif // HPL_DEBUG_FREE_CAMERA_H
+#endif

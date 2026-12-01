@@ -16,15 +16,12 @@ SAV=$OUT.sav
 { grep -v '^#' "$SCEN" | grep -v '^$'; echo "$SAVE @SAVE $SAV"; echo "L$AFTER END"; } > "$SCRIPT"
 rm -f "$OUT" "$SAV"
 export OHPL_A5_NOFLICKER=1 OHPL_A5_PROPDUMP=$OUT OHPL_A5_SCRIPT=$SCRIPT OHPL_RUN_PREFIX="setarch -R"
-read -r PID _ < <(scripts/soma-run.sh "$MAP" "$SOCK"); ST=$(pid_start "$PID")
-for _ in $(seq 900); do C state > /dev/null 2>&1 && break; sleep 2; done
+ohpl_start "$MAP" "$SOCK" 900
 C start_map map="$MAP" > /dev/null
 for _ in $(seq 900); do grep -q '^SAVED' "$OUT" 2> /dev/null && break; sleep 1; done
 C load_game file="$SAV" > /dev/null
 for _ in $(seq 900); do grep -q '^END' "$OUT" 2> /dev/null && break; sleep 1; done
-C quit > /dev/null 2>&1
-for _ in $(seq 30); do pid_alive "$PID" "$ST" && sleep 1 || break; done
-pid_kill "$PID" "$ST"
+ohpl_stop
 grep -q '^END' "$OUT" || echo "a5 scenario did not reach END ($MAP)" >&2
 sed -i '/^END/q' "$OUT"
 # the updates between the save and the load depend on when the command lands

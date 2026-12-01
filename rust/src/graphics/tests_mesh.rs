@@ -250,3 +250,20 @@ fn bone_radii_take_max_and_skip_missing() {
     assert_eq!(radii[0], 5.0);
     assert!(close(radii[1], 125.0f32.sqrt()));
 }
+
+#[test]
+fn wireframe_into_writes_line_indices() {
+    let data = meshgen::box_mesh(Vector3f {
+        x: 1.0,
+        y: 2.0,
+        z: 3.0,
+    });
+    let n = data.indices.len();
+    let mut out = vec![u32::MAX; n * 4];
+    unsafe {
+        super::ffi_mesh::ohpl_meshgen_wireframe_into(data.indices.as_ptr(), n, out.as_mut_ptr())
+    };
+    let want = meshgen::wireframe_indices(&data.indices);
+    assert_eq!(&out[..want.len()], &want[..]);
+    assert!(out[want.len()..].iter().all(|&i| i == u32::MAX));
+}

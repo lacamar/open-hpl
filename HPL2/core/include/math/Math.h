@@ -909,22 +909,6 @@ namespace hpl {
 		static cQuaternion MatrixToQuaternion(const cMatrixf &a_mtxA);
 
 		/**
-		 * Get the minor of a matrix.
-		 */
-		static inline float MatrixMinor(const cMatrixf &a_mtxA,
-			const size_t r0, const size_t r1, const size_t r2, 
-			const size_t c0, const size_t c1, const size_t c2);
-		/**
-		* Get the adjoint of a matrix.
-		*/
-		static inline cMatrixf MatrixAdjoint(const cMatrixf &a_mtxA);
-		
-		/**
-		* Get the determinant of a matrix.
-		*/
-		static inline float MatrixDeterminant(const cMatrixf &a_mtxA);
-		
-		/**
 		 * Gets the inverse of a matrix.
 		 */
 		static cMatrixf MatrixInverse(const cMatrixf &a_mtxA);

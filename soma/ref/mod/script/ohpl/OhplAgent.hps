@@ -1,10 +1,10 @@
 #include "ohpl/OhplModuleBase.hps"
 
 int gOhplFrame = 0;
+int gOhplNext = 1;
 
 class cScrOhplAgent : cOhplModuleBase, iOhplAgent
 {
-	int mlNext = 1;
 	array<iOhplTick@> mvTicks;
 
 	void AddTicker(iOhplTick@ apTick) { mvTicks.push_back(apTick); }
@@ -39,9 +39,9 @@ class cScrOhplAgent : cOhplModuleBase, iOhplAgent
 		if(gOhplFrame % 300 == 0)
 			LogNewLine("OHPL|tick|" + gOhplFrame + "|" + cEngine_GetFPS());
 
-		if(!cSystem_FileExists(cString_To16Char("C:/ohpl/io/go_" + mlNext)))
+		if(!cSystem_FileExists(cString_To16Char("C:/ohpl/io/go_" + gOhplNext)))
 			return;
-		int lId = mlNext++;
+		int lId = gOhplNext++;
 		LogNewLine("OHPL|exec|" + lId + "|" + gOhplFrame);
 		cLux_GetPlayer().AddState("ohpl_exec_" + lId, 100000 + lId, "ohpl/exec/ohpl_exec_" + lId + ".hps", "cOhplExec" + lId);
 		LogNewLine("OHPL|done|" + lId);

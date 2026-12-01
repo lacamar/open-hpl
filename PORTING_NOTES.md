@@ -6870,3 +6870,58 @@ Solid materials with a `LiquidMap` (match burn, wet hands, blood) rendered dry; 
   both sides, so `*_lockdown*BioMech` found `biomech` at 0 in `biomech_door1panel_1_lockdown_BioMech` (first-occurrence
   segments) and failed. Official matching is case-sensitive (ref: `Biomech*` and `BIOMECH_...` find nothing,
   `*_lockdown*BioMech` unlocks all three BioMech panels). Lowercasing removed.
+
+## TASKS.md folded in (2026-11-29)
+
+Open items moved to beads (label tasks-md). Full old text: `git show eaa8d4b:TASKS.md`.
+
+SOMA playtest 2026-10-02, done:
+- Terminal pointer, secret codes, paused audio, focus pause, save/load control, gamma
+- Language change duplicated saves (`GetSaveFiles` did not clear its arrays)
+- Drawer contents: `ParentAttach*` vars applied after `SetupAfterLoad`; attached static bodies no longer inherit parent velocity
+- Munshi DAE bone poses; global-space animations move the char body to `CharBodyPosBone`
+- Fog rotating (soft particles), "Last on SOMA" load screen, lights/particles/sounds/billboards in saves
+- Readables open at half scale (`SetMeshScaleMul`); drapes with embedded animations load dynamic
+- Subtitles default off for English (`ShowSubtitles="false"`), applied live
+- GUI fog and DoF; per-pixel crossfade for translucents at the focus end (`UseDepthOfField`)
+- Tonemap bloom, film grain, sRGB toggle; `<EnvParticles>`; liquid areas (02_07 within 3% of ref)
+- Subway exterior follows the train (wildcard `Entity_AttachToEntity`)
+- Slow loads: 02_05 22 -> 5.3 s via cached bytecode, collision trees, HPSL->GLSL in `$XDG_CACHE_HOME/open-hpl/files/{collision,hpsl}`
+
+SOMA conformance items, done:
+- 04_01 heap corruption: Newton `CalculateAdjacendy()` `dgStack(-1)` on empty tree collision
+- Translucent refraction (temp frame buffers are `eTextureType_2D`)
+- Doors/drawers dynamic; `SetStaticPhysics` pins script-requested bodies only
+- Frame rate: static collision combined (04_02 5738 -> 2569 bodies), look-at 0.3 s, critter timers, static submesh merge per 16 m cell (`OPENHPL_NO_MESH_COMBINE=1` disables), animated-texture-only updates; all 29 maps 54-60 fps at 4K
+- `projecteduv`, `terrain`, `terraindecal`, terrain detail textures, heightmap blend layers
+- Exposure/tonemapping/bloom/grading (`SomaToneMapping`)
+- 03_03 oversized list = descent-shaft wall meshes
+- FBX skeletons + `.anm` (`MeshLoaderAssimp`)
+- No `GL_INVALID_VALUE` on 01_01, 02_05, _e3_01_01 (`OPENHPL_GL_DEBUG=1`)
+- ATI2/BC5U sampled as LATC2 (L,L,L,A)
+- Compound, StaticObjectBatches, StaticComboArea, LightMask tracks
+- Engine exit 0.8 s on 02_05
+- Newton exit crash latent: inactive map entity bodies inactive since b4c9fcf
+- Soak: 02_05 20 min 60 fps; leaked `cLuxClosestEntityData` per frame fixed; 01_03 RSS flat
+- CHC occlusion on Dark Descent: mixed per map, left on; 20_sewer ray DDA fix 85 -> 260 fps
+
+Data-side, no engine fix:
+- Residual `no_material` (<=7 per map): `televison_small_screen.mat`, `mind_coral_colony_edges_small_solid.mat` missing; `communication_table_pplant_GUI.mat` needs missing `scanlines_standard.dds`; Rebirth drops a material on any missing texture too
+- `_e3_01_02` particles, `05_03` `space.dds`/`05_03_smoke_pillar_fire.mat` (absolute `D:/`/`E:/` paths), `02_04` `bass_robot_posed.ent` not shipped
+- `02_03_delta` AABB ~1e38 from decal `02_03_akers_scribble1_1`; listed in `world.unbounded_top`
+- Physics-material `Cannot find sound entity`: 10 `materials.cfg` sound names have no event in `physics.fdp`
+- Black freecam start poses = script fades/camera animations (04_01 descent, 02_07 SequenceWakeup)
+
+Script layer:
+- Verified: intro -> apartment -> subway, lab terminal, scan -> 01_01; story through 05_01 credits -> 05_02 -> 05_03
+- Saves restore in place (script members by name, entity state, timers, pose); agents save pose, state, yaw, senses, pathfinder track/goal
+- Engine-object handles in script members re-acquired by scripts; playing voices not saved (as Rebirth)
+- Theta mirror: body only in reflection (`Entity_SetReflectionVisibility`)
+- Distance culling ported from Rebirth `iRenderer::CheckObjectDistanceCull`, plus `CulledByFog`
+
+Differences vs official:
+- `cLux_GetLightLevelAtPos` matches 0x140146ea0 (apartment start ours 0.378, ref ~0.37)
+- Light instance data matches exe 0x1403fbbe0
+- Scratch `user_settings.cfg` has `ShadowsActive="false"`; ref default is on
+
+History in TASKS.md (2026-09, SOMA bring-up): apartment darkness = unbound `vtx_vTangent`; Steam depot `.msh` rewrite fixed via `SetForceCacheLoadingAndSkipSaving`; game-data-dir argument for all binaries; focus mute in `cSound`; intro voice gating by audio completion.

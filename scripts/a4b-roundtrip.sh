@@ -27,15 +27,12 @@ echo "L5 @SAVE $P-B$SFX.sav" >> "$SCRIPT"
 echo "L120 END" >> "$SCRIPT"
 rm -f "$OUT" "$P-A$SFX.sav" "$P-B$SFX.sav"
 export OHPL_A4B_DUMP=$OUT OHPL_A4B_SCRIPT=$SCRIPT OHPL_RUN_PREFIX="setarch -R"  # fixed addresses: contact order follows allocation order
-read -r PID _ < <(scripts/soma-run.sh "$MAP" "$SOCK"); ST=$(pid_start "$PID")
-for _ in $(seq 90); do C state > /dev/null 2>&1 && break; sleep 2; done
+ohpl_start "$MAP" "$SOCK"
 C start_map map="$MAP" > /dev/null
 for _ in $(seq 600); do grep -q '^SAVED' "$OUT" 2> /dev/null && break; sleep 1; done
 C load_game file="$P-A$SFX.sav" > /dev/null
 for _ in $(seq 600); do grep -q '^END' "$OUT" 2> /dev/null && break; sleep 1; done
-C quit > /dev/null 2>&1
-for _ in $(seq 30); do pid_alive "$PID" "$ST" && sleep 1 || break; done
-pid_kill "$PID" "$ST"
+ohpl_stop
 grep -q '^END' "$OUT" || echo "round trip did not reach END" >&2
 sed -n '/^SAVED/q;p' "$OUT" > "$P$SFX.txt"
 echo SAVED >> "$P$SFX.txt"

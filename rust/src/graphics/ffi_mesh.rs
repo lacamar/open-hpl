@@ -124,14 +124,15 @@ pub unsafe extern "C" fn ohpl_meshgen_plane(
 /// # Safety
 /// `indices` points to `count` readable entries.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_meshgen_wireframe(
+pub unsafe extern "C" fn ohpl_meshgen_wireframe_into(
     indices: *const u32,
     count: usize,
-) -> *mut OhplMeshData {
-    leak(MeshData {
-        indices: meshgen::wireframe_indices(slice_of(indices, count)),
-        ..MeshData::default()
-    })
+    dst: *mut u32,
+) {
+    let lines = meshgen::wireframe_indices(slice_of(indices, count));
+    if !dst.is_null() {
+        unsafe { std::ptr::copy_nonoverlapping(lines.as_ptr(), dst, lines.len().min(count * 4)) };
+    }
 }
 
 /// # Safety

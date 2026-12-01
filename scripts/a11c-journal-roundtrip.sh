@@ -11,20 +11,18 @@ S=$OPENHPL_AMNESIA_SCRATCH
 C(){ scripts/hpl_control.py --socket "$SOCK" "$@"; }
 up(){
 	scripts/deploy-test-binary.sh "$1" "$S" >/dev/null
-	read -r PID SOCK < <(scripts/soma-run.sh 00_rainy_hall.map "$XDG_RUNTIME_DIR/${OHPL_PLAY_NAME:-ohpl-a11c-rt}.sock"); ST=$(pid_start "$PID")
-	for i in $(seq 60); do C state >/dev/null 2>&1 && break; sleep 2; done
+	ohpl_start 00_rainy_hall.map "$XDG_RUNTIME_DIR/${OHPL_PLAY_NAME:-ohpl-a11c-rt}.sock" 60
 }
-down(){ C quit >/dev/null 2>&1; for i in $(seq 30); do pid_alive "$PID" "$ST" && sleep 1 || return; done; pid_kill "$PID" "$ST"; }
 up "$SAVEBIN"
 C start_map map=00_rainy_hall.map >/dev/null; C wait_frames n=120 max_ms=60000 >/dev/null
 C run_script line='AddNote("CH01L03_VillageTales","papernote.tga");AddNote("CH01L11_AccountOfHowling","letter.tga");AddDiary("CH01L03_Daniel","diary_page.tga");AddDiary("CH01L03_Daniel","diary_page.tga");AddDiary("CH01L06_Daniel02","diary_page.tga");AddQuest("00Trail","00Trail");AddQuest("02Web","02Web");CompleteQuest("02Web","02Web");' >/dev/null
 C wait_frames n=30 max_ms=30000 >/dev/null
-C save_game file=$O/A.sav >/dev/null; C wait_frames n=10 >/dev/null; down
+C save_game file=$O/A.sav >/dev/null; C wait_frames n=10 >/dev/null; ohpl_stop
 up "$LOADBIN"
 C load_game file=$O/A.sav >/dev/null; C wait_frames n=120 max_ms=60000 >/dev/null
 C save_game file=$O/B.sav >/dev/null; C wait_frames n=10 >/dev/null
 C load_game file=$O/B.sav >/dev/null; C wait_frames n=120 max_ms=60000 >/dev/null
-C save_game file=$O/C.sav >/dev/null; C wait_frames n=10 >/dev/null; down
+C save_game file=$O/C.sav >/dev/null; C wait_frames n=10 >/dev/null; ohpl_stop
 python3 - "$O" <<'EOF'
 import re, sys
 o = sys.argv[1]

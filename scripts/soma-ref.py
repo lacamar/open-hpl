@@ -33,8 +33,7 @@ PREFIX = Path(os.environ.get("OHPL_REF_PREFIX", Path.home() / f".local/share/win
 OHPL = PREFIX / "drive_c/ohpl"
 MOD, IO = OHPL / "mod", OHPL / "io"
 SAVE_FOLDER = "OhplRef"
-# Bunker crashes on any -mod (null mod table, 0x14008ef04); -cfg with absolute paths works
-CFG_LAUNCH = GAME_NAME == "bunker"
+CFG_LAUNCH = GAME_NAME in ("bunker", "rebirth")
 SLOTS = 500
 os.environ.setdefault("GT_INSTANCE", "ohpl-ref")
 GT = shutil.which("gt") or str(Path.home() / ".local/src/wine-arm64ec-tools/gametest/gt")
@@ -327,10 +326,9 @@ def start(map_file=DEFAULT_MAP, pos=DEFAULT_POS, size="1280x720", timeout=300, h
     try:
         line = r.wait_for(r"^OHPL\|map\|", timeout)
         if CFG_LAUNCH and not boot and map_file != "main_menu.hpm":
-            # ShowMenu="false" is ignored; start the map the way MenuHandler.StartNewGame does
             n = r.size()
             try:
-                r.exec(f'cLux_StartNewGame("{map_file}", "{pos}");')
+                r.exec("cLux_StartNewGame();" if GAME_NAME == "rebirth" else f'cLux_StartNewGame("{map_file}", "{pos}");')
             except ExecError:
                 pass
             line = r.wait_for(rf"^OHPL\|map\|{map_file[:-4]}\|", timeout, n)

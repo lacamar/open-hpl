@@ -38,6 +38,9 @@
 #include "system/LowLevelSystem.h"
 #include "sound/MusicHandler.h"
 #include "resources/SoundManager.h"
+
+extern "C" size_t ohpl_script_float_to_string(float x, char *out, size_t cap);
+extern "C" size_t ohpl_script_int_to_string(int x, char *out, size_t cap);
 #include "resources/SoundEntityManager.h"
 #include "resources/TextureManager.h"
 #include "sound/SoundData.h"
@@ -119,16 +122,14 @@ namespace hpl {
 	
 	static std::string __stdcall FloatToString(float afX)
 	{
-		char sTemp[30];
-		sprintf(sTemp,"%f",afX);
-		return (std::string) sTemp;
+		char buf[64];
+		return std::string(buf, ohpl_script_float_to_string(afX, buf, sizeof(buf)));
 	}
 	
 	static std::string __stdcall IntToString(int alX)
 	{
-		char sTemp[30];
-		sprintf(sTemp,"%d",alX);
-		return (std::string) sTemp;
+		char buf[16];
+		return std::string(buf, ohpl_script_int_to_string(alX, buf, sizeof(buf)));
 	}
 	
 	static float __stdcall RandFloat(float afMin, float afMax)

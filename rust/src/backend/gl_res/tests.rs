@@ -66,3 +66,80 @@ fn stale_and_zero_handles_do_nothing() {
     assert_eq!(super::ffi::ohpl_gltex_handle(h, 0.0), 0);
     assert!(crate::backend::gl_ctx::tests::fake::take_trace().is_empty());
 }
+
+mod shader_source {
+    use super::super::prog::{Shader, compile_messages};
+    use super::LOCK;
+    use crate::backend::gl_ctx::ctx::{LOG_ERROR, LOG_INFO};
+
+    #[test]
+    fn failure_logs_path_numbered_code_and_info() {
+        let m = compile_messages(
+            "a.frag",
+            "n",
+            b"x\ny\n\0z\n",
+            Some(b"bad\0junk"),
+            false,
+            true,
+            false,
+        );
+        let texts: Vec<&str> = m.iter().map(|(_, s)| s.as_str()).collect();
+        assert_eq!(
+            m[0],
+            (
+                LOG_ERROR,
+                "Failed to compile GLSL shader 'a.frag'!\n".into()
+            )
+        );
+        assert!(m[1..].iter().all(|(k, _)| *k == LOG_INFO));
+        assert!(texts.contains(&"[0002] y\n") && !texts.iter().any(|t| t.contains('z')));
+        assert_eq!(
+            &texts[texts.len() - 3..],
+            [
+                "---------------------\n",
+                "bad\n",
+                "---------------------\n"
+            ]
+        );
+    }
+
+    #[test]
+    fn silent_unless_failure_printed_or_debug() {
+        assert!(compile_messages("p", "n", b"x", None, false, false, true).is_empty());
+        assert!(compile_messages("p", "n", b"x", None, true, true, false).is_empty());
+        let d = compile_messages("p", "n", b"x", None, true, false, true);
+        assert_eq!(d.len(), 2);
+        assert_eq!(d[0].1, "Shader 'n' code:\n-------------------\n");
+    }
+
+    #[test]
+    fn build_dumps_loaded_file_or_passed_string() {
+        let _g = LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let dir = std::env::temp_dir().join(format!("ohpl-glsh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("src.glsl");
+        std::fs::write(&file, b"void main(){}\0tail").unwrap();
+        let mut s = Shader::new(0);
+        assert!(!s.load(b"/nonexistent/ohpl.glsl"));
+        assert!(s.load(file.to_str().unwrap().as_bytes()));
+        assert_eq!(s.source(), b"void main(){}\0");
+        unsafe { std::env::set_var("OPENHPL_DUMP_SHADERS_DIR", &dir) };
+        s.build(b"file", true);
+        s.set_source(b"passed");
+        s.build(b"str", false);
+        unsafe { std::env::remove_var("OPENHPL_DUMP_SHADERS_DIR") };
+        let dumped: Vec<Vec<u8>> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p != &file)
+            .map(|p| std::fs::read(p).unwrap())
+            .collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(dumped.len(), 2);
+        assert!(
+            dumped.contains(&b"void main(){}".to_vec()) && dumped.contains(&b"passed".to_vec())
+        );
+    }
+}

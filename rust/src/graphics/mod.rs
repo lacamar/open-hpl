@@ -8,6 +8,7 @@ pub mod anim;
 pub mod animdata;
 pub mod atlas;
 pub mod bitmap;
+pub mod color;
 pub mod combo;
 pub mod decal;
 mod ffi;
@@ -36,6 +37,7 @@ pub mod skel;
 pub(crate) mod stdsort;
 pub mod submesh;
 pub mod uv;
+pub mod video_mode;
 
 pub mod gx_decal;
 mod gx_ffi;

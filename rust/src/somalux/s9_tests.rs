@@ -186,3 +186,38 @@ fn timers_golden_from_cpp() {
     }
     ohpl_s9_map_free(m);
 }
+
+#[test]
+fn video_modes_match_libstdcxx_sort_ties() {
+    let cases: [(usize, &[i32], &[i32]); 2] = [
+        (
+            17,
+            &[1, 3, 5, 0, 12, 16, 14, 13, 11, 6, 4, 2, 10, 8, 7, 15, 9],
+            &[1, 5, 0, 16, 10, 9],
+        ),
+        (
+            40,
+            &[
+                1, 35, 3, 34, 32, 31, 26, 25, 39, 24, 21, 5, 12, 0, 23, 19, 16, 18, 11, 20, 37, 14,
+                2, 4, 13, 6, 17, 38, 29, 27, 7, 8, 10, 15, 28, 30, 33, 9, 36, 22,
+            ],
+            &[1, 39, 12, 16, 17, 28],
+        ),
+    ];
+    for (n, sorted, unique) in cases {
+        let mut s: u32 = 12345;
+        let modes: Vec<(i32, i32, i32)> = (0..n as i32)
+            .map(|i| {
+                s = s.wrapping_mul(1103515245).wrapping_add(12345);
+                let k = ((s >> 16) % 6) as i32;
+                (1000 + k / 2, 500 + k % 2, i)
+            })
+            .collect();
+        for (dedup, want) in [(false, sorted), (true, unique)] {
+            let mut got = modes.clone();
+            order_modes(&mut got, dedup);
+            let tags: Vec<i32> = got.iter().map(|m| m.2).collect();
+            assert_eq!(tags, want, "n={n} unique={dedup}");
+        }
+    }
+}

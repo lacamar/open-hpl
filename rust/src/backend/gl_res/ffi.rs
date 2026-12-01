@@ -444,6 +444,49 @@ pub unsafe extern "C" fn ohpl_glsh_compile(h: u64, source: *const c_char) -> boo
     SHADERS.with(h, |s| s.compile(source)).unwrap_or(false)
 }
 
+#[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn ohpl_glsh_load(h: u64, path: *const c_char, n: usize) -> bool {
+    let path = name_bytes(path, n);
+    SHADERS.with(h, |s| s.load(path)).unwrap_or(false)
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn ohpl_glsh_set_source(h: u64, source: *const c_char, n: usize) {
+    let src = name_bytes(source, n);
+    SHADERS.with(h, |s| s.set_source(src));
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::missing_safety_doc)]
+pub unsafe extern "C" fn ohpl_glsh_build(
+    h: u64,
+    name: *const c_char,
+    n: usize,
+    vertex: bool,
+) -> bool {
+    let name = name_bytes(name, n);
+    SHADERS.with(h, |s| s.build(name, vertex)).unwrap_or(false)
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments, clippy::missing_safety_doc)]
+pub unsafe extern "C" fn ohpl_glsh_report(
+    h: u64,
+    path: *const c_char,
+    path_n: usize,
+    name: *const c_char,
+    name_n: usize,
+    ok: bool,
+    print: bool,
+    debug: bool,
+) {
+    let (path, name) = (name_bytes(path, path_n), name_bytes(name, name_n));
+    let (path, name) = (String::from_utf8_lossy(path), String::from_utf8_lossy(name));
+    SHADERS.with(h, |s| s.report(&path, &name, ok, print, debug));
+}
+
 /// The failure log kept by the last compile (valid until the next call on `h`).
 ///
 /// # Safety

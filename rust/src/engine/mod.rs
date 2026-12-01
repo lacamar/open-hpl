@@ -14,6 +14,7 @@ pub mod h22_hc;
 mod h22_hc_ffi;
 pub mod multi_settings;
 pub mod save;
+pub mod script_funcs;
 pub mod setup_vars;
 pub mod updater;
 

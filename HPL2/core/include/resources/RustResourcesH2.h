@@ -41,6 +41,11 @@ extern "C" {
 	int ohpl_h2_cfg_load(OhplH2Config*, const uint32_t* file, size_t n, bool useCrc);
 	int ohpl_h2_cfg_save(const OhplH2Config*, const uint32_t* file, size_t n, bool useCrc);
 	void ohpl_h2_cfg_set(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, const char* val, size_t vn);
+	void ohpl_h2_cfg_set_int(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, int val);
+	void ohpl_h2_cfg_set_float(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, float val);
+	void ohpl_h2_cfg_set_bool(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, bool val);
+	void ohpl_h2_cfg_set_floats(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, const float* vals, size_t n);
+	void ohpl_h2_cfg_set_ints(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, const int* vals, size_t n);
 	bool ohpl_h2_cfg_get(const OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, void (*sink)(void*, const char*, size_t), void* ctx);
 }
 

@@ -18,6 +18,61 @@ pub struct Shader {
     pub id: u32,
     log: Vec<u8>,
     dump: Vec<u8>,
+    source: Vec<u8>,
+}
+
+static DUMP_COUNT: AtomicI32 = AtomicI32::new(0);
+
+fn until_nul(b: &[u8]) -> &[u8] {
+    b.split(|&c| c == 0).next().unwrap_or_default()
+}
+
+pub fn compile_messages(
+    full_path: &str,
+    name: &str,
+    source: &[u8],
+    info: Option<&[u8]>,
+    ok: bool,
+    print: bool,
+    debug: bool,
+) -> Vec<(i32, String)> {
+    use crate::backend::gl_ctx::ctx::{LOG_ERROR, LOG_INFO};
+    let info_lines = |out: &mut Vec<(i32, String)>| {
+        if let Some(l) = info {
+            let bar = "---------------------\n".to_string();
+            out.push((LOG_INFO, bar.clone()));
+            out.push((
+                LOG_INFO,
+                format!("{}\n", String::from_utf8_lossy(until_nul(l))),
+            ));
+            out.push((LOG_INFO, bar));
+        }
+    };
+    let mut out = Vec::new();
+    if !ok && print {
+        out.push((
+            LOG_ERROR,
+            format!("Failed to compile GLSL shader '{full_path}'!\n"),
+        ));
+        out.push((LOG_INFO, "Shader code:\n-------------------\n".into()));
+        glsl::code_lines(until_nul(source), |row, line| {
+            out.push((
+                LOG_INFO,
+                format!("[{row:04}] {}\n", String::from_utf8_lossy(line)),
+            ));
+        });
+        out.push((LOG_INFO, "---------------------\n".into()));
+        out.push((LOG_INFO, "Compile log:\n".into()));
+        info_lines(&mut out);
+    } else if ok && debug {
+        out.push((
+            LOG_INFO,
+            format!("Shader '{name}' code:\n-------------------\n"),
+        ));
+        out.push((LOG_INFO, "Compile log:\n".into()));
+        info_lines(&mut out);
+    }
+    out
 }
 
 impl Shader {
@@ -27,6 +82,57 @@ impl Shader {
             id,
             log: Vec::new(),
             dump: Vec::new(),
+            source: vec![0],
+        }
+    }
+
+    pub fn load(&mut self, path: &[u8]) -> bool {
+        use std::os::unix::ffi::OsStrExt;
+        match std::fs::read(std::ffi::OsStr::from_bytes(path)) {
+            Ok(b) => {
+                self.set_source(&b);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn set_source(&mut self, src: &[u8]) {
+        self.source = until_nul(src).to_vec();
+        self.source.push(0);
+    }
+
+    pub fn source(&self) -> &[u8] {
+        &self.source
+    }
+
+    pub fn build(&mut self, name: &[u8], vertex: bool) -> bool {
+        if let Some(dir) = std::env::var_os("OPENHPL_DUMP_SHADERS_DIR") {
+            use std::os::unix::ffi::OsStrExt;
+            let count = DUMP_COUNT.fetch_add(1, Ordering::Relaxed);
+            let mut path = dir.as_bytes().to_vec();
+            path.push(b'/');
+            path.extend(glsl::dump_name(count, name, vertex));
+            let _ = std::fs::write(std::ffi::OsStr::from_bytes(&path), until_nul(&self.source));
+        }
+        self.compile(self.source.as_ptr().cast())
+    }
+
+    pub fn report(&mut self, full_path: &str, name: &str, ok: bool, print: bool, debug: bool) {
+        if !(if ok { debug } else { print }) {
+            return;
+        }
+        let info = self.dump_log().map(<[u8]>::to_vec);
+        for (kind, msg) in compile_messages(
+            full_path,
+            name,
+            &self.source,
+            info.as_deref(),
+            ok,
+            print,
+            debug,
+        ) {
+            crate::backend::gl_ctx::ctx::host_log(kind, &msg);
         }
     }
 

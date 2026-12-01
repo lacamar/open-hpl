@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.15
+Version:        1.4.19
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,64 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.19-1
+- cMeshCreator header-only over the iVertexBuffer virtuals
+- dropped the iVertexBufferOpenGL cast and GetRs
+- restored unsafe ohpl_meshgen_free
+- ohpl_meshgen_wireframe_into writes into the dest index array
+- Rust test added. Fonts, bitmaps, DevIL and mesh loaders not done
+
+* Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.18-1
+- Bead re-scoped to the delivered slice (iPhysicsMaterial ctor Rust-owned, PhysicsMaterialNewton.cpp d
+- remaining physics/ + impl/*Newton* work split into open-hpl-smj.22.144-.149 for the 400-line gate
+
+* Mon Nov 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.17-1
+- Bead narrowed to cGLSLShader only
+- textures, framebuffers, programs, LowLevelGraphicsSDL and host ops moved to open-hpl-smj.22.139-.143
+- Amnesia builds
+
+* Sun Nov 29 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.16-1
+- Added ohpl_start/ohpl_stop to scripts/lib-pid.sh and used them in 12 scenario scripts
+- added scripts/lib-pid-test.sh
+- lint and test pass
+- Ported cDebugFreeCamera::Update to Rust (rust/src/scene/free_camera.rs, ohpl_debug_free_camera_updat
+- C++ shell only reads input
+- differential test 100000 compared / 0 diffs
+- just lint and just test pass
+- Ported cColor ToString/ToFileString to Rust behind ohpl_color_format
+- differential test vs C++ sprintf 200020 compared, 0 diffs
+- Ported ScriptFuncs FloatToString/IntToString to Rust behind C ABI
+- differential test 200017 compared, 0 diffs
+- C++ char[30] overflow UB recorded
+- just test passed
+- Ported VideoComp and cVideoMode::operator== to Rust (ohpl_video_mode_less/equal)
+- differential test 102400 pairs, 0 diffs
+- Ported cMath::MatrixToChar to Rust (ohpl_math_matrix_to_char)
+- compared with C++ sprintf over 20010 matrices, 0 diffs
+- reviewer approved
+- Ported cConfigFile SetInt/SetFloat formatting to Rust (ohpl_h2_cfg_set_int/float)
+- differential test 20013 compared, 0 diffs
+- gate --quick timed out at 590 s after ctest passed
+- Ported cConfigFile SetBool/SetVector2f/3f/2l/3l formatting to Rust behind C ABI
+- differential test 20002 compared, 0 diffs
+- Removed dead cString::GetFormatOptions/GetFormatOptionsW (no callers left after Rust formatting port
+- CStringTests, just lint and just test pass
+- Port cMath::CheckRectIntersection to Rust with differential tests (commit 2bb585c)
+- Port cMath::CheckSphereInPlanes to Rust (ohpl_math_check_sphere_in_planes)
+- differential test 69984 compared, 0 diffs
+- lint, test, Soma build and quick gate pass
+- Port cMath::CheckBVIntersection/CheckPointInBVIntersection to Rust (ohpl_bv_intersect, ohpl_bv_point
+- differential test 40000 compared, 0 diffs
+- quick gate pass
+- Ported cMath::MatrixInverse to Rust (ohpl_math_matrix_inverse)
+- dropped C++ MatrixMinor/Adjoint/Determinant
+- differential test 100000 compared, 0 diffs
+- lint, just test, quick gate pass
+- Ported cMath::CheckLineTriangleIntersection to Rust (ohpl_math_check_line_triangle_intersection)
+- Ported cMath::CheckPointInFlatPolygon to Rust (ohpl_math_check_point_in_flat_polygon)
+- plane_from_points shared with deferred_obj
+- lint, test, quick gate pass
+
 * Tue Nov 24 2026 lacamar <lchlnm@pm.me> - 1.4.15-1
 - Rust main() for Amnesia, AMFP and SOMA
 - Amnesia areas on one Rust-backed shell

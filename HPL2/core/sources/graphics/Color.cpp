@@ -19,6 +19,8 @@
 
 #include "graphics/Color.h"
 
+extern "C" size_t ohpl_color_format(const float *rgba, bool file, char *out, size_t cap);
+
 namespace hpl {
 
 	//////////////////////////////////////////////////////////////////////////
@@ -156,22 +158,14 @@ namespace hpl {
 	tString cColor::ToString() const
 	{
 		char buf[512];
-		sprintf(buf,"%f : %f : %f : %f",r,g,b,a);
-		tString str = buf;
-		return str;
+		return tString(buf, ohpl_color_format(v, false, buf, sizeof(buf)));
 	}
-
-
-	//-----------------------------------------------------------------------
 
 	tString cColor::ToFileString() const
 	{
 		char buf[512];
-		sprintf(buf,"%g %g %g %g",r,g,b,a);
-		tString str = buf;
-		return str;
+		return tString(buf, ohpl_color_format(v, true, buf, sizeof(buf)));
 	}
-
 
 	//-----------------------------------------------------------------------
 }

@@ -29,6 +29,8 @@ bool ohpl_gfx_is_floating_point(int);
 unsigned int ohpl_gfx_vertex_element_flag(int);
 int ohpl_gfx_vertex_format_byte_size(int);
 int ohpl_gfx_vertex_element_texture_unit(int);
+bool ohpl_video_mode_less(int, int, int, int, int, int);
+bool ohpl_video_mode_equal(int, int, int, int, int, int);
 
 void ohpl_bitmap_clear(unsigned char* data, size_t len, long long count, int bpp, int format, const unsigned char* color4);
 void ohpl_bitmap_blit(const OhplSurface* dst, unsigned char* dstData, size_t dstLen,

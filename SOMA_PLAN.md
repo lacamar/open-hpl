@@ -5,7 +5,7 @@ does. Scope here is map loading + rendering. Scripts (AngelScript object-type la
 gameplay are separate tracks and listed only where they block rendering work.
 
 Written 2026-09-20 from a review of `soma/src/game/`, `HPL2/core/.../WorldLoaderHpm.cpp`,
-`HeadlessControl.cpp`, `scripts/`, TASKS.md, PORTING_NOTES.md and a census of the real Steam
+`HeadlessControl.cpp`, `scripts/`, beads, PORTING_NOTES.md and a census of the real Steam
 data.
 
 ## Status (2026-09-21)
@@ -17,7 +17,7 @@ data.
 - P4: done. All tracks load; terrain is a plain mesh (no tessellation). Compound,
   StaticObjectBatches, StaticComboArea carry no runtime data (see `allowlist.json`).
 - P5: started - the sweep's black frames were root-caused (rect vs 2D G-buffer samplers,
-  ignored per-light falloff, CHC culling). Open items in TASKS.md.
+  ignored per-light falloff, CHC culling). Open items in beads.
 - P6: not started.
 - Sweep 2026-09-21: every map boots and renders; 11-12/29 pass all checks (0/29 on the first run).
   Dominant remaining failures: `fps` on big maps, residual `no_material`, one flaky heap corruption.
@@ -78,7 +78,7 @@ exposed the next latent crash on the same map; the other 26 maps are unknown.
 
 ### Process
 
-PORTING_NOTES.md (5.6k lines) and TASKS.md (1.5k lines) are narrative, headed "this session",
+PORTING_NOTES.md (5.6k lines) is narrative, headed "this session",
 and contain several retracted claims. Nothing machine-readable says what passes today, so each
 session re-derives state by reading prose.
 
@@ -188,7 +188,7 @@ and fps sampled via `render_stats`.
 From Anthropic's current docs (links at end), applied to this repo:
 
 - **Structured state, not prose.** `soma/conformance/results.json` is the source of truth
-  for what passes. TASKS.md becomes a short todo list; PORTING_NOTES.md keeps narrative.
+  for what passes. beads hold the todo list; PORTING_NOTES.md keeps narrative.
   Never delete or loosen an expected count or allowlist entry to make a run pass - change
   it only with a cited reason from the data.
 - **First session builds the framework** (P0-P2); later sessions iterate on the failing list.
@@ -204,7 +204,7 @@ From Anthropic's current docs (links at end), applied to this repo:
   zero/NaN result is the model case).
 - **General fixes only.** No per-map or per-material special cases to move a metric; if an
   expected value looks wrong, say so rather than work around it.
-- **Scope discipline.** Bugs found outside the current item go to TASKS.md as follow-ups
+- **Scope discipline.** Bugs found outside the current item become beads
   unless they block it. No new tests beyond what the phase calls for.
 - **Subagents only for independent work** (e.g. per-track loaders in P4 in separate
   worktrees, each with its own scratch dir and socket). Lead keeps working while they run.
@@ -220,7 +220,7 @@ Session prompt:
 Continue SOMA conformance per SOMA_PLAN.md. Read CLAUDE.md, SOMA_PLAN.md,
 soma/conformance/results.json and git log first, run scripts/soma-init.sh, smoke-test one
 map with the sweep, then take the highest-priority failing item. Verify with sweep metrics,
-commit per root cause, update results.json and TASKS.md before ending.
+commit per root cause, update results.json and beads before ending.
 ```
 
 Docs: <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-1>,

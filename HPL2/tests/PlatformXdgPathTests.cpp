@@ -15,9 +15,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "impl/XmlDocumentTiny.h"
 #include "system/Platform.h"
 #include "system/String.h"
 
@@ -136,11 +138,6 @@ static void TestUserDirsFileIsParsed()
 	file << "XDG_PICTURES_DIR=\"$HOME/Photos\"\n";
 	file.close();
 
-	// Known quirk (see TASKS.md): GetXDGUserDir() builds its own $HOME with a
-	// trailing slash already appended, then substitutes it verbatim into the
-	// "$HOME/Photos"-shaped value from the file, producing a doubled slash.
-	// Harmless in practice (POSIX collapses repeated slashes), but locked in
-	// here so a future accidental behavior change doesn't go unnoticed.
 	CHECK_EQ_STR(GetSpecialPath8(eSystemPath_XDGPictures), sHome + "//Photos/");
 }
 
@@ -164,6 +161,56 @@ static void TestCreateFolderMakesParents()
 	CHECK(cPlatform::FolderExists(cString::To16Char(sDir)));
 }
 
+static tString ReadAll(const tString& asPath)
+{
+	std::ifstream file(asPath.c_str());
+	std::stringstream buffer;
+	buffer << file.rdbuf();
+	return buffer.str();
+}
+
+static void TestHeadlessMessageBoxGoesToStderr()
+{
+	tString sLog = MakeTempDir() + "/stderr.txt";
+	std::fflush(stderr);
+	int savedStderr = dup(2);
+	FILE* pLog = std::fopen(sLog.c_str(), "w");
+	dup2(fileno(pLog), 2);
+	setenv("OPENHPL_HEADLESS_SOCKET", "/nonexistent.sock", 1);
+	cPlatform::CreateMessageBox(eMsgBoxType_Error, _W("Caption"), _W("value %d"), 42);
+	unsetenv("OPENHPL_HEADLESS_SOCKET");
+	std::fflush(stderr);
+	dup2(savedStderr, 2);
+	close(savedStderr);
+	std::fclose(pLog);
+	CHECK(ReadAll(sLog).find("Caption: value 42") != tString::npos);
+}
+
+static void TestXmlSaveLeavesNoTmp()
+{
+	tString sPath = MakeTempDir() + "/config.cfg";
+	cXmlDocumentTiny doc("Main");
+	doc.SetAttributeString("Key", "new");
+	CHECK(doc.SaveToFile(cString::To16Char(sPath)));
+	CHECK(ReadAll(sPath).find("Key=\"new\"") != tString::npos);
+	struct stat st;
+	CHECK(stat((sPath + ".tmp").c_str(), &st) != 0);
+}
+
+static void TestFailedXmlSaveKeepsOldFile()
+{
+	tString sPath = MakeTempDir() + "/kept.cfg";
+	{
+		std::ofstream file(sPath.c_str());
+		file << "<Main Key=\"old\" />";
+	}
+	mkdir((sPath + ".tmp").c_str(), 0700);
+	cXmlDocumentTiny doc("Main");
+	doc.SetAttributeString("Key", "new");
+	CHECK(!doc.SaveToFile(cString::To16Char(sPath)));
+	CHECK_EQ_STR(ReadAll(sPath), "<Main Key=\"old\" />");
+}
+
 int hplMain(const tString&)
 {
 	// Snapshot the real environment so a failure partway through doesn't
@@ -178,6 +225,9 @@ int hplMain(const tString&)
 	TestUserDirsFileIsParsed();
 	TestUserDirsFallbackWhenFileMissing();
 	TestCreateFolderMakesParents();
+	TestHeadlessMessageBoxGoesToStderr();
+	TestXmlSaveLeavesNoTmp();
+	TestFailedXmlSaveKeepsOldFile();
 
 	if (!sRealHome.empty()) setenv("HOME", sRealHome.c_str(), 1);
 

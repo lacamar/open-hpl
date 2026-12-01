@@ -96,54 +96,42 @@ namespace hpl {
 
 	void cConfigFile::SetInt(const tString& asLevel, const tString& asName, int alVal)
 	{
-		char sBuffer[40];
-		sprintf(sBuffer,"%d",alVal);
-
-		SetString(asLevel,asName,sBuffer);
+		ohpl_h2_cfg_set_int(mpRs, asLevel.c_str(), asLevel.size(), asName.c_str(), asName.size(), alVal);
 	}
 	
 	//-----------------------------------------------------------------------
 	
 	void cConfigFile::SetFloat(const tString& asLevel, const tString& asName, float afVal)
 	{
-		char sBuffer[40];
-		sprintf(sBuffer,"%f",afVal);
-
-		SetString(asLevel,asName,sBuffer);
+		ohpl_h2_cfg_set_float(mpRs, asLevel.c_str(), asLevel.size(), asName.c_str(), asName.size(), afVal);
 	}
 	
 	//-----------------------------------------------------------------------
 
 	void cConfigFile::SetBool(const tString& asLevel, const tString& asName, bool abVal)
 	{
-		SetString(asLevel,asName,abVal?"true":"false");
+		ohpl_h2_cfg_set_bool(mpRs, asLevel.c_str(), asLevel.size(), asName.c_str(), asName.size(), abVal);
 	}
 
 	void cConfigFile::SetVector2f(const tString& asLevel, const tString& asName, const cVector2f& avVal)
 	{
-		tString sVal =	cString::ToString(avVal.x) + " " +
-						cString::ToString(avVal.y);
-		SetString(asLevel,asName, sVal.c_str());
+		const float vVals[] = {avVal.x, avVal.y};
+		ohpl_h2_cfg_set_floats(mpRs, asLevel.c_str(), asLevel.size(), asName.c_str(), asName.size(), vVals, 2);
 	}
 	void cConfigFile::SetVector3f(const tString& asLevel, const tString& asName, const cVector3f& avVal)
 	{
-		tString sVal =	cString::ToString(avVal.x) + " " +
-						cString::ToString(avVal.y) + " " +
-						cString::ToString(avVal.z);
-		SetString(asLevel,asName, sVal.c_str());
+		const float vVals[] = {avVal.x, avVal.y, avVal.z};
+		ohpl_h2_cfg_set_floats(mpRs, asLevel.c_str(), asLevel.size(), asName.c_str(), asName.size(), vVals, 3);
 	}
 	void cConfigFile::SetVector2l(const tString& asLevel, const tString& asName, const cVector2l& avVal)
 	{
-		tString sVal =	cString::ToString(avVal.x) + " " +
-						cString::ToString(avVal.y);
-		SetString(asLevel,asName, sVal.c_str());
+		const int vVals[] = {avVal.x, avVal.y};
+		ohpl_h2_cfg_set_ints(mpRs, asLevel.c_str(), asLevel.size(), asName.c_str(), asName.size(), vVals, 2);
 	}
 	void cConfigFile::SetVector3l(const tString& asLevel, const tString& asName, const cVector3l& avVal)
 	{
-		tString sVal =	cString::ToString(avVal.x) + " " +
-						cString::ToString(avVal.y) + " " +
-						cString::ToString(avVal.z);
-		SetString(asLevel,asName, sVal.c_str());
+		const int vVals[] = {avVal.x, avVal.y, avVal.z};
+		ohpl_h2_cfg_set_ints(mpRs, asLevel.c_str(), asLevel.size(), asName.c_str(), asName.size(), vVals, 3);
 	}
 
 	//-----------------------------------------------------------------------

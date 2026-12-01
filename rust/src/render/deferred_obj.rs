@@ -11,6 +11,7 @@ use super::deferred::{
 };
 use super::deferred_fx::{Item, Seq, ask, cmath, o, p4, p4f, pass_begin, pass_end, x};
 use super::deferred_lightlist::FrustumIn;
+use crate::math::geom::plane_from_points;
 use crate::math::{Matrixf, Planef, Rect2l, cross3, dot3, mul3, sub3};
 use crate::types::{Vector2l, Vector3f};
 
@@ -984,19 +985,6 @@ fn plane_from_normal_point(n: Vector3f, p: Vector3f) -> Planef {
         b: n.y,
         c: n.z,
         d: -dot3(n, p),
-    }
-}
-
-/// `cPlanef::FromPoints`.
-fn plane_from_points(p0: Vector3f, p1: Vector3f, p2: Vector3f) -> Planef {
-    let n = cross3(sub3(p1, p0), sub3(p2, p0));
-    let d = -dot3(n, p0);
-    let mag = dot3(n, n).sqrt();
-    Planef {
-        a: n.x / mag,
-        b: n.y / mag,
-        c: n.z / mag,
-        d: d / mag,
     }
 }
 
