@@ -65,8 +65,12 @@ static void MovScript(cLuxPlayer *p, int f)
 	if(f == 320) p->Jump(true);
 	if(f == 321) p->Jump(false);
 	if(f == 340) p->Run(false);
-	if(f == 400) pBody->SetFeetPosition(pBody->GetFeetPosition() + cVector3f(0, 6.0f, 0));
-	if(f >= 400 && f < 440) p->Move(eCharDir_Forward, 1.0f);
+	if(f == 400 || f == 430 || f == 460)
+	{
+		pBody->SetFeetPosition(pBody->GetFeetPosition() + cVector3f(0, 0.5f, 0));
+		pBody->SetForceVelocity(cVector3f(0, f == 400 ? -11.0f : f == 430 ? -13.0f : -16.0f, 0));
+	}
+	if(f >= 400 && f < 480) p->Move(eCharDir_Forward, 1.0f);
 	if(f == 500) { p->SetHeadPosAdd(eLuxHeadPosAdd_ClimbLedge, cVector3f(0, 0.8f, 0.3f)); p->ChangeMoveState(eLuxMoveState_ClimbLedge); }
 	if(f == 560) p->ChangeMoveState(eLuxMoveState_Normal);
 	if(f == 580) p->Crouch(true);
