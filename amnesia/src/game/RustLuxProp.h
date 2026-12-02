@@ -24,33 +24,12 @@ struct OhplGa4Sink
 	void (*push)(void *ctx, const OhplGa4Op *op);
 };
 
-struct OhplGa4Hinge
-{
-	float angle;
-	float min_angle;
-	float max_angle;
-	float pin_dir[3];
-	float pivot[3];
-	float child[16];
-	float child_ang_vel[3];
-};
-
-struct OhplGa4Slider
-{
-	float distance;
-	float pin_dir[3];
-	float child_lin_vel[3];
-	float child_mass;
-};
-
 struct OhplGa4Host
 {
 	void *ctx;
 	void (*move_push)(void *ctx, const float *add, float *out);
 	bool (*outside_collides)(void *ctx, int i);
 	bool (*insanity_in_fov)(void *ctx);
-	void (*hinge)(void *ctx, int i, OhplGa4Hinge *out);
-	void (*slider)(void *ctx, OhplGa4Slider *out);
 };
 
 struct OhplGa4VarsOps
@@ -129,6 +108,7 @@ enum
 	kOhplGa4Op_RunBreakCallback = 55,
 	kOhplGa4Op_DoorDestroyBroken = 56,
 	kOhplGa4Op_BodyZeroVel = 57,
+	kOhplGa4Op_LampLightVisible = 58,
 
 	kOhplGa4Snd_CloseOn = 0,
 	kOhplGa4Snd_CloseOff = 1,
@@ -403,63 +383,6 @@ struct OhplGa4JointData
 	int kind;
 };
 
-struct OhplGa4DoorParams
-{
-	OhplGa4MoveData data;
-	bool can_interact_static;
-	bool breakable;
-	float break_impulse;
-	float health_damage[2];
-};
-
-struct OhplGa4Door
-{
-	bool locked;
-	bool closed;
-	int broken_entity_id;
-	bool disable_auto_close;
-	int current_mesh_entity;
-	bool broken;
-	float interact_sound_count;
-	float goal_open_amount;
-	bool opening_towards_max;
-	float current_open_amount;
-	float open_speed;
-	bool is_updating_open_amount;
-	bool disable_breakable;
-};
-
-struct OhplGa4DoorJoint
-{
-	float max_angle;
-	float min_angle;
-};
-
-struct OhplGa4LampParams
-{
-	bool can_be_lit_by_player;
-	bool can_be_grabbed;
-	OhplGa4Grab grab;
-};
-
-struct OhplGa4Lamp
-{
-	bool lit;
-	bool light_connection_setup;
-	float connection_light_amount;
-	bool connection_light_use_on_color;
-	bool connection_light_use_spec;
-};
-
-struct OhplGa4LampLink
-{
-	bool has_lights;
-	float color[4];
-	bool use_spec;
-	float amount;
-	float effects_alpha;
-};
-
 static_assert(sizeof(OhplGa4BaseParams) == 56, "OhplGa4BaseParams layout");
 static_assert(sizeof(OhplGa4BaseInstance) == 5, "OhplGa4BaseInstance layout");
 static_assert(sizeof(OhplGa4LightData) == 24, "OhplGa4LightData layout");
@@ -479,14 +402,6 @@ static_assert(sizeof(OhplGa4ObjectState) == 24, "OhplGa4ObjectState layout");
 static_assert(sizeof(OhplGa4ObjectUpdateIn) == 16, "OhplGa4ObjectUpdateIn layout");
 static_assert(sizeof(OhplGa4ImpactBody) == 28, "OhplGa4ImpactBody layout");
 static_assert(sizeof(OhplGa4JointData) == 16, "OhplGa4JointData layout");
-static_assert(sizeof(OhplGa4DoorParams) == 32, "OhplGa4DoorParams layout");
-static_assert(sizeof(OhplGa4Door) == 44, "OhplGa4Door layout");
-static_assert(sizeof(OhplGa4DoorJoint) == 8, "OhplGa4DoorJoint layout");
-static_assert(sizeof(OhplGa4LampParams) == 72, "OhplGa4LampParams layout");
-static_assert(sizeof(OhplGa4Lamp) == 12, "OhplGa4Lamp layout");
-static_assert(sizeof(OhplGa4LampLink) == 32, "OhplGa4LampLink layout");
-static_assert(sizeof(OhplGa4Hinge) == 112, "OhplGa4Hinge layout");
-static_assert(sizeof(OhplGa4Slider) == 32, "OhplGa4Slider layout");
 static_assert(sizeof(OhplGa4Op) == 104, "OhplGa4Op layout");
 
 extern "C"
@@ -528,36 +443,7 @@ extern "C"
 	void ohpl_ga4_break_impulse(const float *center, const float *origin, float impulse, const float *add, float *out);
 	void ohpl_ga4_bodies_center(const float *pos, int n, float *out);
 
-	void ohpl_ga4_door_load(const OhplGa4Vars *v, OhplGa4DoorParams *out);
-	void ohpl_ga4_door_state_new(OhplGa4Door *s);
-	void ohpl_ga4_door_load_instance(const OhplGa4Vars *v, OhplGa4Door *s, const OhplGa4DoorJoint *joints, int n, int n_joints, const OhplGa4Host *host, const OhplGa4Sink *sink);
-	bool ohpl_ga4_door_can_interact(const OhplGa4DoorParams *p, float mass, bool in_sticky_area);
-	void ohpl_ga4_door_set_closed(OhplGa4Door *s, const OhplGa4DoorJoint *joints, int n, int n_joints, bool closed, bool effects, const OhplGa4Sink *sink);
-	int ohpl_ga4_door_state(const OhplGa4DoorJoint *joints, int n, const OhplGa4Host *host);
-	void ohpl_ga4_door_set_locked(OhplGa4Door *s, const OhplGa4DoorJoint *joints, int n, int n_joints, bool locked, bool effects, const OhplGa4Sink *sink);
-	void ohpl_ga4_door_set_damage_level(OhplGa4Door *s, int level, const OhplGa4Sink *sink);
-	void ohpl_ga4_door_on_connection_state(OhplGa4Door *s, const OhplGa4DoorJoint *joints, int n, int n_joints, int state, const OhplGa4Sink *sink);
-	bool ohpl_ga4_door_on_interact(OhplGa4Door *s, const OhplGa4DoorJoint *joints, int n, int n_joints, bool show_hints, const OhplGa4Sink *sink);
-	void ohpl_ga4_door_setup_physics(OhplGa4Door *s, const OhplGa4DoorJoint *joints, int n, int n_joints, float open, bool towards_max, bool apply_always, const OhplGa4Host *host, const OhplGa4Sink *sink);
-	void ohpl_ga4_door_set_open_amount(OhplGa4Door *s, const OhplGa4DoorJoint *joints, int n, int n_joints, float open, float duration, bool towards_max, const OhplGa4Host *host, const OhplGa4Sink *sink);
-	void ohpl_ga4_door_update(OhplGa4Door *s, const OhplGa4DoorJoint *joints, int n, int n_joints, float dt, bool interacted, const OhplGa4Host *host, const OhplGa4Sink *sink);
-	void ohpl_ga4_door_on_health_change(OhplGa4Door *s, const OhplGa4DoorParams *p, float health, bool has_main, const OhplGa4Sink *sink);
-	void ohpl_ga4_door_reset(OhplGa4Door *s, const OhplGa4DoorJoint *joints, int n, int n_joints, const OhplGa4Host *host, const OhplGa4Sink *sink);
-
-
-
-	void ohpl_ga4_lamp_load(const OhplGa4Vars *v, OhplGa4LampParams *out);
-	void ohpl_ga4_lamp_state_new(OhplGa4Lamp *s);
-	void ohpl_ga4_lamp_load_instance(const OhplGa4Vars *v, OhplGa4Lamp *s, OhplGa4Base *base, const OhplGa4EffectsIn *env, const OhplGa4LightData *lights, int n_lights, const OhplGa4Sink *sink);
-	void ohpl_ga4_lamp_set_lit(OhplGa4Lamp *s, OhplGa4Base *base, const OhplGa4EffectsIn *env, const OhplGa4LightData *lights, int n_lights, bool lit, bool use_effects, const OhplGa4Sink *sink);
-	bool ohpl_ga4_lamp_can_interact(const OhplGa4Lamp *s, const OhplGa4LampParams *p, bool has_interact_callback);
-	bool ohpl_ga4_lamp_can_ignite(const OhplGa4Lamp *s, const OhplGa4LampParams *p);
-	int ohpl_ga4_lamp_focus_crosshair(const OhplGa4Lamp *s, const OhplGa4LampParams *p, bool custom_is_default, bool has_callback);
 	float ohpl_ga4_lamp_sanity_add(float sanity, float min_increase, float max_increase);
-	void ohpl_ga4_lamp_on_connection_state(OhplGa4Lamp *s, OhplGa4Base *base, const OhplGa4EffectsIn *env, const OhplGa4LightData *lights, int n_lights, int state, const OhplGa4Sink *sink);
-	float ohpl_ga4_lamp_fade_target(const float *light, float light_radius, const float *rgba, float radius, float *out_color);
-	void ohpl_ga4_lamp_light_connection_color(const float *default_color, const OhplGa4LampLink *links, int n, float *out);
-
 
 }
 

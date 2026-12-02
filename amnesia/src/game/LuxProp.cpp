@@ -32,6 +32,7 @@
 #include "LuxMapHandler.h"
 #include "LuxEffectRenderer.h"
 #include "LuxCompletionCountHandler.h"
+#include "LuxGlobalDataHandler.h"
 #include "LuxArea.h"
 
 void OhplA5PropDump(iLuxProp *apProp);
@@ -1803,6 +1804,8 @@ static int OhplPropRsKind(eLuxPropType aType)
 	case eLuxPropType_Item: return kOhplPrsItem;
 	case eLuxPropType_Chest: return kOhplPrsChest;
 	case eLuxPropType_MoveObject: return kOhplPrsMove;
+	case eLuxPropType_SwingDoor: return kOhplPrsSwingDoor;
+	case eLuxPropType_Lamp: return kOhplPrsLamp;
 	default: return kOhplPrsOil;
 	}
 }
@@ -1815,6 +1818,7 @@ static const char *OhplPropRsName(eLuxPropType aType)
 	case eLuxPropType_Wheel: return "Wheel";
 	case eLuxPropType_LevelDoor: return "LevelDoor";
 	case eLuxPropType_Item: return "Item";
+	case eLuxPropType_SwingDoor: return "SwingDoor";
 	default: return "MultiSlider";
 	}
 }
@@ -1861,7 +1865,7 @@ private:
 cLuxPropLoaderRs::cLuxPropLoaderRs(const tString& asName, eLuxPropType aPropType) : iLuxPropLoader(asName), mPropType(aPropType)
 {
 	if(aPropType == eLuxPropType_MoveObject) mbForceFullGameSave = true;
-	if(aPropType == eLuxPropType_Lever || aPropType == eLuxPropType_Wheel || aPropType == eLuxPropType_MultiSlider || aPropType == eLuxPropType_LevelDoor || aPropType == eLuxPropType_Item)
+	if(aPropType == eLuxPropType_Lever || aPropType == eLuxPropType_Wheel || aPropType == eLuxPropType_MultiSlider || aPropType == eLuxPropType_LevelDoor || aPropType == eLuxPropType_Item || aPropType == eLuxPropType_SwingDoor)
 		mfDefaultMaxFocusDistance = gpBase->mpGameCfg->GetFloat("Player_Interaction", tString(OhplPropRsName(aPropType)) + "_DefaultMaxFocusDist", 0);
 }
 
@@ -1890,13 +1894,32 @@ void cLuxPropLoaderRs::LoadVariables(iLuxProp *apProp, cXmlElement *apRootElem)
 		pProp->mSlideData.mfSlideSpeedFactor = vData[2];
 		pProp->mSlideData.mfSlideThrowImpulse = vData[3];
 	}
-	else if(pProp->IsJoint() || mPropType == eLuxPropType_Chest)
+	else if(pProp->IsJoint() || mPropType == eLuxPropType_Chest || mPropType == eLuxPropType_SwingDoor)
 	{
 		iLuxInteractData_RotateBase *pData = pProp->GetMoveBaseData();
 		pData->mfMoveMaxSpeed = vData[0];
 		pData->mfMoveSlowDownFactor = vData[1];
 		pData->mfMoveSpeedFactor = vData[2];
 		pData->mfMoveThrowImpulse = vData[3];
+	}
+	if(mPropType == eLuxPropType_Lamp)
+	{
+		OhplGa4Grab g;
+		ohpl_prs_grab(pProp->mpRs, &g);
+		cLuxInteractData_Grab &grab = pProp->mGrabData;
+		grab.mbGrabUseDepth = g.use_depth;
+		grab.mfGrabDepth = g.depth;
+		grab.mfGrabDepthInc = g.depth_inc;
+		grab.mfGrabMinDepth = g.min_depth;
+		grab.mfGrabMaxDepth = g.max_depth;
+		grab.mvGrabPositionOffset = cVector3f(g.position_offset[0], g.position_offset[1], g.position_offset[2]);
+		grab.mvGrabRotationOffset = cVector3f(g.rotation_offset[0], g.rotation_offset[1], g.rotation_offset[2]);
+		grab.mfGrabThrowImpulse = g.throw_impulse;
+		grab.mbGrabUseOffset = g.use_offset;
+		grab.mfGrabMassMul = g.mass_mul;
+		grab.mfForceMul = g.force_mul;
+		grab.mfTorqueMul = g.torque_mul;
+		grab.mbUseRotation = g.use_rotation;
 	}
 	if(mPropType == eLuxPropType_MoveObject)
 	{
@@ -1914,7 +1937,18 @@ void cLuxPropLoaderRs::LoadInstanceVariables(iLuxProp *apProp, cResourceVarsObje
 	cLuxPropRs *pProp = static_cast<cLuxPropRs*>(apProp);
 	OhplGa4VarsAdapter vars(apInstanceVars);
 	OhplGa4Run run(pProp);
-	ohpl_prs_load_instance(pProp->mpRs, vars.Vars(), run.Host(), run.Sink());
+	if(mPropType == eLuxPropType_SwingDoor)
+	{
+		ohpl_prs_sd_load_instance(pProp->mpRs, vars.Vars(), (int)pProp->mvJoints.size(), run.Sink());
+		return;
+	}
+	if(mPropType == eLuxPropType_Lamp)
+	{
+		OhplGa4EffectsIn env = pProp->Ga4EffectsEnv(true, false);
+		ohpl_prs_lamp_load_instance(pProp->mpRs, vars.Vars(), &pProp->Base(), &env, pProp->Ga4Lights(), pProp->Ga4LightNum(), run.Sink());
+		return;
+	}
+	ohpl_prs_load_instance(pProp->mpRs, vars.Vars(), run.Sink());
 }
 
 //-----------------------------------------------------------------------
@@ -1922,22 +1956,16 @@ void cLuxPropLoaderRs::LoadInstanceVariables(iLuxProp *apProp, cResourceVarsObje
 cLuxPropRs::cLuxPropRs(const tString &asName, int alID, cLuxMap *apMap, eLuxPropType aPropType) : iLuxProp(asName, alID, apMap, aPropType)
 {
 	mpRs = ohpl_prs_new(OhplPropRsKind(aPropType));
-	mpHingeJoint = NULL;
-	mpSliderJoint = NULL;
-	mpJointBody = NULL;
 	mpMessageCallback = aPropType == eLuxPropType_Chest ? hplNew(cLuxChestMessageCallback, (this)) : NULL;
-	mRotatePid.SetErrorNum(10);
-	mRotatePid.p = 10.0f;
-	mRotatePid.i = 0.0f;
-	mRotatePid.d = aPropType == eLuxPropType_Wheel ? 0.5f : 1.0f;
-	mAutoMovePid.SetErrorNum(10);
-	mAutoMovePid.p = 40.0f;
-	mAutoMovePid.i = 0.0f;
-	mAutoMovePid.d = 0.0f;//Derative fucks up big time.. so skip!
+	for(int i=0; i<3; ++i) mpDamageMeshEntity[i] = NULL;
 }
 
 cLuxPropRs::~cLuxPropRs()
 {
+	for(int i=1; i<3; ++i)
+	{
+		if(mpDamageMeshEntity[i]) mpWorld->DestroyMeshEntity(mpDamageMeshEntity[i]);
+	}
 	if(mpMessageCallback) hplDelete(mpMessageCallback);
 	ohpl_prs_free(mpRs);
 }
@@ -1965,12 +1993,53 @@ bool cLuxPropRs::IsJoint()
 bool cLuxPropRs::CanInteract(iPhysicsBody *apBody)
 {
 	if(GetPropType() == eLuxPropType_MoveObject) return GetInteractCallback()!="";
+	if(GetPropType() == eLuxPropType_SwingDoor) return ohpl_prs_sd_can_interact(mpRs, apBody->GetMass(), GetMap()->BodyIsInDetachableStickyArea(apBody));
+	if(GetPropType() == eLuxPropType_Lamp) return ohpl_prs_lamp_can_interact(mpRs, GetInteractCallback() != "");
 	return ohpl_prs_can_interact(mpRs, apBody ? apBody->GetMass() : 0.0f, GetDestroyMe());
 }
 
 bool cLuxPropRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 {
 	if(GetPropType() == eLuxPropType_MoveObject) return GetInteractCallback()!="";
+	if(GetPropType() == eLuxPropType_SwingDoor)
+	{
+		if(ohpl_prs_sd_get(mpRs, kOhplPrsSdUpdating)) return true;
+		if(apBody->GetMass()==0 && ohpl_prs_flag(mpRs, 0))
+		{
+			for(size_t i=0; i<mvBodies.size(); ++i)
+			{
+				if(mvBodies[i]->GetMass() > 0)
+				{
+					apBody = mvBodies[i];
+					break;
+				}
+			}
+		}
+		if(ohpl_prs_sd_owns_body(mpRs, (size_t)apBody) == false) Error("Could not find swing door data for body '%s'\n", apBody->GetName().c_str());
+		GetMap()->DetachBodyFromStickyArea(apBody);
+		OhplGa4Run run(this);
+		if(ohpl_prs_sd_interact(mpRs, (int)mvJoints.size(), S().show_hints, run.Sink()))
+			gpBase->mpHintHandler->Add("EntitySwingDoor", kTranslate("Hints", "EntitySwingDoor"), 0);
+		cLuxPlayerStateVars::SetupInteraction(apBody, avPos);
+		gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractSwingDoor);
+		return true;
+	}
+	if(GetPropType() == eLuxPropType_Lamp)
+	{
+		if(ohpl_prs_lamp_get(mpRs, kOhplPrsLampLit)) return true;
+		if(gpBase->mpPlayer->GetTinderboxes()<=0)
+		{
+			gpBase->mpMessageHandler->SetMessage(kTranslate("Game","NoMoreTinderboxes"), 0);
+			return false;
+		}
+		float fSanityAdd = ohpl_ga4_lamp_sanity_add(gpBase->mpPlayer->GetSanity(), gpBase->mpGlobalDataHandler->GetLightLampMinSanityIncrease(), gpBase->mpGlobalDataHandler->GetLightLampMaxSanityIncrease());
+		gpBase->mpPlayer->AddSanity(fSanityAdd, false);
+		gpBase->mpPlayer->AddTinderboxes(-1);
+		gpBase->mpHelpFuncs->PlayGuiSoundData("ui_use_tinderbox", eSoundEntryType_Gui);
+		RunCallbackFunc("OnIgnite");
+		SetLit(true, true);
+		return true;
+	}
 	if(GetPropType() == eLuxPropType_Chest)
 	{
 		const int lCoinsNeeded = ChestCoinsNeeded();
@@ -1995,7 +2064,7 @@ bool cLuxPropRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 		bool bPickMoving = apBody->GetMass()==0 && ohpl_prs_flag(mpRs, 0);
 		if(bPickMoving)
 		{
-			if(GetPropType() == eLuxPropType_Wheel) apBody = mpJointBody;
+			if(GetPropType() == eLuxPropType_Wheel) apBody = (iPhysicsBody*)ohpl_prs_joint_body(mpRs);
 			else
 			{
 				for(size_t i=0; i<mvBodies.size(); ++i)
@@ -2009,7 +2078,7 @@ bool cLuxPropRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 			}
 		}
 		OhplGa4Run run(this);
-		bool bHint = ohpl_prs_joint_interact(mpRs, S().show_hints, run.Host(), run.Sink());
+		bool bHint = ohpl_prs_joint_interact(mpRs, S().show_hints, run.Sink());
 		switch(GetPropType())
 		{
 		case eLuxPropType_Lever:
@@ -2024,9 +2093,9 @@ bool cLuxPropRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 		cLuxPlayerStateVars::SetupInteraction(apBody, avPos);
 		switch(GetPropType())
 		{
-		case eLuxPropType_Lever: gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractLever); mRotatePid.Reset(); break;
+		case eLuxPropType_Lever: gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractLever); ohpl_prs_pid_reset(mpRs, false); break;
 		case eLuxPropType_Wheel: gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractWheel); break;
-		default: gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractSlide); mAutoMovePid.Reset();
+		default: gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractSlide); ohpl_prs_pid_reset(mpRs, true);
 		}
 		return true;
 	}
@@ -2047,6 +2116,15 @@ bool cLuxPropRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 
 eLuxFocusCrosshair cLuxPropRs::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
+	if(GetPropType() == eLuxPropType_Lamp)
+	{
+		switch(ohpl_prs_lamp_crosshair(mpRs, GetCustomFocusCrossHair()==eLuxFocusCrosshair_Default, GetInteractCallback() != ""))
+		{
+		case 1: return GetCustomFocusCrossHair();
+		case 2: return eLuxFocusCrosshair_Ignite;
+		}
+		return eLuxFocusCrosshair_Default;
+	}
 	int lKind = ohpl_prs_crosshair(mpRs);
 	if(lKind == 3) return eLuxFocusCrosshair_Pick;
 	if(lKind == 4) return eLuxFocusCrosshair_LevelDoor;
@@ -2059,6 +2137,10 @@ tWString cLuxPropRs::GetFocusText()
 	OhplA5OilHost host = { this, &HostHardMode, &HostLampOil, &HostTotalOil };
 	switch(GetPropType())
 	{
+	case eLuxPropType_Lamp:
+		if(CanInteract(GetMainBody()) && ohpl_prs_lamp_get(mpRs, kOhplPrsLampLit) == 0)
+			return _W("x ") + cString::ToStringW(gpBase->mpPlayer->GetTinderboxes());
+		return _W("");
 	case eLuxPropType_Chest:
 		if(GetLocked()) return _W("Locked. Costs ")+cString::ToStringW(ChestCoinsNeeded())+_W(" Thalers to open.");
 		return _W("");
@@ -2080,6 +2162,22 @@ tWString cLuxPropRs::GetFocusText()
 
 void cLuxPropRs::OnSetupAfterLoad(cWorld *apWorld)
 {
+	if(GetPropType() == eLuxPropType_SwingDoor)
+	{
+		std::vector<size_t> vJoints, vBodies;
+		for(size_t i=0; i<mvJoints.size(); ++i) vJoints.push_back((size_t)mvJoints[i]);
+		for(size_t i=0; i<mvBodies.size(); ++i) vBodies.push_back((size_t)mvBodies[i]);
+		ohpl_prs_sd_setup(mpRs, vJoints.empty() ? NULL : &vJoints[0], (int)vJoints.size(), vBodies.empty() ? NULL : &vBodies[0], (int)vBodies.size());
+		SetupDamageMeshes(apWorld);
+		return;
+	}
+	if(GetPropType() == eLuxPropType_Lamp)
+	{
+		std::vector<size_t> vLights;
+		for(size_t i=0; i<mvLights.size(); ++i) vLights.push_back((size_t)static_cast<iEntity3D*>(mvLights[i]));
+		ohpl_prs_lamp_hw(mpRs, vLights.empty() ? NULL : &vLights[0], (int)vLights.size(), mvEffectLightData.empty() ? NULL : mvEffectLightData[0].mOnColor.v, &Base());
+		return;
+	}
 	if(GetPropType() == eLuxPropType_MoveObject)
 	{
 		iPhysicsBody *pBody = GetMainBody();
@@ -2119,23 +2217,22 @@ void cLuxPropRs::OnSetupAfterLoad(cWorld *apWorld)
 		return;
 	}
 	OhplGa4Run run(this);
-	if(bSlider)
-	{
-		mpSliderJoint = static_cast<iPhysicsJointSlider*>(pJoint);
-		mpJointBody = mpSliderJoint->GetChildBody();
-		ohpl_prs_setup(mpRs, mpSliderJoint->GetMinDistance(), mpSliderJoint->GetMaxDistance(), run.Sink());
-		return;
-	}
-	mpHingeJoint = static_cast<iPhysicsJointHinge*>(pJoint);
-	mpJointBody = mpHingeJoint->GetChildBody();
-	if(GetPropType() == eLuxPropType_Wheel || ohpl_prs_flag(mpRs, 1))
-		mpJointBody->SetGravity(false);
-	ohpl_prs_setup(mpRs, mpHingeJoint->GetMinAngle(), mpHingeJoint->GetMaxAngle(), run.Sink());
+	ohpl_prs_joint_setup(mpRs, (size_t)pJoint, run.Sink());
 }
 
 void cLuxPropRs::UpdatePropSpecific(float afTimeStep)
 {
 	OhplGa4Run run(this);
+	if(GetPropType() == eLuxPropType_SwingDoor)
+	{
+		ohpl_prs_sd_update(mpRs, (int)mvJoints.size(), afTimeStep, IsInteractedWith(), run.Sink());
+		return;
+	}
+	if(GetPropType() == eLuxPropType_Lamp)
+	{
+		if(ohpl_prs_lamp_get(mpRs, kOhplPrsLampConnSetup) == 0) SetupLampLightConnection();
+		return;
+	}
 	if(GetPropType() == eLuxPropType_MoveObject)
 	{
 		tString sArea = RsStr(kOhplPrsMoveArea);
@@ -2157,7 +2254,7 @@ void cLuxPropRs::UpdatePropSpecific(float afTimeStep)
 	}
 	if(IsJoint())
 	{
-		ohpl_prs_joint_update(mpRs, afTimeStep, IsInteractedWith(), run.Host(), run.Sink());
+		ohpl_prs_joint_update(mpRs, afTimeStep, IsInteractedWith(), run.Sink());
 		return;
 	}
 	if(GetPropType() == eLuxPropType_Item)
@@ -2194,6 +2291,19 @@ float cLuxPropRs::OnInteractDebugDraw(cGuiSet *apSet,iFontData *apFont, float af
 
 void cLuxPropRs::OnConnectionStateChange(iLuxEntity *apEntity, int alState)
 {
+	if(GetPropType() == eLuxPropType_SwingDoor)
+	{
+		OhplGa4Run run(this);
+		ohpl_prs_sd_conn(mpRs, (int)mvJoints.size(), alState, run.Sink());
+		return;
+	}
+	if(GetPropType() == eLuxPropType_Lamp)
+	{
+		OhplGa4EffectsIn env = Ga4EffectsEnv(true, true);
+		OhplGa4Run run(this);
+		ohpl_prs_lamp_conn_state(mpRs, &Base(), &env, Ga4Lights(), Ga4LightNum(), alState, run.Sink());
+		return;
+	}
 	if(GetPropType() == eLuxPropType_MoveObject)
 	{
 		OhplGa4Run run(this);
@@ -2206,7 +2316,7 @@ void cLuxPropRs::OnConnectionStateChange(iLuxEntity *apEntity, int alState)
 		return;
 	}
 	OhplGa4Run run(this);
-	ohpl_prs_conn(mpRs, alState, run.Host(), run.Sink());
+	ohpl_prs_conn(mpRs, alState, run.Sink());
 }
 
 //-----------------------------------------------------------------------
@@ -2230,7 +2340,7 @@ void cLuxPropRs::SetCanBeSwitchedOff(bool abX)
 void cLuxPropRs::SetStuckState(int alState, bool abEffects)
 {
 	OhplGa4Run run(this);
-	ohpl_prs_set_stuck(mpRs, alState, abEffects, run.Host(), run.Sink());
+	ohpl_prs_set_stuck(mpRs, alState, abEffects, run.Sink());
 }
 
 void cLuxPropRs::SetInteractionDisablesStuck(bool abX)
@@ -2297,6 +2407,12 @@ void cLuxPropRs::OnStartMove()
 
 void cLuxPropRs::SetLocked(bool abLocked, bool abEffects)
 {
+	if(GetPropType() == eLuxPropType_SwingDoor)
+	{
+		OhplGa4Run run(this);
+		ohpl_prs_sd_set_locked(mpRs, (int)mvJoints.size(), abLocked, abEffects, run.Sink());
+		return;
+	}
 	if(GetPropType() != eLuxPropType_Chest)
 	{
 		ohpl_prs_door_set_locked(mpRs, abLocked);
@@ -2310,7 +2426,301 @@ void cLuxPropRs::SetLocked(bool abLocked, bool abEffects)
 
 bool cLuxPropRs::GetLocked()
 {
+	if(GetPropType() == eLuxPropType_SwingDoor) return ohpl_prs_sd_get(mpRs, kOhplPrsSdLocked) != 0;
 	return ohpl_prs_door_locked(mpRs);
+}
+
+void cLuxPropRs::SetClosed(bool abClosed, bool abEffects)
+{
+	OhplGa4Run run(this);
+	ohpl_prs_sd_set_closed(mpRs, (int)mvJoints.size(), abClosed, abEffects, run.Sink());
+}
+
+bool cLuxPropRs::GetClosed(){ return ohpl_prs_sd_get(mpRs, kOhplPrsSdClosed) != 0; }
+int cLuxPropRs::GetDoorState(){ return ohpl_prs_sd_state(mpRs); }
+void cLuxPropRs::SetDisableAutoClose(bool abX){ ohpl_prs_sd_set(mpRs, kOhplPrsSdAutoCloseOff, abX); }
+bool cLuxPropRs::GetDisableAutoClose(){ return ohpl_prs_sd_get(mpRs, kOhplPrsSdAutoCloseOff) != 0; }
+bool cLuxPropRs::IsBroken(){ return ohpl_prs_sd_get(mpRs, kOhplPrsSdBroken) != 0; }
+
+void cLuxPropRs::SetCurrentDamageLevel(int alX)
+{
+	OhplGa4Run run(this);
+	ohpl_prs_sd_damage_level(mpRs, alX, run.Sink());
+}
+
+void cLuxPropRs::SetOpenAmount(float afOpenAmount, float afDuration, bool abGoTowardsMaxAngle)
+{
+	OhplGa4Run run(this);
+	ohpl_prs_sd_open_amount(mpRs, (int)mvJoints.size(), afOpenAmount, afDuration, abGoTowardsMaxAngle, run.Sink());
+}
+
+cMeshEntity* cLuxPropRs::GetEffectMeshEntity()
+{
+	if(GetPropType() != eLuxPropType_SwingDoor) return mpMeshEntity;
+	int lMesh = ohpl_prs_sd_get(mpRs, kOhplPrsSdMesh);
+	return lMesh < 0 ? NULL : mpDamageMeshEntity[lMesh];
+}
+
+void cLuxPropRs::ImplementedOnSetActive(bool abX)
+{
+	if(GetPropType() != eLuxPropType_SwingDoor) return;
+	for(int i=0; i<3; ++i)
+	{
+		if(mpDamageMeshEntity[i])
+		{
+			bool bActive = abX ? ohpl_prs_sd_get(mpRs, kOhplPrsSdMesh)==i : false;
+			mpDamageMeshEntity[i]->SetVisible(bActive);
+			mpDamageMeshEntity[i]->SetActive(bActive);
+		}
+	}
+}
+
+void cLuxPropRs::OnHealthChange()
+{
+	if(GetPropType() != eLuxPropType_SwingDoor) return;
+	bool bHasMain = false;
+	for(size_t i=0; i<mvBodies.size(); ++i)
+	{
+		if(mvBodies[i]->GetMass()!=0) bHasMain = true;
+	}
+	OhplGa4Run run(this);
+	ohpl_prs_sd_health(mpRs, S().health, bHasMain, run.Sink());
+}
+
+void cLuxPropRs::OnResetProperties()
+{
+	if(GetPropType() != eLuxPropType_SwingDoor) return;
+	{
+		OhplGa4Run run(this);
+		ohpl_prs_sd_reset(mpRs, (int)mvJoints.size(), run.Sink());
+	}
+	SetDoorBodiesActive(true);
+}
+
+void cLuxPropRs::SetDoorBodiesActive(bool abActive)
+{
+	for(size_t i=0; i<mvBodies.size(); ++i)
+	{
+		iPhysicsBody *pBody = mvBodies[i];
+		if(pBody->GetMass()==0) continue;
+		pBody->SetActive(abActive);
+		cEntity3DIterator entIt = pBody->GetChildIterator();
+		while(entIt.HasNext())
+		{
+			iEntity3D *pEntity = entIt.Next();
+			for(int j=0; j<mpMeshEntity->GetSubMeshEntityNum(); ++j)
+			{
+				cSubMeshEntity *pMeshEnt = mpMeshEntity->GetSubMeshEntity(j);
+				if((iEntity3D*)pMeshEnt == pEntity)
+				{
+					pMeshEnt->SetActive(abActive);
+					pMeshEnt->SetVisible(abActive);
+				}
+			}
+		}
+	}
+}
+
+void cLuxPropRs::SetupDamageMeshes(cWorld *apWorld)
+{
+	iPhysicsBody *pDynBody = NULL;
+	for(size_t i=0; i<mvBodies.size(); ++i)
+	{
+		if(mvBodies[i]->GetMass()!=0)
+		{
+			pDynBody = mvBodies[i];
+			break;
+		}
+	}
+	cMatrixf mtxInvDynBody = pDynBody ? cMath::MatrixInverse(pDynBody->GetLocalMatrix()) : cMatrixf::Identity;
+	cMeshManager *pMeshManager = gpBase->mpEngine->GetResources()->GetMeshManager();
+	mpDamageMeshEntity[0] = mpMeshEntity;
+	for(int i=0; i<2; ++i)
+	{
+		tString sMesh = RsStr(kOhplPrsSdDamageMesh1 + i);
+		if(sMesh=="") continue;
+		cMesh *pMesh = pMeshManager->CreateMesh(sMesh);
+		if(pMesh==NULL)
+		{
+			Error("Could not load damage mesh '%s' for '%s'\n", sMesh.c_str(), Str(kOhplA5eStr_FileName).c_str());
+			continue;
+		}
+		cMeshEntity *pDamageEntity = apWorld->CreateMeshEntity(GetName()+"damage"+cString::ToString(i+1),pMesh);
+		pDamageEntity->SetMatrix(mpMeshEntity->GetLocalMatrix());
+		for(int sub=0; sub < pDamageEntity->GetSubMeshEntityNum(); ++sub)
+		{
+			cSubMeshEntity *pDamSubEnt = pDamageEntity->GetSubMeshEntity(sub);
+			int lIdx = mpMeshEntity->GetMesh()->GetSubMeshIndex(pDamSubEnt->GetSubMesh()->GetName());
+			if(lIdx < 0)
+			{
+				if(pDynBody)
+				{
+					cMatrixf mtxWorld = cMath::MatrixMul(OnLoadTransformRef(), pDamSubEnt->GetLocalMatrix());
+					pDamSubEnt->SetMatrix(cMath::MatrixMul(mtxInvDynBody, mtxWorld));
+					pDynBody->AddChild(pDamSubEnt);
+				}
+				continue;
+			}
+			cSubMeshEntity *pBaseSubEnt = mpMeshEntity->GetSubMeshEntity(lIdx);
+			pDamSubEnt->SetMatrix(pBaseSubEnt->GetLocalMatrix());
+			if(pBaseSubEnt->GetEntityParent()) pBaseSubEnt->GetEntityParent()->AddChild(pDamSubEnt);
+		}
+		pDamageEntity->SetVisible(false);
+		pDamageEntity->SetActive(false);
+		mpDamageMeshEntity[i+1] = pDamageEntity;
+	}
+}
+
+void cLuxPropRs::SetLit(bool abX, bool abUseEffects)
+{
+	OhplGa4EffectsIn env = Ga4EffectsEnv(abX, abUseEffects);
+	OhplGa4Run run(this);
+	ohpl_prs_lamp_set_lit(mpRs, &Base(), &env, Ga4Lights(), Ga4LightNum(), abX, abUseEffects, run.Sink());
+}
+
+bool cLuxPropRs::GetLit(){ return ohpl_prs_lamp_get(mpRs, kOhplPrsLampLit) != 0; }
+bool cLuxPropRs::CanBeIgnitByPlayer(){ return ohpl_prs_lamp_can_ignite(mpRs); }
+void cLuxPropRs::SetCanBeLitByPlayer(bool abX){ ohpl_prs_lamp_set(mpRs, kOhplPrsLampCanBeLit, abX); }
+
+void cLuxPropRs::FadeTo(float afR, float afG, float afB, float afA, float afRadius, float afTime)
+{
+	const float vWanted[4] = { afR, afG, afB, afA };
+	OhplGa4Run run(this);
+	ohpl_prs_lamp_fade(mpRs, vWanted, afRadius, afTime, run.Sink());
+}
+
+void cLuxPropRs::SetupSaveData(iLuxEntity_SaveData *apSaveData)
+{
+	super_class::SetupSaveData(apSaveData);
+	if(GetPropType() == eLuxPropType_Lamp) SetupLampLightConnection();
+}
+
+void cLuxPropRs::SetupLampLightConnection()
+{
+	tString sLight = RsStr(0);
+	if(sLight != "")
+	{
+		iLight *pConnectionLight = NULL;
+		cLightListIterator lightIt = mpWorld->GetLightIterator();
+		while(lightIt.HasNext())
+		{
+			iLight *pLight = lightIt.Next();
+			if(pLight->GetEntityParent() == NULL && pLight->GetName() == sLight)
+			{
+				pConnectionLight = pLight;
+				break;
+			}
+		}
+		if(pConnectionLight)
+		{
+			void *pConn = GetMap()->AddLampLightConnection(mpRs, pConnectionLight, ohpl_prs_lamp_amount(mpRs), ohpl_prs_lamp_get(mpRs, kOhplPrsLampUseOnColor) != 0, ohpl_prs_lamp_get(mpRs, kOhplPrsLampUseSpec) != 0);
+			ohpl_prs_lamp_set_conn(mpRs, (OhplLampConn*)pConn);
+		}
+		else
+		{
+			Error("Light '%s' that is connected to lamp '%s' does not exist!\n", sLight.c_str(), GetName().c_str());
+		}
+	}
+	ohpl_prs_lamp_set(mpRs, kOhplPrsLampConnSetup, true);
+}
+
+bool cLuxPropRs::Ga4DoorOp(const OhplGa4Op &aOp)
+{
+	switch(aOp.code)
+	{
+	case kOhplGa4Op_PlaySound:
+		{
+			static const char *vName[] = {"CloseOn", "CloseOff", "LockedOn", "LockedOff", "InteractLocked"};
+			if(aOp.i >= 0 && aOp.i < 5) PlaySound(vName[aOp.i], RsStr(aOp.i), true, true);
+		}
+		return true;
+	case kOhplGa4Op_DoorDamageLevel:
+		for(int i=0; i<3; ++i)
+		{
+			if(mpDamageMeshEntity[i])
+			{
+				bool bActive = aOp.i==i;
+				mpDamageMeshEntity[i]->SetVisible(bActive);
+				mpDamageMeshEntity[i]->SetActive(bActive);
+			}
+		}
+		return true;
+	case kOhplGa4Op_DoorDisableBodies:
+		SetDoorBodiesActive(false);
+		return true;
+	case kOhplGa4Op_DoorBrokenEntity:
+		{
+			iPhysicsBody *pMainBody = NULL;
+			int lMainBodyIdx = -1;
+			for(size_t i=0; i<mvBodies.size(); ++i)
+			{
+				if(mvBodies[i]->GetMass()!=0)
+				{
+					pMainBody = mvBodies[i];
+					lMainBodyIdx = (int)i;
+				}
+			}
+			tString sBroken = RsStr(kOhplPrsSdBrokenEntity);
+			if(pMainBody && sBroken != "")
+			{
+				cMatrixf mtxInvLocalBody = cMath::MatrixInverse(mvBodyExtraData[lMainBodyIdx].m_mtxLocalTransform);
+				cMatrixf mtxEntity = cMath::MatrixMul(pMainBody->GetLocalMatrix(), mtxInvLocalBody);
+				GetMap()->ResetLatestEntity();
+				GetMap()->CreateEntity(GetName() + "_broken", sBroken, mtxEntity, OnLoadScaleRef());
+				iLuxEntity *pEntity = GetMap()->GetLatestEntity();
+				if(pEntity && pEntity->GetEntityType() == eLuxEntityType_Prop)
+				{
+					ohpl_prs_sd_set(mpRs, kOhplPrsSdBrokenId, pEntity->GetID());
+					iLuxProp *pProp = static_cast<iLuxProp*>(pEntity);
+					for(int i=0; i< pProp->GetBodyNum(); ++i)
+					{
+						iPhysicsBody *pNewBody = pProp->GetBody(i);
+						cVector3f vNewBodyCenter = cMath::MatrixMul(pNewBody->GetLocalMatrix(), pNewBody->GetMassCentre());
+						cVector3f vMainVel = pMainBody->GetLinearVelocity();
+						cVector3f vOrigin = mtxEntity.GetTranslation();
+						cVector3f vImpulse;
+						ohpl_ga4_break_impulse(vNewBodyCenter.v, vOrigin.v, ohpl_prs_sd_break_impulse(mpRs), vMainVel.v, vImpulse.v);
+						pNewBody->AddImpulse(vImpulse);
+					}
+				}
+			}
+		}
+		return true;
+	case kOhplGa4Op_RunBreakCallback:
+		RunCallbackFunc("Break");
+		return true;
+	case kOhplGa4Op_DoorDestroyBroken:
+		{
+			iLuxEntity *pEntity = GetMap()->GetEntityByID(aOp.i);
+			if(pEntity) GetMap()->DestroyEntity(pEntity);
+		}
+		return true;
+	case kOhplGa4Op_DoorEffects:
+		{
+			iPhysicsBody *pMainBody = NULL;
+			for(size_t i=0; i<mvBodies.size(); ++i)
+			{
+				if(mvBodies[i]->GetMass()!=0) pMainBody = mvBodies[i];
+			}
+			tString sSound = RsStr(aOp.i==2 ? kOhplPrsSdBreakSound : kOhplPrsSdDamageSound);
+			tString sPS = RsStr(aOp.i==2 ? kOhplPrsSdBreakPs : kOhplPrsSdDamagePs);
+			if(pMainBody)
+			{
+				if(sSound != "")
+				{
+					cSoundEntity *pSound = mpWorld->CreateSoundEntity(GetName() + "_BreakSound", sSound, true);
+					if(pSound) pSound->SetPosition(pMainBody->GetLocalPosition());
+				}
+				if(sPS != "")
+				{
+					cParticleSystem *pPS = mpWorld->CreateParticleSystem(GetName() + "_BreakPS", sPS,1);
+					if(pPS) pPS->SetMatrix(pMainBody->GetLocalMatrix());
+				}
+			}
+		}
+		return true;
+	}
+	return false;
 }
 
 void cLuxPropRs::SetLockedSound(const tString& asSound)
@@ -2397,32 +2807,9 @@ bool cLuxPropRs::HostIllumination(void *apCtx, float *apOut)
 
 //-----------------------------------------------------------------------
 
-void cLuxPropRs::Ga4Hinge(int alIdx, OhplGa4Hinge *apOut)
-{
-	apOut->angle = mpHingeJoint->GetAngle();
-	apOut->min_angle = mpHingeJoint->GetMinAngle();
-	apOut->max_angle = mpHingeJoint->GetMaxAngle();
-	cVector3f vPin = mpHingeJoint->GetPinDir();
-	cVector3f vPivot = mpHingeJoint->GetPivotPoint();
-	cVector3f vAngVel = mpJointBody->GetAngularVelocity();
-	memcpy(apOut->pin_dir, vPin.v, sizeof(apOut->pin_dir));
-	memcpy(apOut->pivot, vPivot.v, sizeof(apOut->pivot));
-	memcpy(apOut->child, mpJointBody->GetLocalMatrix().v, sizeof(apOut->child));
-	memcpy(apOut->child_ang_vel, vAngVel.v, sizeof(apOut->child_ang_vel));
-}
-
-void cLuxPropRs::Ga4Slider(OhplGa4Slider *apOut)
-{
-	cVector3f vPin = mpSliderJoint->GetPinDir();
-	cVector3f vVel = mpSliderJoint->GetChildBody()->GetLinearVelocity();
-	apOut->distance = mpSliderJoint->GetDistance();
-	memcpy(apOut->pin_dir, vPin.v, sizeof(apOut->pin_dir));
-	memcpy(apOut->child_lin_vel, vVel.v, sizeof(apOut->child_lin_vel));
-	apOut->child_mass = mpJointBody->GetMass();
-}
-
 void cLuxPropRs::Ga4ApplyOp(const OhplGa4Op &aOp)
 {
+	if(GetPropType() == eLuxPropType_SwingDoor && Ga4DoorOp(aOp)) return;
 	const bool bMulti = GetPropType() == eLuxPropType_MultiSlider;
 	switch(aOp.code)
 	{
@@ -2513,28 +2900,8 @@ void cLuxPropRs::Ga4ApplyOp(const OhplGa4Op &aOp)
 	case kOhplGa4cOp_ItemFlash:
 		gpBase->mpEffectRenderer->AddFlashObject(mpMeshEntity->GetSubMeshEntity(aOp.i), aOp.f[0]);
 		break;
-	case kOhplGa4Op_HingeMin:
-		mpHingeJoint->SetMinAngle(aOp.f[0]);
-		break;
-	case kOhplGa4Op_HingeMax:
-		mpHingeJoint->SetMaxAngle(aOp.f[0]);
-		break;
-	case kOhplGa4Op_HingeSticky:
-		mpHingeJoint->SetStickyMinLimit(aOp.j != 0);
-		mpHingeJoint->SetStickyMaxLimit(aOp.j != 0);
-		break;
-	case kOhplGa4Op_BodyAngVel:
-		mpJointBody->SetAngularVelocity(cVector3f(aOp.v[0], aOp.v[1], aOp.v[2]));
-		break;
-	case kOhplGa4Op_PidReset:
-		mRotatePid.Reset();
-		break;
-	case kOhplGa4Op_PidTorque:
-		{
-			cVector3f vTorque = mRotatePid.Output(cVector3f(aOp.v[0], aOp.v[1], aOp.v[2]), aOp.f[0]);
-			vTorque = cMath::MatrixMul(mpJointBody->GetInertiaMatrix(), vTorque);
-			mpJointBody->AddTorque(vTorque);
-		}
+	case kOhplGa4Op_LampLightVisible:
+		mvLights[aOp.i]->SetVisible(true);
 		break;
 	case kOhplGa4Op_PlaySound:
 		PlaySound(tString(OhplPropRsName(GetPropType())) + "Stuck", RsStr(bMulti ? kOhplPrsStrMultiStuck : kOhplPrsStrStuck), true, true);
@@ -2546,31 +2913,15 @@ void cLuxPropRs::Ga4ApplyOp(const OhplGa4Op &aOp)
 			if(sSound != "")
 			{
 				cSoundEntity *pSound = GetMap()->GetWorld()->CreateSoundEntity(tString(OhplPropRsName(GetPropType())) + "Sound", sSound, true);
-				if(pSound) pSound->SetPosition(mpHingeJoint->GetPivotPoint());
+				if(pSound) pSound->SetPosition(cVector3f(aOp.v[0], aOp.v[1], aOp.v[2]));
 			}
-		}
-		break;
-	case kOhplGa4Op_SliderMin:
-		mpSliderJoint->SetMinDistance(aOp.f[0]);
-		break;
-	case kOhplGa4Op_SliderMax:
-		mpSliderJoint->SetMaxDistance(aOp.f[0]);
-		break;
-	case kOhplGa4Op_SliderWake:
-		mpJointBody->Enable();
-		break;
-	case kOhplGa4Op_SliderForce:
-		{
-			float fForceSize = mAutoMovePid.Output(aOp.f[0], aOp.f[1]);
-			fForceSize *= mpJointBody->GetMass();
-			mpJointBody->AddForce(cVector3f(aOp.v[0], aOp.v[1], aOp.v[2])*fForceSize);
 		}
 		break;
 	case kOhplGa4Op_ChangeSound:
 		if(aOp.j && RsStr(kOhplPrsStrChangeSound) != "")
 		{
 			cSoundEntity *pSound = GetMap()->GetWorld()->CreateSoundEntity("MultiSliderSound", RsStr(kOhplPrsStrChangeSound), true);
-			if(pSound) pSound->SetPosition(mpJointBody->GetLocalPosition());
+			if(pSound) pSound->SetPosition(cVector3f(aOp.v[0], aOp.v[1], aOp.v[2]));
 		}
 		break;
 	case kOhplGa4Op_RunChangeCallback:
@@ -2597,6 +2948,8 @@ kSerializeRustClassP(cLuxProp_LevelDoor_SaveData, iLuxProp_SaveData)
 kSerializeRustClassP(cLuxProp_Chest_SaveData, iLuxProp_SaveData)
 kSerializeRustClassP(cLuxProp_MoveObject_SaveData, iLuxProp_SaveData)
 kSerializeRustClassP(cLuxProp_Item_SaveData, iLuxProp_SaveData)
+kSerializeRustClassP(cLuxProp_SwingDoor_SaveData, iLuxProp_SaveData)
+kSerializeRustClassP(cLuxProp_Lamp_SaveData, iLuxProp_SaveData)
 
 iLuxEntity_SaveData* cLuxPropRs::CreateSaveData()
 {
@@ -2612,6 +2965,8 @@ iLuxEntity_SaveData* cLuxPropRs::CreateSaveData()
 	case eLuxPropType_Item: return hplNew(cLuxProp_Item_SaveData, ());
 	case eLuxPropType_Chest: return hplNew(cLuxProp_Chest_SaveData, ());
 	case eLuxPropType_MoveObject: return hplNew(cLuxProp_MoveObject_SaveData, ());
+	case eLuxPropType_SwingDoor: return hplNew(cLuxProp_SwingDoor_SaveData, ());
+	case eLuxPropType_Lamp: return hplNew(cLuxProp_Lamp_SaveData, ());
 	default: return hplNew(cLuxProp_OilBarrel_SaveData, ());
 	}
 }
@@ -2648,6 +3003,18 @@ void cLuxPropRs::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 		pItem->msSubItemTypeName = RsStr(kOhplPrsItemSubType);
 		return;
 	}
+	if(GetPropType() == eLuxPropType_SwingDoor)
+	{
+		cLuxProp_SwingDoor_SaveData *pDoor = static_cast<cLuxProp_SwingDoor_SaveData*>(apSaveData);
+		if(mpDamageMeshEntity[1]) pDoor->mDamageMesh1.FromMeshEntity(mpDamageMeshEntity[1]);
+		if(mpDamageMeshEntity[2]) pDoor->mDamageMesh2.FromMeshEntity(mpDamageMeshEntity[2]);
+		return;
+	}
+	if(GetPropType() == eLuxPropType_Lamp)
+	{
+		static_cast<cLuxProp_Lamp_SaveData*>(apSaveData)->msConnectionLight = RsStr(0);
+		return;
+	}
 	if(GetPropType() != eLuxPropType_EmotionStone) return;
 	cLuxProp_EmotionStone_SaveData *pData = static_cast<cLuxProp_EmotionStone_SaveData*>(apSaveData);
 	pData->msDescCat = RsStr(kOhplPrsStrDescCat);
@@ -2665,6 +3032,22 @@ void cLuxPropRs::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 		cLuxProp_Chest_SaveData *pChest = static_cast<cLuxProp_Chest_SaveData*>(apSaveData);
 		SetLocked(pChest->mbLocked, false);
 		ohpl_prs_chest_coins(mpRs, true, pChest->mlCoinsNeeded);
+		return;
+	}
+	if(GetPropType() == eLuxPropType_SwingDoor)
+	{
+		cLuxProp_SwingDoor_SaveData *pDoor = static_cast<cLuxProp_SwingDoor_SaveData*>(apSaveData);
+		SetClosed(pDoor->mbClosed, false);
+		ohpl_prs_load(mpRs, apSaveData, 0);
+		if(mpDamageMeshEntity[1]) pDoor->mDamageMesh1.ToMeshEntity(mpDamageMeshEntity[1]);
+		if(mpDamageMeshEntity[2]) pDoor->mDamageMesh2.ToMeshEntity(mpDamageMeshEntity[2]);
+		return;
+	}
+	if(GetPropType() == eLuxPropType_Lamp)
+	{
+		ohpl_prs_load(mpRs, apSaveData, 0);
+		const tString &sLight = static_cast<cLuxProp_Lamp_SaveData*>(apSaveData)->msConnectionLight;
+		ohpl_prs_set_str(mpRs, 0, (const unsigned char*)sLight.data(), sLight.size());
 		return;
 	}
 	int lStuck = ohpl_prs_load(mpRs, apSaveData, 0);

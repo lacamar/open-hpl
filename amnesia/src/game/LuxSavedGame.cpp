@@ -24,9 +24,8 @@
 #include "LuxMapHandler.h"
 #include "LuxMap.h"
 #include "LuxEnemy.h"
-#include "LuxProp_SwingDoor.h"
+#include "LuxProp.h"
 #include "LuxProp_Object.h"
-#include "LuxProp_Lamp.h"
 #include "LuxPlayer.h"
 #include "LuxInteractConnections.h"
 
@@ -577,7 +576,7 @@ int cLuxSavedGameMap::Ga6FromCall(void *apCtx, unsigned alOp, int alA, int alB)
 			iLuxProp *pProp = GmProp(e, alA);
 			switch(pProp->GetPropType())
 			{
-			case eLuxPropType_SwingDoor: return static_cast<cLuxProp_SwingDoor*>(pProp)->GetLocked();
+			case eLuxPropType_SwingDoor: return static_cast<cLuxPropRs*>(pProp)->GetLocked();
 			case eLuxPropType_LevelDoor: return static_cast<cLuxPropRs*>(pProp)->GetLocked();
 			case eLuxPropType_Chest: return static_cast<cLuxPropRs*>(pProp)->GetLocked();
 			default: break;
@@ -589,7 +588,7 @@ int cLuxSavedGameMap::Ga6FromCall(void *apCtx, unsigned alOp, int alA, int alB)
 	case eOhplGa6Op_GmObjectHasContained:
 		return static_cast<cLuxProp_Object*>(GmProp(e, alA))->GetContainedItem() != "";
 	case eOhplGa6Op_GmLampLit:
-		return static_cast<cLuxProp_Lamp*>(GmProp(e, alA))->GetLit();
+		return static_cast<cLuxPropRs*>(GmProp(e, alA))->GetLit();
 	case eOhplGa6Op_GmAddList:
 		{
 			iLuxEntity *pEntity = e.mvEntities[alA];
@@ -936,7 +935,7 @@ int cLuxSavedGameMap::Ga6ToCall(void *apCtx, unsigned alOp, int alA, int alB)
 	case eOhplGa6Op_GmPropType:
 		return LuxPropCode(static_cast<iLuxProp*>(e.mvEntities[alA]));
 	case eOhplGa6Op_GmSetLocked:
-		static_cast<cLuxProp_SwingDoor*>(e.mvEntities[alA])->SetLocked(alB != 0, false);
+		static_cast<cLuxPropRs*>(e.mvEntities[alA])->SetLocked(alB != 0, false);
 		return 0;
 	case eOhplGa6Op_GmSetLevelDoorLocked:
 		static_cast<cLuxPropRs*>(e.mvEntities[alA])->SetLocked(alB != 0);
@@ -952,7 +951,7 @@ int cLuxSavedGameMap::Ga6ToCall(void *apCtx, unsigned alOp, int alA, int alB)
 		static_cast<cLuxPropRs*>(e.mvEntities[alA])->SetLocked(alB != 0, false);
 		return 0;
 	case eOhplGa6Op_GmSetLampLit:
-		static_cast<cLuxProp_Lamp*>(e.mvEntities[alA])->SetLit(alB != 0, false);
+		static_cast<cLuxPropRs*>(e.mvEntities[alA])->SetLit(alB != 0, false);
 		return 0;
 	case eOhplGa6Op_MapLoadedN:
 		return (int)e.mvSetup.size();

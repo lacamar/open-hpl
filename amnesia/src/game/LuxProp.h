@@ -460,8 +460,6 @@ public:
 	//////////////////////
 	//Rust replay (see OhplGa4Run)
 	virtual void Ga4ApplyOp(const OhplGa4Op &aOp);
-	virtual void Ga4Hinge(int alIdx, OhplGa4Hinge *apOut){}
-	virtual void Ga4Slider(OhplGa4Slider *apOut){}
 	virtual bool Ga4InsanityInFov(){ return false;}
 	void Ga4MovePush(const float *apAdd, float *apOut);
 	bool Ga4OutsideCollides(int alIdx);
@@ -569,8 +567,7 @@ public:
 	{
 		mSink.ctx = this; mSink.push = &Push;
 		mHost.ctx = this; mHost.move_push = &MovePush; mHost.outside_collides = &OutsideCollides;
-		mHost.insanity_in_fov = &InsanityInFov; mHost.hinge = &Hinge; mHost.slider = &Slider;
-	}
+		mHost.insanity_in_fov = &InsanityInFov;	}
 	const OhplGa4Sink *Sink() const { return &mSink; }
 	const OhplGa4Host *Host() const { return &mHost; }
 	void Finish() {}
@@ -581,8 +578,6 @@ private:
 	static void MovePush(void *c, const float *add, float *out){ Me(c)->mpProp->Ga4MovePush(add, out); }
 	static bool OutsideCollides(void *c, int i){ return Me(c)->mpProp->Ga4OutsideCollides(i); }
 	static bool InsanityInFov(void *c){ return Me(c)->mpProp->Ga4InsanityInFov(); }
-	static void Hinge(void *c, int i, OhplGa4Hinge *out){ Me(c)->mpProp->Ga4Hinge(i, out); }
-	static void Slider(void *c, OhplGa4Slider *out){ Me(c)->mpProp->Ga4Slider(out); }
 
 	iLuxProp *mpProp;
 	OhplGa4Sink mSink;
@@ -750,6 +745,44 @@ public:
 	bool mbAutoMoveReachedGoal;
 };
 
+class cLuxProp_SwingDoor_SaveData : public iLuxProp_SaveData
+{
+	kSerializableClassInit(cLuxProp_SwingDoor_SaveData)
+public:
+	bool mbLocked;
+	bool mbBroken;
+	bool mbClosed;
+
+	int mlBrokenEntityID;
+
+	bool mbDisableBreakable;
+	bool mbDisableAutoClose;
+
+	int mlCurrentMeshEntity;
+
+	float mfGoalOpenAmount;
+	bool mbOpeningTowardsMaxAngle;
+	float mfCurrentOpenAmount;
+	float mfOpenSpeed;
+	bool mbIsUpdatingOpenAmount;
+
+	cEngineMeshEntity_SaveData mDamageMesh1;
+	cEngineMeshEntity_SaveData mDamageMesh2;
+};
+
+class cLuxProp_Lamp_SaveData : public iLuxProp_SaveData
+{
+	kSerializableClassInit(cLuxProp_Lamp_SaveData)
+public:
+	bool mbLit;
+	bool mbLightConnectionSetup;
+
+	tString msConnectionLight;
+	float mfConnectionLightAmount;
+	bool mbConnectionLightUseOnColor;
+	bool mbConnectionLightUseSpec;
+};
+
 class cLuxProp_Item_SaveData : public iLuxProp_SaveData
 {
 	kSerializableClassInit(cLuxProp_Item_SaveData)
@@ -776,17 +809,20 @@ public:
 	tWString GetFocusText();
 	void OnSetupAfterLoad(cWorld *apWorld);
 	void UpdatePropSpecific(float afTimeStep);
+	void OnResetProperties();
+	void ImplementedOnSetActive(bool abX);
+	void OnHealthChange();
+	cMeshEntity* GetEffectMeshEntity();
+	cLuxInteractData_Grab* GetGrabData(){ return GetPropType() == eLuxPropType_Lamp ? &mGrabData : NULL;}
 	float OnInteractDebugDraw(cGuiSet *apSet,iFontData *apFont, float afStartY);
 	void OnConnectionStateChange(iLuxEntity *apEntity, int alState);
 	void Ga4ApplyOp(const OhplGa4Op &aOp);
-	void Ga4Hinge(int alIdx, OhplGa4Hinge *apOut);
-	void Ga4Slider(OhplGa4Slider *apOut);
 
 	cLuxInteractData_Slide* GetSlideData(){ return GetPropType() == eLuxPropType_MultiSlider ? &mSlideData : NULL;}
 	iLuxInteractData_RotateBase* GetMoveBaseData()
 	{
 		if(GetPropType() == eLuxPropType_Lever) return &mLeverData;
-		if(GetPropType() == eLuxPropType_Chest) return &mChestData;
+		if(GetPropType() == eLuxPropType_Chest || GetPropType() == eLuxPropType_SwingDoor) return &mDoorData;
 		return GetPropType() == eLuxPropType_Wheel ? static_cast<iLuxInteractData_RotateBase*>(&mWheelData) : NULL;
 	}
 
@@ -803,6 +839,22 @@ public:
 	float GetMinLimit();
 	float GetMaxLimit();
 	void SetChangeStateCallback(const tString &asCallback);
+
+	void SetClosed(bool abClosed, bool abEffects);
+	bool GetClosed();
+	int GetDoorState();
+	void SetDisableAutoClose(bool abX);
+	bool GetDisableAutoClose();
+	void SetCurrentDamageLevel(int alX);
+	bool IsBroken();
+	void SetOpenAmount(float afOpenAmount, float afDuration, bool abGoTowardsMaxAngle);
+
+	void SetLit(bool abX, bool abUseEffects);
+	bool GetLit();
+	bool CanBeIgnitByPlayer();
+	void FadeTo(float afR, float afG, float afB, float afA, float afRadius, float afTime);
+	void SetCanBeLitByPlayer(bool abX);
+	void SetupSaveData(iLuxEntity_SaveData *apSaveData);
 
 	void SetLocked(bool abLocked, bool abEffects=false);
 	void MoveToState(float afState, float afAcc, float afMaxSpeed, float afSlowdownDist, bool abResetSpeed);
@@ -832,6 +884,10 @@ public:
 private:
 	tString RsStr(int alSlot);
 	bool IsJoint();
+	void SetupLampLightConnection();
+	void SetDoorBodiesActive(bool abActive);
+	void SetupDamageMeshes(cWorld *apWorld);
+	bool Ga4DoorOp(const OhplGa4Op &aOp);
 	static bool HostHardMode(void *apCtx);
 	static float HostLampOil(void *apCtx);
 	static float HostTotalOil(void *apCtx);
@@ -840,15 +896,12 @@ private:
 	static bool HostIllumination(void *apCtx, float *apOut);
 
 	OhplPropRs *mpRs;
-	iPhysicsJointHinge *mpHingeJoint;
-	iPhysicsJointSlider *mpSliderJoint;
-	iPhysicsBody *mpJointBody;
-	cPidController<cVector3f> mRotatePid;
-	cPidController<float> mAutoMovePid;
 	cLuxInteractData_Lever mLeverData;
 	cLuxInteractData_Wheel mWheelData;
 	cLuxInteractData_Slide mSlideData;
-	cLuxInteractData_SwingDoor mChestData;
+	cLuxInteractData_SwingDoor mDoorData;
+	cLuxInteractData_Grab mGrabData;
+	cMeshEntity *mpDamageMeshEntity[3];
 	std::vector<cLuxChestJointData> mvChestJoints;
 	cLuxChestMessageCallback *mpMessageCallback;
 };

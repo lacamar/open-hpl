@@ -38,7 +38,7 @@ mod particles;
 mod rope;
 mod scenemgr;
 mod skinning;
-mod sl;
+pub(crate) mod sl;
 pub(crate) mod soundentity;
 mod sp_emit;
 mod sp_sys;
@@ -501,7 +501,7 @@ mod ls_dump;
 mod ls_env;
 mod ls_flare;
 pub(crate) mod ls_host;
-mod ls_light;
+pub(crate) mod ls_light;
 mod ls_rope;
 mod meshent;
 

@@ -7,7 +7,7 @@
 
 pub(crate) mod body;
 mod host;
-mod joint;
+pub(crate) mod joint;
 pub(crate) mod material;
 pub(crate) mod reg;
 mod shape;

@@ -11,8 +11,7 @@
 #include "LuxPlayerState.h"
 #include "LuxAreaNodes.h"
 #include "LuxArea.h"
-#include "LuxProp_SwingDoor.h"
-#include "LuxProp_Lamp.h"
+#include "LuxProp.h"
 #include "LuxConfigHandler.h"
 #include "LuxDebugHandler.h"
 #include "LuxCompletionCountHandler.h"
@@ -463,7 +462,7 @@ void Host(int32_t alOp, OhplA13A *a)
 		iLuxEntity *pEntity = (iLuxEntity*)a->p[0];
 		a->i[0] = a->i[1] = a->i[2] = 0;
 		if(pEntity->GetEntityType() != eLuxEntityType_Prop || static_cast<iLuxProp*>(pEntity)->GetPropType() != eLuxPropType_SwingDoor) break;
-		cLuxProp_SwingDoor *pDoor = static_cast<cLuxProp_SwingDoor*>(static_cast<iLuxProp*>(pEntity));
+		cLuxPropRs *pDoor = static_cast<cLuxPropRs*>(static_cast<iLuxProp*>(pEntity));
 		a->i[0] = 1;
 		a->i[1] = pDoor->IsBroken();
 		a->i[2] = pDoor->GetDoorState();
@@ -569,13 +568,13 @@ void Host(int32_t alOp, OhplA13A *a)
 		((cLuxDissolveEntity*)a->p[0])->mpEntity->SetCoverageAmount(a->f[0]);
 		break;
 	case kOp_LAMP_NEW:
-		a->r = (uintptr_t)hplNew(cLuxLampLightConnection, ((iLight*)a->p[0]));
+		a->r = (uintptr_t)ohpl_lampconn_new((size_t)static_cast<iEntity3D*>((iLight*)a->p[0]));
 		break;
 	case kOp_LAMP_ADD:
-		((cLuxLampLightConnection*)a->p[0])->AddLamp((cLuxProp_Lamp*)a->p[1], a->f[0], a->i[0] != 0, a->i[1] != 0);
+		ohpl_lampconn_add((OhplLampConn*)a->p[0], (OhplPropRs*)a->p[1], a->f[0], a->i[0] != 0, a->i[1] != 0);
 		break;
 	case kOp_LAMP_UPDATE:
-		((cLuxLampLightConnection*)a->p[0])->Update(a->f[0]);
+		ohpl_lampconn_update((OhplLampConn*)a->p[0]);
 		break;
 	case kOp_WORLD_CREATE_ENTITY:
 		((cWorld*)a->p[0])->CreateEntity(tString((const char*)a->s[0].p, a->s[0].n), Mtx(a->m), tString((const char*)a->s[1].p, a->s[1].n), a->i[0], true, Vec(&a->f[0]));
@@ -748,7 +747,7 @@ void Host(int32_t alOp, OhplA13A *a)
 
 void A7DropEntity(void *p){ hplDelete(static_cast<iLuxEntity*>(p)); }
 void A7DropDissolve(void *p){ hplDelete(static_cast<cLuxDissolveEntity*>(p)); }
-void A7DropLamp(void *p){ hplDelete(static_cast<cLuxLampLightConnection*>(p)); }
+void A7DropLamp(void *p){ ohpl_lampconn_free(static_cast<OhplLampConn*>(p)); }
 void A7DropStart(void *p){ hplDelete(static_cast<cLuxNode_PlayerStart*>(p)); }
 void A7DropPos(void *p){ hplDelete(static_cast<cLuxNode_Pos*>(p)); }
 void A7DropUse(void *p){ hplDelete(static_cast<cLuxUseItemCallback*>(p)); }

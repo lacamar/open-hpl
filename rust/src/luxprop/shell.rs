@@ -1,13 +1,11 @@
-//! State of the generic C++ prop shell (`cLuxPropRs`): button, photocell, emotion stone, oil barrel,
-//! lever, wheel and multi slider. C++ keeps the engine side (effects, sounds, messages, joints, the
-//! player state) behind the op sink and the host tables; everything else lives in [`PropRs`].
 #![allow(clippy::missing_safety_doc)]
 
 use super::a5_ffi::{OilHostC, PhotoHostC};
 use super::a5_small::{self as s, A5Button, A5Door, A5Oil, A5Photocell};
 use super::base::BaseState;
-use super::ffi::{Host, Sink, VarsRef};
+use super::ffi::{Sink, VarsRef};
 use super::ffi_c::ItemHostRef;
+use super::lamp::{self, LampParams, LampState};
 use super::lever::{self, LeverParams, LeverState};
 use super::moveobject::{self, MoveObjState, MoveParams};
 use super::multislider::{self, MultiParams, MultiState};
@@ -15,9 +13,11 @@ use super::object::MoveData;
 use super::opc as op_c;
 use super::ops::{Pod, rd, sl, with_ops};
 use super::propsc::{self, ItemState};
+use super::swingdoor::{self, DoorJoint, DoorParams, DoorState};
 use super::vars::Vars;
 use super::wheel::{self, WheelParams, WheelState};
 use crate::luxsave::a8_props as sv;
+use crate::physics::pid::{Pid, Pid3};
 use crate::types::{Color, Matrixf, Vector3f};
 use std::cell::RefCell;
 
@@ -32,6 +32,15 @@ const DOOR: i32 = 7;
 const ITEM: i32 = 8;
 const CHEST: i32 = 9;
 const MOVE: i32 = 10;
+const SWINGDOOR: i32 = 11;
+const LAMP: i32 = 12;
+
+pub(super) mod door;
+mod hw;
+mod joints;
+pub(super) mod lampsh;
+
+use hw::{HwProbe, with_hw};
 
 type Map = &'static [(i32, usize)];
 
@@ -78,12 +87,29 @@ const ITEM_MAP: Map = &[
 ];
 
 const MOVE_MAP: Map = &[(moveobject::SLOT_ANGULAR_OFFSET_AREA, 8)];
+const SWINGDOOR_MAP: Map = &[
+    (swingdoor::SLOT_CLOSE_ON, 0),
+    (swingdoor::SLOT_CLOSE_OFF, 1),
+    (swingdoor::SLOT_LOCK_ON, 2),
+    (swingdoor::SLOT_LOCK_OFF, 3),
+    (swingdoor::SLOT_INTERACT_LOCKED, 4),
+    (swingdoor::SLOT_DAMAGE_MESH1, 5),
+    (swingdoor::SLOT_DAMAGE_MESH2, 6),
+    (swingdoor::SLOT_BROKEN_ENTITY, 7),
+    (swingdoor::SLOT_DAMAGE_SOUND, 8),
+    (swingdoor::SLOT_DAMAGE_PS, 9),
+    (swingdoor::SLOT_BREAK_SOUND, 10),
+    (swingdoor::SLOT_BREAK_PS, 11),
+];
+const LAMP_MAP: Map = &[(lamp::SLOT_CONNECTED_LIGHT, 0)];
+const SWINGDOOR_SAVE: &[u8] = b"cLuxProp_SwingDoor_SaveData";
+const LAMP_SAVE: &[u8] = b"cLuxProp_Lamp_SaveData";
 const MOVE_SAVE: &[u8] = b"cLuxProp_MoveObject_SaveData";
 
 const NO_STUCK: i32 = i32::MIN;
 
 #[derive(Default)]
-struct Strs([Vec<u8>; 9]);
+struct Strs([Vec<u8>; 12]);
 
 struct ChestProp {
     locked: bool,
@@ -111,14 +137,16 @@ enum Kind {
     Item(ItemProp),
     Chest(ChestProp),
     Move(MoveParams, MoveObjState),
+    SwingDoor(DoorParams, DoorState, Vec<DoorJoint>),
+    Lamp(LampParams, LampState),
 }
 
 pub struct PropRs {
     kind: Kind,
     strs: Strs,
+    hw: hw::Hw,
 }
 
-/// Loader variables, with the string slots kept here instead of in C++ members.
 struct Capture<'a> {
     inner: &'a VarsRef,
     got: RefCell<&'a mut Strs>,
@@ -170,23 +198,16 @@ impl Vars for Capture<'_> {
 }
 
 fn rw<'a>(p: *mut PropRs) -> &'a mut PropRs {
-    // SAFETY: caller contract: `p` comes from `ohpl_prs_new`; no borrow lives across a sink call.
     unsafe { &mut *p }
 }
 
-fn host<'a>(h: *const Host) -> &'a Host {
-    // SAFETY: caller contract: the table lives for the call.
-    unsafe { &*h }
-}
-
 fn snk<'a>(s: *const Sink) -> &'a Sink {
-    // SAFETY: caller contract: the sink lives for the call.
     unsafe { &*s }
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_prs_new(kind: i32) -> *mut PropRs {
-    let kind = match kind {
+pub extern "C" fn ohpl_prs_new(kind_id: i32) -> *mut PropRs {
+    let kind = match kind_id {
         BUTTON => Kind::Button(A5Button::new()),
         PHOTOCELL => Kind::Photocell(A5Photocell::default()),
         EMOTION => Kind::Emotion,
@@ -196,6 +217,8 @@ pub extern "C" fn ohpl_prs_new(kind: i32) -> *mut PropRs {
         MULTI => Kind::Multi(MultiParams::default(), MultiState::new(), Vec::new()),
         DOOR => Kind::Door(A5Door::default()),
         MOVE => Kind::Move(MoveParams::default(), MoveObjState::default()),
+        SWINGDOOR => Kind::SwingDoor(DoorParams::default(), DoorState::new(), Vec::new()),
+        LAMP => Kind::Lamp(LampParams::default(), LampState::new()),
         CHEST => Kind::Chest(ChestProp {
             locked: false,
             coins_needed: 0,
@@ -210,25 +233,37 @@ pub extern "C" fn ohpl_prs_new(kind: i32) -> *mut PropRs {
         }),
         _ => return std::ptr::null_mut(),
     };
+    let hw = hw::Hw::default();
+    {
+        let mut pids = hw.pids.borrow_mut();
+        pids.rot = Pid3::new(10);
+        pids.rot.p = 10.0;
+        pids.rot.i = 0.0;
+        pids.rot.d = if kind_id == WHEEL { 0.5 } else { 1.0 };
+        pids.auto = Pid::new();
+        pids.auto.set_error_num(10);
+        pids.auto.p = 40.0;
+        pids.auto.i = 0.0;
+        pids.auto.d = 0.0;
+    }
     Box::into_raw(Box::new(PropRs {
         kind,
         strs: Strs::default(),
+        hw,
     }))
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_free(p: *mut PropRs) {
     if !p.is_null() {
-        // SAFETY: caller contract: `p` came from `ohpl_prs_new` and is not used again.
+        lampsh::conn_remove(rw(p).hw.conn, p);
         drop(unsafe { Box::from_raw(p) });
     }
 }
 
-/// `LoadVariables` (entity file).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_load_vars(p: *mut PropRs, v: *const VarsRef) {
-    let PropRs { kind, strs } = rw(p);
-    // SAFETY: caller contract.
+    let PropRs { kind, strs, .. } = rw(p);
     let inner = unsafe { &*v };
     match kind {
         Kind::Oil(_) => s::oil_load(&Capture::new(inner, strs, OIL_MAP)),
@@ -237,6 +272,8 @@ pub unsafe extern "C" fn ohpl_prs_load_vars(p: *mut PropRs, v: *const VarsRef) {
         Kind::Multi(pa, ..) => multislider::load(&Capture::new(inner, strs, MULTI_MAP), pa),
         Kind::Door(_) => s::door_load(&Capture::new(inner, strs, DOOR_MAP)),
         Kind::Chest(c) => c.data = propsc::chest_load(inner),
+        Kind::SwingDoor(pa, ..) => swingdoor::load(&Capture::new(inner, strs, SWINGDOOR_MAP), pa),
+        Kind::Lamp(pa, _) => lamp::load(inner, pa),
         Kind::Move(pa, _) => moveobject::load(inner, pa),
         Kind::Item(it) => {
             let a = propsc::item_load(&Capture::new(inner, strs, ITEM_MAP), it.kind);
@@ -248,8 +285,6 @@ pub unsafe extern "C" fn ohpl_prs_load_vars(p: *mut PropRs, v: *const VarsRef) {
     }
 }
 
-/// Writes the interaction data (max speed, slow down, speed factor, throw impulse) of a lever,
-/// wheel or multi slider; true when a multi slider has fewer than two states.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_move_data(p: *mut PropRs, out: *mut f32) -> bool {
     let (d, few): (MoveData, bool) = match &rw(p).kind {
@@ -257,9 +292,9 @@ pub unsafe extern "C" fn ohpl_prs_move_data(p: *mut PropRs, out: *mut f32) -> bo
         Kind::Wheel(pa, _) => (pa.data, false),
         Kind::Multi(pa, ..) => (pa.data, pa.few_states),
         Kind::Chest(c) => (c.data, false),
+        Kind::SwingDoor(pa, ..) => (pa.data, false),
         _ => return false,
     };
-    // SAFETY: caller contract: `out` holds four floats.
     unsafe {
         out.write(d.max_speed);
         out.add(1).write(d.slow_down_factor);
@@ -269,18 +304,16 @@ pub unsafe extern "C" fn ohpl_prs_move_data(p: *mut PropRs, out: *mut f32) -> bo
     few
 }
 
-/// `LoadInstanceVariables` (map entry).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_load_instance(
     p: *mut PropRs,
     v: *const VarsRef,
-    h: *const Host,
     sink: *const Sink,
 ) {
-    // SAFETY: caller contract.
     let inner = unsafe { &*v };
     let sink = snk(sink);
-    let PropRs { kind, strs } = rw(p);
+    let view = rw(p).hw.view();
+    let PropRs { kind, strs, .. } = rw(p);
     match kind {
         Kind::Button(b) => {
             let pod = Pod::new(b);
@@ -292,6 +325,8 @@ pub unsafe extern "C" fn ohpl_prs_load_instance(
         Kind::Door(d) => s::door_load_instance(&Capture::new(inner, strs, DOOR_MAP), d),
         Kind::Chest(c) => c.coins_needed = propsc::chest_load_instance(inner),
         Kind::Move(..) => moveobject::load_instance(&Capture::new(inner, strs, MOVE_MAP)),
+        Kind::SwingDoor(..) => {}
+        Kind::Lamp(..) => {}
         Kind::Item(it) => {
             let a = propsc::item_load_instance(&Capture::new(inner, strs, ITEM_MAP), it.kind);
             if a.set {
@@ -300,19 +335,19 @@ pub unsafe extern "C" fn ohpl_prs_load_instance(
         }
         Kind::Lever(pa, st) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
-            with_ops(sink, |ops| lever::load_instance(inner, st, pa, ops));
+            with_hw(sink, &view, |ops| lever::load_instance(inner, st, pa, ops));
         }
         Kind::Wheel(pa, st) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
-            with_ops(sink, |ops| {
-                wheel::load_instance(inner, st, pa, &mut host(h), ops);
+            with_hw(sink, &view, |ops| {
+                wheel::load_instance(inner, st, pa, &mut HwProbe(&view), ops);
             });
         }
         Kind::Multi(_, st, states) => {
             let st = Pod::new(st);
             let states = states.clone();
             let mut tmp = Strs::default();
-            with_ops(sink, |ops| {
+            with_hw(sink, &view, |ops| {
                 let cap = Capture::new(inner, &mut tmp, MULTI_CALLBACK);
                 multislider::load_instance(&cap, st, &states, ops);
             });
@@ -336,6 +371,7 @@ pub unsafe extern "C" fn ohpl_prs_can_interact(
         Kind::Item(_) => propsc::item_can_interact(destroy_me),
         Kind::Button(b) => s::button_can_interact(b),
         Kind::Photocell(_) => false,
+        Kind::SwingDoor(..) | Kind::Lamp(..) => false,
         Kind::Emotion | Kind::Oil(_) => true,
         Kind::Lever(pa, _) => lever::can_interact(pa, mass),
         Kind::Wheel(pa, _) => wheel::can_interact(pa, mass),
@@ -355,7 +391,6 @@ pub unsafe extern "C" fn ohpl_prs_crosshair(p: *mut PropRs) -> i32 {
     }
 }
 
-/// 0 can interact with static bodies, 1 lever auto move to angle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_flag(p: *mut PropRs, which: i32) -> bool {
     match (&rw(p).kind, which) {
@@ -363,12 +398,11 @@ pub unsafe extern "C" fn ohpl_prs_flag(p: *mut PropRs, which: i32) -> bool {
         (Kind::Wheel(pa, _), 0) => pa.can_interact_static,
         (Kind::Multi(pa, ..), 0) => pa.can_interact_static,
         (Kind::Lever(pa, _), 1) => pa.auto_move_to_angle,
+        (Kind::SwingDoor(pa, ..), 0) => pa.can_interact_static,
         _ => false,
     }
 }
 
-/// `OnInteract` of the button, photocell, emotion stone and oil barrel; `oil` is only read for
-/// the oil barrel.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_interact(
     p: *mut PropRs,
@@ -388,7 +422,6 @@ pub unsafe extern "C" fn ohpl_prs_interact(
             true
         }
         Kind::Oil(o) if !oil.is_null() => {
-            // SAFETY: the table lives for the call.
             let mut host = unsafe { &*oil };
             let o = Pod::new(o);
             with_ops(sink, |ops| s::oil_interact(o.m(), &mut host, ops))
@@ -397,39 +430,40 @@ pub unsafe extern "C" fn ohpl_prs_interact(
     }
 }
 
-/// `OnInteract` of the lever, wheel and multi slider before the player state change; true when
-/// the hint is due.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_joint_interact(
     p: *mut PropRs,
     show_hints: bool,
-    h: *const Host,
     sink: *const Sink,
 ) -> bool {
     let sink = snk(sink);
+    let view = rw(p).hw.view();
     match &mut rw(p).kind {
         Kind::Lever(pa, st) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
-            with_ops(sink, |ops| lever::on_interact(st, pa.r(), show_hints, ops))
+            with_hw(sink, &view, |ops| {
+                lever::on_interact(st, pa.r(), show_hints, ops)
+            })
         }
         Kind::Wheel(pa, st) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
-            with_ops(sink, |ops| {
+            with_hw(sink, &view, |ops| {
                 let disables = st.r().interaction_disables_stuck;
-                wheel::on_interact(st, pa.r(), show_hints, disables, &mut host(h), ops)
+                wheel::on_interact(st, pa.r(), show_hints, disables, &mut HwProbe(&view), ops)
             })
         }
         Kind::Multi(_, st, states) => {
             let st = Pod::new(st);
             let states = states.clone();
-            with_ops(sink, |ops| multislider::on_interact(st, &states, ops));
+            with_hw(sink, &view, |ops| {
+                multislider::on_interact(st, &states, ops)
+            });
             false
         }
         _ => false,
     }
 }
 
-/// Focus text: emotion stone 1 when it has a description, oil barrel its tier 0 to 4.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_focus(p: *mut PropRs, oil: *const OilHostC) -> i32 {
     let me = rw(p);
@@ -438,10 +472,7 @@ pub unsafe extern "C" fn ohpl_prs_focus(p: *mut PropRs, oil: *const OilHostC) ->
             let [cat, entry, ..] = &me.strs.0;
             i32::from(propsc::emotion_has_text(cat.is_empty(), entry.is_empty()))
         }
-        Kind::Oil(o) if !oil.is_null() => {
-            // SAFETY: the table lives for the call.
-            s::oil_focus_tier(o, &mut unsafe { &*oil })
-        }
+        Kind::Oil(o) if !oil.is_null() => s::oil_focus_tier(o, &mut unsafe { &*oil }),
         _ => 0,
     }
 }
@@ -744,64 +775,46 @@ pub unsafe extern "C" fn ohpl_prs_joint_update(
     p: *mut PropRs,
     dt: f32,
     interacted: bool,
-    h: *const Host,
     sink: *const Sink,
 ) {
     let sink = snk(sink);
+    let view = rw(p).hw.view();
     match &mut rw(p).kind {
         Kind::Lever(pa, st) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
-            with_ops(sink, |ops| {
-                lever::update(st, pa.r(), dt, interacted, &mut host(h), ops);
+            with_hw(sink, &view, |ops| {
+                lever::update(st, pa.r(), dt, interacted, &mut HwProbe(&view), ops);
             });
         }
         Kind::Wheel(pa, st) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
-            with_ops(sink, |ops| {
-                wheel::update(st, pa.r(), dt, interacted, &mut host(h), ops);
+            with_hw(sink, &view, |ops| {
+                wheel::update(st, pa.r(), dt, interacted, &mut HwProbe(&view), ops);
             });
         }
         Kind::Multi(pa, st, states) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
             let states = states.clone();
-            with_ops(sink, |ops| {
-                multislider::update(st, pa.r(), &states, dt, interacted, &mut host(h), ops);
+            with_hw(sink, &view, |ops| {
+                multislider::update(
+                    st,
+                    pa.r(),
+                    &states,
+                    dt,
+                    interacted,
+                    &mut HwProbe(&view),
+                    ops,
+                );
             });
         }
         _ => {}
     }
 }
 
-/// `OnSetupAfterLoad`: the joint limits (lever) or distances (multi slider) of the joint.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_prs_setup(p: *mut PropRs, min: f32, max: f32, sink: *const Sink) {
+pub unsafe extern "C" fn ohpl_prs_conn(p: *mut PropRs, state: i32, sink: *const Sink) {
     let sink = snk(sink);
-    match &mut rw(p).kind {
-        Kind::Lever(pa, st) => {
-            let (pa, st) = (Pod::new(pa), Pod::new(st));
-            with_ops(sink, |ops| lever::setup(st.m(), pa.r(), min, max, ops));
-        }
-        Kind::Wheel(pa, _) => {
-            let pa = Pod::new(pa);
-            with_ops(sink, |ops| wheel::setup(pa.r(), ops));
-        }
-        Kind::Multi(pa, st, states) => {
-            st.default_min_dist = min;
-            st.default_max_dist = max;
-            *states = multislider::compute_states(min, max, pa.num_of_states);
-        }
-        _ => {}
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_prs_conn(
-    p: *mut PropRs,
-    state: i32,
-    h: *const Host,
-    sink: *const Sink,
-) {
-    let sink = snk(sink);
+    let view = rw(p).hw.view();
     match &mut rw(p).kind {
         Kind::Button(b) => {
             let b = Pod::new(b);
@@ -809,14 +822,14 @@ pub unsafe extern "C" fn ohpl_prs_conn(
         }
         Kind::Lever(pa, st) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
-            with_ops(sink, |ops| {
+            with_hw(sink, &view, |ops| {
                 lever::on_connection_state(st, pa.r(), state, ops)
             });
         }
         Kind::Wheel(pa, st) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
-            with_ops(sink, |ops| {
-                wheel::on_connection_state(st, pa.r(), state, &mut host(h), ops);
+            with_hw(sink, &view, |ops| {
+                wheel::on_connection_state(st, pa.r(), state, &mut HwProbe(&view), ops);
             });
         }
         _ => {}
@@ -852,27 +865,27 @@ pub unsafe extern "C" fn ohpl_prs_set_stuck(
     p: *mut PropRs,
     state: i32,
     effects: bool,
-    h: *const Host,
     sink: *const Sink,
 ) {
     let sink = snk(sink);
+    let view = rw(p).hw.view();
     match &mut rw(p).kind {
         Kind::Lever(pa, st) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
-            with_ops(sink, |ops| {
+            with_hw(sink, &view, |ops| {
                 lever::set_stuck_state(st, pa.r(), state, effects, ops)
             });
         }
         Kind::Wheel(pa, st) => {
             let (pa, st) = (Pod::new(pa), Pod::new(st));
-            with_ops(sink, |ops| {
-                wheel::set_stuck_state(st, pa.r(), state, effects, &mut host(h), ops);
+            with_hw(sink, &view, |ops| {
+                wheel::set_stuck_state(st, pa.r(), state, effects, &mut HwProbe(&view), ops);
             });
         }
         Kind::Multi(_, st, states) => {
             let st = Pod::new(st);
             let states = states.clone();
-            with_ops(sink, |ops| {
+            with_hw(sink, &view, |ops| {
                 multislider::set_stuck_state(st, &states, state, effects, ops);
             });
         }
@@ -915,19 +928,18 @@ pub unsafe extern "C" fn ohpl_prs_set_angle(
     auto_move: bool,
     sink: *const Sink,
 ) {
+    let view = rw(p).hw.view();
     if let Kind::Wheel(pa, st) = &mut rw(p).kind {
         let (pa, st) = (Pod::new(pa), Pod::new(st));
-        with_ops(snk(sink), |ops| {
+        with_hw(snk(sink), &view, |ops| {
             wheel::set_angle(st.m(), pa.r(), x, auto_move, ops)
         });
     }
 }
 
-/// Wheel angle, minimum limit and maximum limit.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_wheel(p: *mut PropRs, out: *mut f32) {
     if let Kind::Wheel(pa, st) = &rw(p).kind {
-        // SAFETY: caller contract: `out` holds three floats.
         unsafe {
             out.write(st.angle);
             out.add(1).write(pa.min_limit);
@@ -936,16 +948,12 @@ pub unsafe extern "C" fn ohpl_prs_wheel(p: *mut PropRs, out: *mut f32) {
     }
 }
 
-/// String slot `i`: emotion desc cat, desc entry, text cat, text entry, sound, oil fill, oil
-/// empty; lever and wheel min sound, max sound, stuck sound; multi change sound, stuck sound,
-/// change callback.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_str(p: *mut PropRs, i: i32, n: *mut usize) -> *const u8 {
     let v = usize::try_from(i)
         .ok()
         .and_then(|i| rw(p).strs.0.get(i))
         .map_or(&[][..], Vec::as_slice);
-    // SAFETY: caller contract: `n` is writable.
     unsafe { *n = v.len() };
     v.as_ptr()
 }
@@ -955,7 +963,6 @@ pub unsafe extern "C" fn ohpl_prs_set_str(p: *mut PropRs, i: i32, s: *const u8, 
     let v = if n == 0 {
         &[][..]
     } else {
-        // SAFETY: caller contract: `s` holds `n` bytes.
         unsafe { std::slice::from_raw_parts(s, n) }
     };
     if let Some(d) = usize::try_from(i)
@@ -973,13 +980,83 @@ const ITEM_SAVE: &[u8] = b"cLuxProp_Item_SaveData";
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_save(p: *mut PropRs, d: *mut u8) {
-    // SAFETY: caller contract: `d` is the save data of the prop's kind.
     unsafe {
         match &rw(p).kind {
             Kind::Button(b) => sv::ohpl_a8_button_save(b, d),
             Kind::Photocell(c) => sv::ohpl_a8_photocell_save(c, d),
             Kind::Oil(o) => sv::ohpl_a8_oil_save(o, d),
             Kind::Emotion | Kind::Chest(_) => {}
+            Kind::SwingDoor(_, st, _) => {
+                sv::put(d, SWINGDOOR_SAVE, b"mbLocked", st.locked);
+                sv::put(d, SWINGDOOR_SAVE, b"mbBroken", st.broken);
+                sv::put(d, SWINGDOOR_SAVE, b"mbClosed", st.closed);
+                sv::put(d, SWINGDOOR_SAVE, b"mlBrokenEntityID", st.broken_entity_id);
+                sv::put(
+                    d,
+                    SWINGDOOR_SAVE,
+                    b"mlCurrentMeshEntity",
+                    st.current_mesh_entity,
+                );
+                sv::put(
+                    d,
+                    SWINGDOOR_SAVE,
+                    b"mbDisableBreakable",
+                    st.disable_breakable,
+                );
+                sv::put(
+                    d,
+                    SWINGDOOR_SAVE,
+                    b"mbDisableAutoClose",
+                    st.disable_auto_close,
+                );
+                sv::put(d, SWINGDOOR_SAVE, b"mfGoalOpenAmount", st.goal_open_amount);
+                sv::put(
+                    d,
+                    SWINGDOOR_SAVE,
+                    b"mbOpeningTowardsMaxAngle",
+                    st.opening_towards_max,
+                );
+                sv::put(
+                    d,
+                    SWINGDOOR_SAVE,
+                    b"mfCurrentOpenAmount",
+                    st.current_open_amount,
+                );
+                sv::put(d, SWINGDOOR_SAVE, b"mfOpenSpeed", st.open_speed);
+                sv::put(
+                    d,
+                    SWINGDOOR_SAVE,
+                    b"mbIsUpdatingOpenAmount",
+                    st.is_updating_open_amount,
+                );
+            }
+            Kind::Lamp(_, st) => {
+                sv::put(d, LAMP_SAVE, b"mbLit", st.lit);
+                sv::put(
+                    d,
+                    LAMP_SAVE,
+                    b"mbLightConnectionSetup",
+                    st.light_connection_setup,
+                );
+                sv::put(
+                    d,
+                    LAMP_SAVE,
+                    b"mfConnectionLightAmount",
+                    st.connection_light_amount,
+                );
+                sv::put(
+                    d,
+                    LAMP_SAVE,
+                    b"mbConnectionLightUseOnColor",
+                    st.connection_light_use_on_color,
+                );
+                sv::put(
+                    d,
+                    LAMP_SAVE,
+                    b"mbConnectionLightUseSpec",
+                    st.connection_light_use_spec,
+                );
+            }
             Kind::Move(_, st) => {
                 sv::put(d, MOVE_SAVE, b"mvAngularOffsetPos", st.angular_offset_pos);
                 sv::put(
@@ -1055,18 +1132,35 @@ pub unsafe extern "C" fn ohpl_prs_save(p: *mut PropRs, d: *mut u8) {
     }
 }
 
-/// `LoadFromSaveData` in two phases around the stuck state, which C++ sets through
-/// `ohpl_prs_set_stuck` (it runs ops). Phase 0 returns the stored stuck state of the lever,
-/// wheel and multi slider, else `i32::MIN`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_prs_load(p: *mut PropRs, d: *mut u8, phase: i32) -> i32 {
-    // SAFETY: caller contract: `d` is the save data of the prop's kind.
     unsafe {
         match (&mut rw(p).kind, phase) {
             (Kind::Button(b), 0) => sv::ohpl_a8_button_load(b, d),
             (Kind::Photocell(c), 0) => sv::ohpl_a8_photocell_load(c, d),
             (Kind::Oil(o), 0) => sv::ohpl_a8_oil_load(o, d),
             (Kind::Door(s), 0) => sv::ohpl_a8_door_load(s, d),
+            (Kind::SwingDoor(_, st, _), 0) => {
+                st.locked = sv::get(d, SWINGDOOR_SAVE, b"mbLocked");
+                st.broken = sv::get(d, SWINGDOOR_SAVE, b"mbBroken");
+                st.broken_entity_id = sv::get(d, SWINGDOOR_SAVE, b"mlBrokenEntityID");
+                st.current_mesh_entity = sv::get(d, SWINGDOOR_SAVE, b"mlCurrentMeshEntity");
+                st.disable_breakable = sv::get(d, SWINGDOOR_SAVE, b"mbDisableBreakable");
+                st.disable_auto_close = sv::get(d, SWINGDOOR_SAVE, b"mbDisableAutoClose");
+                st.goal_open_amount = sv::get(d, SWINGDOOR_SAVE, b"mfGoalOpenAmount");
+                st.opening_towards_max = sv::get(d, SWINGDOOR_SAVE, b"mbOpeningTowardsMaxAngle");
+                st.current_open_amount = sv::get(d, SWINGDOOR_SAVE, b"mfCurrentOpenAmount");
+                st.open_speed = sv::get(d, SWINGDOOR_SAVE, b"mfOpenSpeed");
+                st.is_updating_open_amount = sv::get(d, SWINGDOOR_SAVE, b"mbIsUpdatingOpenAmount");
+            }
+            (Kind::Lamp(_, st), 0) => {
+                st.lit = sv::get(d, LAMP_SAVE, b"mbLit");
+                st.light_connection_setup = sv::get(d, LAMP_SAVE, b"mbLightConnectionSetup");
+                st.connection_light_amount = sv::get(d, LAMP_SAVE, b"mfConnectionLightAmount");
+                st.connection_light_use_on_color =
+                    sv::get(d, LAMP_SAVE, b"mbConnectionLightUseOnColor");
+                st.connection_light_use_spec = sv::get(d, LAMP_SAVE, b"mbConnectionLightUseSpec");
+            }
             (Kind::Move(pa, st), 0) => {
                 let pos: Vector3f = sv::get(d, MOVE_SAVE, b"mvAngularOffsetPos");
                 st.use_angular_local_offset = sv::get(d, MOVE_SAVE, b"mbUseAngularLocalOffset");
