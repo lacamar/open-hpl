@@ -4,6 +4,7 @@
 
 pub mod base;
 pub mod codec;
+mod ents;
 mod ffi;
 pub mod header;
 pub mod names;

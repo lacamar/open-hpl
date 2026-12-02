@@ -171,6 +171,7 @@ pub struct MeshEnt {
     subs: Vec<P>,
     pods: Vec<*mut Sub>,
     states: Vec<P>,
+    state_names: Vec<Vec<u8>>,
     cores: Vec<*mut AnimCore>,
     track_idx: Vec<Vec<i32>>,
     bones: Vec<P>,
@@ -659,6 +660,7 @@ impl Me {
             let name = self.name_of(1, anim);
             self.m(|m| {
                 m.states.push(state);
+                m.state_names.push(name.clone());
                 m.cores.push(core);
                 m.track_idx.push(Vec::new());
                 m.names.insert(ANIM, &name, i as i32);
@@ -754,6 +756,7 @@ impl Me {
             }
         }
         self.m(|m| m.cores.clear());
+        self.m(|m| m.state_names.clear());
         for state in self.m(|m| std::mem::take(&mut m.states)) {
             unsafe { (fx.delete_state)(state) };
         }
@@ -837,6 +840,24 @@ impl Me {
             skinning::bone_matrices(&m.inv_world, &w, &ib, &mut m.mats)
         });
         c.add_version(changed as i32);
+    }
+}
+
+impl MeshEnt {
+    pub(crate) fn anim_count(&self) -> usize {
+        self.cores.len()
+    }
+
+    pub(crate) fn anim_name(&self, i: usize) -> &[u8] {
+        self.state_names.get(i).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn anim_core(&self, i: usize) -> Option<*mut AnimCore> {
+        self.cores.get(i).copied()
+    }
+
+    pub(crate) fn anim_find(&self, name: &[u8]) -> Option<usize> {
+        usize::try_from(self.names.find(ANIM, name)).ok()
     }
 }
 
@@ -1084,6 +1105,7 @@ pub unsafe extern "C" fn ohpl_me_new(
         subs: Vec::new(),
         pods: Vec::new(),
         states: Vec::new(),
+        state_names: Vec::new(),
         cores: Vec::new(),
         track_idx: Vec::new(),
         bones: Vec::new(),
@@ -1213,6 +1235,7 @@ pub unsafe extern "C" fn ohpl_me_add_animation(
     unsafe { (*core).base_speed = speed };
     me.m(|m| {
         m.states.push(state);
+        m.state_names.push(name.clone());
         m.cores.push(core);
         m.track_idx.push(Vec::new());
         let idx = m.states.len() as i32 - 1;
@@ -1228,6 +1251,7 @@ pub unsafe extern "C" fn ohpl_me_clear_animations(m: *mut MeshEnt) {
     let me = me!(m);
     let (fx, _) = me.fx();
     me.m(|m| m.cores.clear());
+    me.m(|m| m.state_names.clear());
     me.m(|m| m.track_idx.clear());
     for state in me.m(|m| std::mem::take(&mut m.states)) {
         // SAFETY: thunk contract.
@@ -1561,6 +1585,7 @@ mod tests {
             subs: Vec::new(),
             pods: Vec::new(),
             states: Vec::new(),
+            state_names: Vec::new(),
             cores: Vec::new(),
             track_idx: Vec::new(),
             bones: vec![2 as P, 3 as P, 4 as P],
