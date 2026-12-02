@@ -31,8 +31,7 @@
 #include "LuxEntity.h"
 
 #include "LuxPlayerState.h"
-#include "LuxMoveState_Normal.h"
-#include "LuxMoveState_ClimbLedge.h"
+#include "LuxMoveState.h"
 
 #include "LuxPlayerHelpers.h"
 #include "LuxA2bDump.h"
@@ -118,8 +117,8 @@ cLuxPlayer::cLuxPlayer() : iLuxUpdateable("LuxPlayer"), iLuxCollideCallbackConta
 	// Create move states
 	mvMoveStates.resize(eLuxMoveState_LastEnum);
 
-	mvMoveStates[eLuxMoveState_Normal] = hplNew( cLuxMoveState_Normal, (this) );
-	mvMoveStates[eLuxMoveState_ClimbLedge] = hplNew( cLuxMoveState_ClimbLedge, (this) );
+	mvMoveStates[eLuxMoveState_Normal] = hplNew( cLuxMoveStateRs, (this, eLuxMoveState_Normal) );
+	mvMoveStates[eLuxMoveState_ClimbLedge] = hplNew( cLuxMoveStateRs, (this, eLuxMoveState_ClimbLedge) );
 
 	//////////////////////////////////
 	// Create head pos adds

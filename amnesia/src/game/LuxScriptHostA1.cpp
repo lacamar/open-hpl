@@ -7,7 +7,7 @@
 #include "LuxPlayerHelpers.h"
 #include "LuxMapHandler.h"
 #include "LuxInputHandler.h"
-#include "LuxMoveState_Normal.h"
+#include "LuxMoveState.h"
 #include "LuxSaveHandler.h"
 #include "LuxPlayerState.h"
 #include "LuxDebugHandler.h"
@@ -579,7 +579,7 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case P_ACTIVE: gpBase->mpPlayer->SetActive(a[0].B()); break;
 	case P_STATE_NORMAL: gpBase->mpPlayer->ChangeState(eLuxPlayerState_Normal); break;
 	case P_MOVE_STATE_NORMAL: gpBase->mpPlayer->ChangeMoveState(eLuxMoveState_Normal); break;
-	case P_CROUCH: static_cast<cLuxMoveState_Normal*>(gpBase->mpPlayer->GetMoveStateData(eLuxMoveState_Normal))->SetCrouch(a[0].B()); break;
+	case P_CROUCH: gpBase->mpPlayer->GetMoveStateData(eLuxMoveState_Normal)->SetCrouch(a[0].B()); break;
 	case P_BODY_AXES:
 	{
 		iCharacterBody *pBody = gpBase->mpPlayer->GetCharacterBody();

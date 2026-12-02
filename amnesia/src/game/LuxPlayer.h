@@ -27,7 +27,7 @@
 
 //----------------------------------------------
 
-class iLuxMoveState;
+class cLuxMoveStateRs;
 class iLuxPlayerState;
 
 class cLuxPlayerLightLevel;
@@ -120,8 +120,8 @@ public:
 
 	void ChangeMoveState(eLuxMoveState aState);
 	eLuxMoveState GetCurrentMoveState(){ return (eLuxMoveState)mD.mlMoveState;}
-	iLuxMoveState* GetMoveStateData(eLuxMoveState aState){ return mvMoveStates[aState];}
-	iLuxMoveState* GetCurrentMoveStateData(){ return mvMoveStates[mD.mlMoveState];}
+	cLuxMoveStateRs* GetMoveStateData(eLuxMoveState aState){ return mvMoveStates[aState];}
+	cLuxMoveStateRs* GetCurrentMoveStateData(){ return mvMoveStates[mD.mlMoveState];}
 	
 	void MoveHeadPosAdd(eLuxHeadPosAdd aType, const cVector3f& avGoal, float afSpeed, float afSlowdownDist);
 
@@ -450,7 +450,7 @@ private:
 	cLuxPlayerHands *mpHands;
 
 	std::vector<iLuxPlayerHelper*> mvHelpers;
-	std::vector<iLuxMoveState*> mvMoveStates;
+	std::vector<cLuxMoveStateRs*> mvMoveStates;
 	std::vector<iLuxPlayerState*> mvStates;
 
 

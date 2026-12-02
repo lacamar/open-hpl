@@ -1,83 +1,69 @@
-/*
- * Copyright © 2009-2020 Frictional Games
- * 
- * This file is part of Amnesia: The Dark Descent.
- * 
- * Amnesia: The Dark Descent is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version. 
-
- * Amnesia: The Dark Descent is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- * 
- * You should have received a copy of the GNU General Public License
- * along with Amnesia: The Dark Descent.  If not, see <https://www.gnu.org/licenses/>.
- */
-
 #ifndef LUX_MOVE_STATE_H
 #define LUX_MOVE_STATE_H
 
-//----------------------------------------------
-
 #include "LuxBase.h"
 #include "LuxTypes.h"
-
-//----------------------------------------------
+#include "RustLuxPlayerA3.h"
 
 class cLuxPlayer;
+class cLuxMoveStateRs;
 
-//----------------------------------------------
-
-class iLuxMoveState
+class cLuxMoveStateCallback : public iCharacterBodyCallback
 {
-public:	
-	iLuxMoveState(cLuxPlayer *apPlayer);
-	virtual ~iLuxMoveState();
+public:
+	cLuxMoveStateCallback(cLuxMoveStateRs *apMoveState) : mpMoveState(apMoveState) {}
+	virtual ~cLuxMoveStateCallback();
 
-	virtual void OnMapEnter()=0;
+	void OnGravityCollide(iCharacterBody *apCharBody, iPhysicsBody *apBody, cCollideData *apCollideData);
+	void OnHitGround(iCharacterBody *apCharBody, const cVector3f &avVel){}
 
-	virtual void OnEnterState(eLuxMoveState aPrevState)=0;
-	virtual void OnLeaveState(eLuxMoveState aNewState)=0;
-
-	void Update(float afTimeStep);
-
-	virtual bool GetAllowsInteraction()=0;
-
-	virtual bool OnMove(eCharDir aDir, float afMul)=0;
-	virtual bool OnAddYaw(float afAmount)=0;
-	virtual bool OnAddPitch(float afAmount)=0;
-
-	virtual void OnRun(bool abActive)=0;
-	virtual void OnCrouch(bool abActive)=0;
-	virtual void OnJump(bool abActive)=0;
-
-	virtual void OnDraw(float afFrameTime)=0;
-	
-protected:
-	virtual void OnUpdate(float afTimeStep)=0;
-
-	cLuxPlayer *mpPlayer;
-
-	float mfMaxForwardSpeed;
-	float mfMaxBackwardSpeed;
-	float mfMaxSidwaySpeed;
-	float mfForwardAcc;
-	float mfSidewayAcc;
-	float mfForwardDeacc;
-	float mfSidewayDeacc;
-
-	float mfForwardOppositeDirAccMul;
-	float mfSidewayOppositeDirAccMul;
-
-	float mfMaxForwardSpeedMul;
-	float mfMaxBackwardSpeedMul;
-	float mfMaxSidwaySpeedMul;
+private:
+	cLuxMoveStateRs *mpMoveState;
 };
 
-//----------------------------------------------
+class cLuxMoveStateRs
+{
+friend class cLuxMoveStateCallback;
+public:
+	cLuxMoveStateRs(cLuxPlayer *apPlayer, eLuxMoveState aKind);
+	~cLuxMoveStateRs();
 
+	void OnMapEnter();
+	void OnEnterState(eLuxMoveState aPrevState);
+	void OnLeaveState(eLuxMoveState aNewState);
+	void Update(float afTimeStep);
 
-#endif // LUX_MOVE_STATE_H
+	bool GetAllowsInteraction();
+	bool OnMove(eCharDir aDir, float afMul);
+	bool OnAddYaw(float afAmount);
+	bool OnAddPitch(float afAmount);
+
+	void OnRun(bool abActive);
+	void OnCrouch(bool abActive);
+	void OnJump(bool abActive);
+	void OnDraw(float afFrameTime){}
+
+	void OnGravityCollide(iCharacterBody *apCharBody, float afNormalY);
+	void Jump();
+	void SetCrouch(bool abActive);
+	void ResetJumping();
+
+	bool IsRunning();
+	bool IsCrouching();
+	void RestoreCrouching(bool abActive);
+	float GetHeadBobCount();
+	float GetMoveSpeedMul();
+	float GetRunSpeedMul();
+
+private:
+	static int32_t HostCall(void *apCtx, uint32_t alOp, OhplA3Io *apIo);
+	OhplA3Host MakeHost() { OhplA3Host h = {this, HostCall}; return h; }
+	size_t Body();
+
+	cLuxPlayer *mpPlayer;
+	OhplMoveRs *mpRs;
+	cLuxMoveStateCallback mCallback;
+	tString msScratch;
+};
+
+#endif

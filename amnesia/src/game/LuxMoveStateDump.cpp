@@ -1,5 +1,5 @@
 #include "LuxPlayer.h"
-#include "LuxMoveState_Normal.h"
+#include "LuxMoveState.h"
 #include "LuxMapHandler.h"
 #include "LuxMap.h"
 
@@ -75,8 +75,8 @@ static void MovScript(cLuxPlayer *p, int f)
 	if(f == 560) p->ChangeMoveState(eLuxMoveState_Normal);
 	if(f == 580) p->Crouch(true);
 	if(f == 600) p->Crouch(true);
-	if(f == 604) static_cast<cLuxMoveState_Normal*>(p->GetMoveStateData(eLuxMoveState_Normal))->SetCrouch(true);
-	if(f == 606) static_cast<cLuxMoveState_Normal*>(p->GetMoveStateData(eLuxMoveState_Normal))->SetCrouch(false);
+	if(f == 604) p->GetMoveStateData(eLuxMoveState_Normal)->SetCrouch(true);
+	if(f == 606) p->GetMoveStateData(eLuxMoveState_Normal)->SetCrouch(false);
 	if(f >= 610 && f < 650) p->Move(eCharDir_Forward, 1.0f);
 	if(f == 630) p->SetUsesDragFootsteps(true);
 	if(f == 650) p->SetIsInWater(true);
@@ -97,7 +97,7 @@ void OhplMovPost(cLuxPlayer *p)
 {
 	if(MovOut() == NULL || glMovTick == 0) return;
 	iCharacterBody *pBody = p->GetCharacterBody();
-	cLuxMoveState_Normal *pMove = static_cast<cLuxMoveState_Normal*>(p->GetMoveStateData(eLuxMoveState_Normal));
+	cLuxMoveStateRs *pMove = p->GetMoveStateData(eLuxMoveState_Normal);
 	fprintf(gpMovOut, "f %d", glMovTick);
 	MovF("dt", gfMovStep);
 	fprintf(gpMovOut, " ms=%d crouch=%d run=%d", (int)p->GetCurrentMoveState(), pMove->IsCrouching() ? 1 : 0, pMove->IsRunning() ? 1 : 0);

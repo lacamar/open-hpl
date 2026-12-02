@@ -39,6 +39,9 @@ mod ffi;
 mod hands;
 mod helpers;
 mod move_normal;
+mod move_state;
+#[cfg(test)]
+mod move_state_tests;
 pub(crate) mod ops;
 mod sanity;
 mod states_base;

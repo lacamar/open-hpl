@@ -4,6 +4,7 @@
 )]
 
 pub mod body;
+pub mod char;
 pub mod ent;
 pub mod snd;
 #[cfg(test)]

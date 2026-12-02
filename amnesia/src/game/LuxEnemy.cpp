@@ -31,7 +31,7 @@
 #include "LuxEffectHandler.h"
 #include "LuxGlobalDataHandler.h"
 #include "LuxEffectRenderer.h"
-#include "LuxMoveState_Normal.h"
+#include "LuxMoveState.h"
 #include "LuxDebugHandler.h"
 #include "LuxProgressLogHandler.h"
 #include "LuxHelpFuncs.h"
@@ -556,7 +556,7 @@ void iLuxEnemy::OnRenderSolid(cRendererCallbackFunctions* apFunctions)
 	bool bCrouching = false;
 	if(pPlayer->GetCurrentMoveState() == eLuxMoveState_Normal)
 	{
-		cLuxMoveState_Normal *pNormalMove = static_cast<cLuxMoveState_Normal*>(pPlayer->GetCurrentMoveStateData());
+		cLuxMoveStateRs *pNormalMove = pPlayer->GetCurrentMoveStateData();
 		if(pNormalMove->IsCrouching())
 		{
 			bCrouching = true;
@@ -1829,7 +1829,7 @@ int iLuxEnemy::Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 	case eOhplGa3Op_PlayerCrouch:
 		if(pPlayer->GetCurrentMoveState() == eLuxMoveState_Normal)
 		{
-			cLuxMoveState_Normal *pNormalMove = static_cast<cLuxMoveState_Normal*>(pPlayer->GetCurrentMoveStateData());
+			cLuxMoveStateRs *pNormalMove = pPlayer->GetCurrentMoveStateData();
 			if(pNormalMove->IsCrouching()) return 1;
 		}
 		return 0;
