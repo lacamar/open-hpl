@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.20
+Version:        1.4.21
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,13 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 02 2026 lacamar <lchlnm@pm.me> - 1.4.21-1
+- Fix Amnesia script string heap corruption
+- SOMA: transfer area applies with a start position
+- SOMA: map change transfer flag follows transfer data
+- Amnesia map cache normals decoded as signed (cache v14)
+- GUI: queue popup events raised during creation
+
 * Tue Dec 01 2026 lacamar <lchlnm@pm.me> - 1.4.20-1
 - SOMA: voice scenes and dialogs survive save/load
 - Player states, props, ManPig on Rust shells
