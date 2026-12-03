@@ -495,16 +495,8 @@ public:
 		for (auto &c : p->mvCollideCallbacks)
 			s.mCollide.push_back(OhplGs4Collide{s.mPool.Add(c.msChild), s.mPool.Add(c.msFunc)});
 		h.collide = Sl(s.mCollide);
-		for (iPhysicsBody *b : p->mvBodies)
-		{
-			OhplGs4Body x;
-			memset(&x, 0, sizeof(x));
-			CopyF(x.mtx, b->GetWorldMatrix());
-			x.active = b->IsActive();
-			x.mass = b->GetMass();
-			x.gravity = b->GetGravity();
-			s.mBodies.push_back(x);
-		}
+		s.mBodies.resize(p->mvBodies.size());
+		ohpl_gs4_gather_bodies((const size_t *)p->mvBodies.data(), p->mvBodies.size(), s.mBodies.data());
 		h.bodies = Sl(s.mBodies);
 		if (p->mvBodies.empty())
 			CopyF(h.mtx, p->GetMatrix());
@@ -570,13 +562,8 @@ public:
 		}
 		t.imgui_timers = Sl(s.mImTimers);
 		t.imgui_states = Sl(s.mImStates);
-		int lAnims = p->mpMesh ? p->mpMesh->GetAnimationStateNum() : 0;
-		for (int i = 0; i < lAnims; ++i)
-		{
-			cAnimationState *a = p->mpMesh->GetAnimationState(i);
-			s.mAnims.push_back(OhplGs4Anim{s.mPool.Add(a->GetName()), a->GetTimePosition(), a->GetWeight(), a->GetSpeed(), a->GetFadeStep(),
-										   a->IsActive(), a->IsLooping(), a->IsPaused()});
-		}
+		s.mAnims.resize(ohpl_gs4_anim_count((size_t)p->mpMesh));
+		ohpl_gs4_gather_anims((size_t)p->mpMesh, s.mAnims.data());
 		t.anims = Sl(s.mAnims);
 		t.conn_cb = s.mPool.Add(p->GetConnectionCallback());
 		for (auto &c : p->mvConnections)
@@ -975,27 +962,15 @@ public:
 		t->mvCollideCallbacks.clear();
 		for (size_t i = 0; i < e->collide.n; ++i)
 			t->mvCollideCallbacks.push_back(cSomaLuxEntity::cCollideCallback{FromRS(e->collide.p[i].child), FromRS(e->collide.p[i].func)});
-		for (size_t i = 0; i < e->bodies.n; ++i)
+		if (p)
 		{
-			cMatrixf m;
-			FromF(m, e->bodies.p[i].mtx);
-			bool bBodyActive = e->bodies.p[i].active;
-			float fMass = e->bodies.p[i].mass;
-			bool bGravity = e->bodies.p[i].gravity;
-			if (p == NULL || i >= p->mvBodies.size())
-				continue;
-			if (fMass >= 0)
-			{
-				if (glPendingVersion < 17 && fMass == 0 && p->mvBodies[i]->GetMass() > 0)
-					p->SetStaticPhysics(true);
-				p->mvBodies[i]->SetMass(fMass);
-				p->mvBodies[i]->SetGravity(bGravity);
-			}
-			if (p->mpMesh && p->mpMesh->IsStatic() && m != p->mvBodies[i]->GetLocalMatrix())
-				p->MakeDynamic();
-			p->mvBodies[i]->SetMatrix(m);
-			if (glPendingVersion >= 5)
-				p->mvBodies[i]->SetActive(bBodyActive);
+			OhplGs4BodyOps ops = {p, [](void *c) { ((cSomaLuxEntity *)c)->SetStaticPhysics(true); },
+								  [](void *c) {
+									  cSomaLuxEntity *q = (cSomaLuxEntity *)c;
+									  if (q->mpMesh && q->mpMesh->IsStatic())
+										  q->MakeDynamic();
+								  }};
+			ohpl_gs4_apply_bodies((const size_t *)p->mvBodies.data(), p->mvBodies.size(), e->bodies.p, e->bodies.n, glPendingVersion, &ops);
 		}
 		if (glPendingVersion >= 6)
 		{
@@ -1109,20 +1084,7 @@ public:
 			if (t->mpImGui)
 				memcpy(t->mpImGui->State(x->imgui_states.p[i].id), &x->imgui_states.p[i].state, sizeof(OhplGs4ImState));
 		}
-		for (size_t i = 0; i < x->anims.n; ++i)
-		{
-			const OhplGs4Anim &an = x->anims.p[i];
-			cAnimationState *a = t->mpMesh ? t->mpMesh->GetAnimationStateFromName(FromRS(an.name)) : NULL;
-			if (a == NULL)
-				continue;
-			a->SetActive(an.active);
-			a->SetLoop(an.looping);
-			a->SetPaused(an.paused);
-			a->SetTimePosition(an.time);
-			a->SetWeight(an.weight);
-			a->SetSpeed(an.speed);
-			a->SetFadeStep(an.fade);
-		}
+		ohpl_gs4_apply_anims((size_t)t->mpMesh, x->anims.p, x->anims.n);
 		if (glPendingVersion >= 20)
 		{
 			t->SetConnectionCallback(FromRS(x->conn_cb));

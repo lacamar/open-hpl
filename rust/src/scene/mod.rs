@@ -7,7 +7,7 @@ use crate::math::{EPSILON, fma, len3, sub3, v3};
 use crate::types::Vector3f;
 use std::mem::take;
 
-mod animstate;
+pub(crate) mod animstate;
 mod beam;
 mod billboard;
 pub mod boxtree_dyn;
@@ -503,7 +503,7 @@ mod ls_flare;
 pub(crate) mod ls_host;
 pub(crate) mod ls_light;
 mod ls_rope;
-mod meshent;
+pub(crate) mod meshent;
 
 pub(crate) mod wd;
 mod wd_host;

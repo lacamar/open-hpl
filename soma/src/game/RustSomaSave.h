@@ -442,7 +442,19 @@ struct OhplGs4ReadHost
 	void (*tone)(void *, const OhplGs4Tone *);
 };
 
+struct OhplGs4BodyOps
+{
+	void *ctx;
+	void (*set_static_physics)(void *);
+	void (*make_dynamic_if_static)(void *);
+};
+
 extern "C" {
+	void ohpl_gs4_gather_bodies(const size_t *bodies, size_t n, OhplGs4Body *out);
+	void ohpl_gs4_apply_bodies(const size_t *bodies, size_t nb, const OhplGs4Body *recs, size_t nr, int32_t version, const OhplGs4BodyOps *ops);
+	size_t ohpl_gs4_anim_count(size_t mesh);
+	void ohpl_gs4_gather_anims(size_t mesh, OhplGs4Anim *out);
+	void ohpl_gs4_apply_anims(size_t mesh, const OhplGs4Anim *anims, size_t n);
 	int32_t ohpl_gs4_game_index();
 	bool ohpl_gs4_cfg_load(OhplGs4Config *);
 	bool ohpl_gs4_cfg_save(const OhplGs4Config *);
