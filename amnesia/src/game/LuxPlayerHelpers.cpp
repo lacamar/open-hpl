@@ -23,7 +23,7 @@
 #include "LuxMapHelper.h"
 #include "LuxMapHandler.h"
 #include "LuxMap.h"
-#include "LuxMoveState_Normal.h"
+#include "LuxMoveState.h"
 #include "LuxMusicHandler.h"
 #include "LuxHelpFuncs.h"
 #include "LuxInventory.h"
@@ -1306,7 +1306,7 @@ void cLuxPlayerDeath::Start()
 	bool bCrouching = false;
 	if(mpPlayer->GetCurrentMoveState() == eLuxMoveState_Normal)
 	{
-		cLuxMoveState_Normal *pNormalMove = static_cast<cLuxMoveState_Normal*>(mpPlayer->GetCurrentMoveStateData());
+		cLuxMoveStateRs *pNormalMove = mpPlayer->GetCurrentMoveStateData();
 		bCrouching = pNormalMove->IsCrouching();
 	}
 

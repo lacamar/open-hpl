@@ -267,4 +267,77 @@ void ohpl_a3_attach_sticky(OhplA3Base *b, const OhplA3Host *h, void *body);
 float ohpl_a3_draw_debug(OhplA3Base *b, const OhplA3Host *h, void *guiSet, void *font, float y);
 }
 
+struct OhplMoveRs;
+
+enum OhplMsOp : uint32_t
+{
+	kOhplMsOp_CFG_STRING = 301,
+	kOhplMsOp_CFG_VEC2 = 302,
+	kOhplMsOp_SOUND = 303,
+	kOhplMsOp_FOOT = 304,
+	kOhplMsOp_BROADCAST = 305,
+	kOhplMsOp_STEP_MATERIAL = 306,
+	kOhplMsOp_PLAYER_Q = 307,
+	kOhplMsOp_HEAD_MOVE = 308,
+	kOhplMsOp_HEAD_SET = 309,
+	kOhplMsOp_CAM_ADD_PITCH = 310,
+	kOhplMsOp_CHANGE_STATE = 311,
+	kOhplMsOp_GIVE_DAMAGE = 312,
+	kOhplMsOp_SET_ACTIVE_SIZE = 313,
+	kOhplMsOp_FITS_FEET = 314,
+	kOhplMsOp_SET_POSITION = 315,
+	kOhplMsOp_WORLD_GRAVITY = 316,
+};
+
+enum OhplMsQ : int32_t
+{
+	kOhplMsQ_CROUCH_DISABLED,
+	kOhplMsQ_COLLAPSE_ACTIVE,
+	kOhplMsQ_PRESSED_MOVE,
+	kOhplMsQ_PRESSING_RUN,
+	kOhplMsQ_INTERACTION_MUL,
+	kOhplMsQ_SCRIPT_MOVE_MUL,
+	kOhplMsQ_EVENT_MOVE_MUL,
+	kOhplMsQ_HURT_MUL,
+	kOhplMsQ_COLLAPSE_MUL,
+	kOhplMsQ_IN_WATER,
+	kOhplMsQ_WATER_MUL,
+	kOhplMsQ_SCRIPT_RUN_MUL,
+	kOhplMsQ_EVENT_RUN_MUL,
+	kOhplMsQ_SCRIPT_JUMP_MUL,
+	kOhplMsQ_DEFAULT_MASS,
+	kOhplMsQ_NO_FALL_DAMAGE,
+	kOhplMsQ_DRAG_FOOTSTEPS,
+	kOhplMsQ_BODY_SIZE_Y,
+	kOhplMsQ_BODY_CROUCH_SIZE_Y,
+	kOhplMsQ_HARD_MODE,
+	kOhplMsQ_CAMERA_PITCH,
+	kOhplMsQ_LEDGE_HEAD_ADD,
+	kOhplMsQ_CURRENT_MOVE_STATE,
+};
+
+extern "C" {
+OhplMoveRs *ohpl_ms_new(const OhplA3Host *h, int32_t kind);
+void ohpl_ms_free(OhplMoveRs *p);
+void ohpl_ms_map_enter(OhplMoveRs *p, const OhplA3Host *h, size_t body, size_t callback);
+void ohpl_ms_enter(OhplMoveRs *p, const OhplA3Host *h, size_t body, int32_t prev);
+void ohpl_ms_leave(OhplMoveRs *p, const OhplA3Host *h, size_t body);
+void ohpl_ms_update(OhplMoveRs *p, const OhplA3Host *h, size_t body, float dt);
+void ohpl_ms_on_run(OhplMoveRs *p, const OhplA3Host *h, size_t body, bool active);
+void ohpl_ms_on_crouch(OhplMoveRs *p, const OhplA3Host *h, size_t body, bool active);
+void ohpl_ms_on_jump(OhplMoveRs *p, const OhplA3Host *h, size_t body, bool active);
+void ohpl_ms_set_crouch(OhplMoveRs *p, const OhplA3Host *h, size_t body, bool active);
+void ohpl_ms_jump(OhplMoveRs *p, const OhplA3Host *h, size_t body);
+void ohpl_ms_reset_jumping(OhplMoveRs *p);
+void ohpl_ms_gravity_collide(OhplMoveRs *p, const OhplA3Host *h, size_t body, float normalY);
+bool ohpl_ms_allows_interaction(const OhplMoveRs *p);
+bool ohpl_ms_on_move(const OhplMoveRs *p);
+bool ohpl_ms_crouching(const OhplMoveRs *p);
+void ohpl_ms_set_crouching(OhplMoveRs *p, bool crouching);
+bool ohpl_ms_running(const OhplMoveRs *p);
+float ohpl_ms_head_bob_count(const OhplMoveRs *p);
+float ohpl_ms_move_speed_mul(const OhplA3Host *h);
+float ohpl_ms_run_speed_mul(const OhplA3Host *h);
+}
+
 #endif

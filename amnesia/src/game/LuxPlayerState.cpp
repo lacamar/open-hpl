@@ -28,7 +28,7 @@
 #include "LuxInputHandler.h"
 #include "LuxPlayerHands.h"
 #include "LuxPlayerHelpers.h"
-#include "LuxMoveState_Normal.h"
+#include "LuxMoveState.h"
 #include "LuxArea.h"
 #include "LuxHelpFuncs.h"
 #include "LuxMessageHandler.h"
@@ -118,12 +118,12 @@ int32_t iLuxPlayerState::A3Host(void *apCtx, uint32_t alOp, OhplA3Io *apIo)
 	case kOhplA3Op_CUR_MOVE_STATE: return pPlayer->GetCurrentMoveState();
 	case kOhplA3Op_MOVE_NORMAL_GET:
 	{
-		cLuxMoveState_Normal *pMove = static_cast<cLuxMoveState_Normal*>(pPlayer->GetMoveStateData(eLuxMoveState_Normal));
+		cLuxMoveStateRs *pMove = pPlayer->GetMoveStateData(eLuxMoveState_Normal);
 		return io.i[0] == 0 ? pMove->IsRunning() : pMove->IsCrouching();
 	}
 	case kOhplA3Op_MOVE_NORMAL_CMD:
 	{
-		cLuxMoveState_Normal *pMove = static_cast<cLuxMoveState_Normal*>(pPlayer->GetMoveStateData(eLuxMoveState_Normal));
+		cLuxMoveStateRs *pMove = pPlayer->GetMoveStateData(eLuxMoveState_Normal);
 		if(io.i[0] == 0) pMove->SetCrouch(false);
 		else if(io.i[0] == 1) pMove->ResetJumping();
 		else pMove->Jump();

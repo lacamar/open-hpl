@@ -31,8 +31,7 @@
 #include "LuxEntity.h"
 
 #include "LuxPlayerState.h"
-#include "LuxMoveState_Normal.h"
-#include "LuxMoveState_ClimbLedge.h"
+#include "LuxMoveState.h"
 
 #include "LuxPlayerHelpers.h"
 #include "LuxA2bDump.h"
@@ -118,8 +117,8 @@ cLuxPlayer::cLuxPlayer() : iLuxUpdateable("LuxPlayer"), iLuxCollideCallbackConta
 	// Create move states
 	mvMoveStates.resize(eLuxMoveState_LastEnum);
 
-	mvMoveStates[eLuxMoveState_Normal] = hplNew( cLuxMoveState_Normal, (this) );
-	mvMoveStates[eLuxMoveState_ClimbLedge] = hplNew( cLuxMoveState_ClimbLedge, (this) );
+	mvMoveStates[eLuxMoveState_Normal] = hplNew( cLuxMoveStateRs, (this, eLuxMoveState_Normal) );
+	mvMoveStates[eLuxMoveState_ClimbLedge] = hplNew( cLuxMoveStateRs, (this, eLuxMoveState_ClimbLedge) );
 
 	//////////////////////////////////
 	// Create head pos adds
@@ -253,16 +252,21 @@ void cLuxPlayer::OnStart()
 
 //-----------------------------------------------------------------------
 
+void OhplMovPre(cLuxPlayer *apPlayer, float afTimeStep);
+void OhplMovPost(cLuxPlayer *apPlayer);
+
 void cLuxPlayer::Update(float afTimeStep)
 {
 	if(OhplA2bTick(this)) return;
 	OhplA2cPre(this, afTimeStep);
+	OhplMovPre(this, afTimeStep);
 
 	OhplA2Host h = {this, A2HostOp, A2HostQuery};
 	OhplA2dHost dh = DispHost();
 	ohpl_a2d_update(&mCore, &mD, &h, &dh, afTimeStep);
 
 	OhplA2cPost(this);
+	OhplMovPost(this);
 }
 
 //-----------------------------------------------------------------------

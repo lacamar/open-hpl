@@ -32,7 +32,7 @@
 #include "LuxPlayerHelpers.h"
 #include "LuxMapHandler.h"
 #include "LuxInputHandler.h"
-#include "LuxMoveState_Normal.h"
+#include "LuxMoveState.h"
 #include "LuxPlayerState.h"
 #include "LuxEntity.h"
 #include "LuxConfigHandler.h"
@@ -185,10 +185,10 @@ static double Query(int alK)
 	case 8: return pPlayer->GetAvgSpeed();
 	case 9: return pBody->IsClimbing();
 	case 10: return pPlayer->GetCurrentMoveState() == eLuxMoveState_Normal;
-	case 11: return static_cast<cLuxMoveState_Normal*>(pPlayer->GetCurrentMoveStateData())->IsCrouching();
-	case 12: return static_cast<cLuxMoveState_Normal*>(pPlayer->GetCurrentMoveStateData())->IsRunning();
-	case 13: return static_cast<cLuxMoveState_Normal*>(pPlayer->GetCurrentMoveStateData())->GetMoveSpeedMul();
-	case 14: return static_cast<cLuxMoveState_Normal*>(pPlayer->GetCurrentMoveStateData())->GetRunSpeedMul();
+	case 11: return pPlayer->GetCurrentMoveStateData()->IsCrouching();
+	case 12: return pPlayer->GetCurrentMoveStateData()->IsRunning();
+	case 13: return pPlayer->GetCurrentMoveStateData()->GetMoveSpeedMul();
+	case 14: return pPlayer->GetCurrentMoveStateData()->GetRunSpeedMul();
 	case 15: return pPlayer->GetHelperLightLevel()->GetExtendedLightLevel();
 	case 16: return pPlayer->GetHelperLightLevel()->GetNormalLightLevel();
 	case 17: return pPlayer->GetHealth();
@@ -202,7 +202,7 @@ static double Query(int alK)
 		return gpAnim != NULL;
 	case 24: return gpAnim->GetTimePosition();
 	case 25: return gpAnim->GetRelativeTimePosition();
-	case 26: return static_cast<cLuxMoveState_Normal*>(pPlayer->GetMoveStateData(eLuxMoveState_Normal))->GetHeadBobCount();
+	case 26: return pPlayer->GetMoveStateData(eLuxMoveState_Normal)->GetHeadBobCount();
 	case 27: return gpBase->mpInsanityHandler->GetNewEventCount();
 	case 28: return pPlayer->GetHelperSanity()->GetAtLowSanityCount();
 	case 29: return gpBase->mbHardMode;

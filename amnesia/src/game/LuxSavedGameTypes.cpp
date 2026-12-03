@@ -37,7 +37,7 @@
 #include "LuxHintHandler.h"
 #include "LuxInsanityHandler.h"
 #include "LuxLoadScreenHandler.h"
-#include "LuxMoveState_Normal.h"
+#include "LuxMoveState.h"
 
 
 //////////////////////////////////////////////////////////////////////////
@@ -1101,8 +1101,7 @@ int cLuxPlayer_SaveData::Ga6Op(void *apEnv, unsigned alOp, int alA, int alB)
 				msDeathHintCat = apPlayer->GetHelperDeath()->GetHintCat();
 				msDeathHintEntry = apPlayer->GetHelperDeath()->GetHintEntry();
 
-				cLuxMoveState_Normal *pMoveNormal = static_cast<cLuxMoveState_Normal*>(apPlayer->GetMoveStateData(eLuxMoveState_Normal));
-			    mbCrouching = pMoveNormal->mbCrouching;
+				mbCrouching = apPlayer->GetMoveStateData(eLuxMoveState_Normal)->IsCrouching();
 
 				//////////////////////
 				/// SpawnPS
@@ -1285,8 +1284,7 @@ int cLuxPlayer_SaveData::Ga6Op(void *apEnv, unsigned alOp, int alA, int alB)
 
 				apPlayer->GetHelperDeath()->SetHint(msDeathHintCat, msDeathHintEntry);
 
-				cLuxMoveState_Normal *pMoveNormal = static_cast<cLuxMoveState_Normal*>(apPlayer->GetMoveStateData(eLuxMoveState_Normal));
-				pMoveNormal->mbCrouching = mbCrouching;
+				apPlayer->GetMoveStateData(eLuxMoveState_Normal)->RestoreCrouching(mbCrouching);
 
 				//////////////////////
 				/// SpawnPS

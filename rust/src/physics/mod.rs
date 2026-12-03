@@ -5,7 +5,7 @@ pub mod body;
 pub mod book;
 mod char_aux;
 mod char_collide;
-mod char_conn;
+pub(crate) mod char_conn;
 pub mod character;
 pub mod controller;
 mod cxx;
