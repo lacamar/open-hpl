@@ -27,8 +27,6 @@
 class cLuxNode_Pos;
 class cLuxNode_PlayerStart;
 class cLuxAreaRs;
-class cLuxLampLightConnection;
-class cLuxProp_Lamp;
 
 typedef std::list<cLuxAreaRs*> tLuxArea_StickyList;
 
@@ -192,9 +190,9 @@ public:
 
 	void AddDissolveEntity(cMeshEntity *apMeshEntity, float afTime){ ohpl_a13_map_add_dissolve(mpA7, apMeshEntity, afTime);}
 
-	cLuxLampLightConnection* AddLampLightConnection(cLuxProp_Lamp *apLamp, iLight *apLight, float afAmount, bool abUseOnColor, bool abUseSpec)
+	void* AddLampLightConnection(void *apLamp, iLight *apLight, float afAmount, bool abUseOnColor, bool abUseSpec)
 	{
-		return static_cast<cLuxLampLightConnection*>(ohpl_a13_map_add_lamp(mpA7, apLamp, apLight, afAmount, abUseOnColor, abUseSpec));
+		return ohpl_a13_map_add_lamp(mpA7, apLamp, apLight, afAmount, abUseOnColor, abUseSpec);
 	}
 
 	cLuxScriptVar* GetVar(const tString &asName);

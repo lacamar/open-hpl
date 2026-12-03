@@ -21,7 +21,7 @@
 #include "LuxEntity.h"
 #include "LuxAreaNodes.h"
 #include "LuxEnemy.h"
-#include "LuxProp_Lamp.h"
+#include "LuxProp.h"
 
 void cLuxMap::HostEntityCall(iLuxEntity *apEntity, int alWhich)
 {

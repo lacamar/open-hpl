@@ -20,7 +20,7 @@
 #include "LuxInteractConnections.h"
 
 #include "LuxProp.h"
-#include "LuxProp_SwingDoor.h"
+#include "LuxProp.h"
 #include "LuxMap.h"
 
 

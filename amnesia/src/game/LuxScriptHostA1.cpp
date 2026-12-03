@@ -26,8 +26,7 @@
 #include "LuxAchievementHandler.h"
 
 #include "LuxProp_Object.h"
-#include "LuxProp_SwingDoor.h"
-#include "LuxProp_Lamp.h"
+#include "LuxProp.h"
 #include "LuxProp.h"
 #include "LuxProp_NPC.h"
 #include "LuxArea.h"
@@ -508,19 +507,19 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 		Prop(a[0])->AddInteractConnection(pConnection);
 		break;
 	}
-	case LAMP_FADE_TO: static_cast<cLuxProp_Lamp*>(Prop(a[0]))->FadeTo(a[1].F(), a[2].F(), a[3].F(), a[4].F(), a[5].F(), a[6].F()); break;
-	case LAMP_CAN_BE_LIT: static_cast<cLuxProp_Lamp*>(Prop(a[0]))->SetCanBeLitByPlayer(a[1].B()); break;
-	case LAMP_SET_LIT: static_cast<cLuxProp_Lamp*>(Prop(a[0]))->SetLit(a[1].B(), a[2].B()); break;
+	case LAMP_FADE_TO: static_cast<cLuxPropRs*>(Prop(a[0]))->FadeTo(a[1].F(), a[2].F(), a[3].F(), a[4].F(), a[5].F(), a[6].F()); break;
+	case LAMP_CAN_BE_LIT: static_cast<cLuxPropRs*>(Prop(a[0]))->SetCanBeLitByPlayer(a[1].B()); break;
+	case LAMP_SET_LIT: static_cast<cLuxPropRs*>(Prop(a[0]))->SetLit(a[1].B(), a[2].B()); break;
 	case BUTTON_CAN_OFF: static_cast<cLuxPropRs*>(Prop(a[0]))->SetCanBeSwitchedOff(a[1].B()); break;
 	case BUTTON_CAN_ON: static_cast<cLuxPropRs*>(Prop(a[0]))->SetCanBeSwitchedOn(a[1].B()); break;
 	case BUTTON_SWITCHED_ON: static_cast<cLuxPropRs*>(Prop(a[0]))->SetSwitchedOn(a[1].B(), a[2].B()); break;
-	case DOOR_OPEN_AMOUNT: static_cast<cLuxProp_SwingDoor*>(Prop(a[0]))->SetOpenAmount(a[1].F(), a[2].F(), a[3].B()); break;
-	case DOOR_LOCKED: static_cast<cLuxProp_SwingDoor*>(Prop(a[0]))->SetLocked(a[1].B(), a[2].B()); break;
-	case DOOR_CLOSED: static_cast<cLuxProp_SwingDoor*>(Prop(a[0]))->SetClosed(a[1].B(), a[2].B()); break;
-	case DOOR_DISABLE_AUTO_CLOSE: static_cast<cLuxProp_SwingDoor*>(Prop(a[0]))->SetDisableAutoClose(a[1].B()); break;
-	case DOOR_GET_LOCKED: r->SetB(static_cast<cLuxProp_SwingDoor*>(Prop(a[0]))->GetLocked()); break;
-	case DOOR_GET_CLOSED: r->SetB(static_cast<cLuxProp_SwingDoor*>(Prop(a[0]))->GetClosed()); break;
-	case DOOR_GET_STATE: r->SetI(static_cast<cLuxProp_SwingDoor*>(Prop(a[0]))->GetDoorState()); break;
+	case DOOR_OPEN_AMOUNT: static_cast<cLuxPropRs*>(Prop(a[0]))->SetOpenAmount(a[1].F(), a[2].F(), a[3].B()); break;
+	case DOOR_LOCKED: static_cast<cLuxPropRs*>(Prop(a[0]))->SetLocked(a[1].B(), a[2].B()); break;
+	case DOOR_CLOSED: static_cast<cLuxPropRs*>(Prop(a[0]))->SetClosed(a[1].B(), a[2].B()); break;
+	case DOOR_DISABLE_AUTO_CLOSE: static_cast<cLuxPropRs*>(Prop(a[0]))->SetDisableAutoClose(a[1].B()); break;
+	case DOOR_GET_LOCKED: r->SetB(static_cast<cLuxPropRs*>(Prop(a[0]))->GetLocked()); break;
+	case DOOR_GET_CLOSED: r->SetB(static_cast<cLuxPropRs*>(Prop(a[0]))->GetClosed()); break;
+	case DOOR_GET_STATE: r->SetI(static_cast<cLuxPropRs*>(Prop(a[0]))->GetDoorState()); break;
 	case LEVEL_DOOR_LOCKED: static_cast<cLuxPropRs*>(Prop(a[0]))->SetLocked(a[1].B()); break;
 	case LEVEL_DOOR_SOUND: static_cast<cLuxPropRs*>(Prop(a[0]))->SetLockedSound(OhplA1Str(a[1])); break;
 	case LEVEL_DOOR_TEXT: static_cast<cLuxPropRs*>(Prop(a[0]))->SetLockedText(OhplA1Str(a[1]), OhplA1Str(a[2])); break;

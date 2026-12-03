@@ -1,3 +1,7 @@
+use super::shell::door::{ohpl_prs_sd_get, ohpl_prs_sd_set};
+use super::shell::lampsh::{
+    ohpl_prs_lamp_amount, ohpl_prs_lamp_can_ignite, ohpl_prs_lamp_get, ohpl_prs_lamp_set,
+};
 use super::shell::*;
 use crate::luxprop::ffi::Sink;
 use crate::luxprop::ops::Op;
@@ -86,6 +90,76 @@ fn lever_save_round_trips_in_two_phases() {
     assert_eq!(b[0..4], a[0..4]);
     assert_eq!(b[8..24], a[8..24]);
     assert_eq!(b[4..8], 0i32.to_ne_bytes());
+}
+
+#[test]
+fn swing_door_state_round_trips_through_its_save_data() {
+    reg(
+        "cLuxProp_SwingDoor_SaveData",
+        &[
+            ("mbLocked", 0, 1, T_BOOL),
+            ("mbBroken", 1, 1, T_BOOL),
+            ("mbClosed", 2, 1, T_BOOL),
+            ("mlBrokenEntityID", 4, 4, T_INT32),
+            ("mlCurrentMeshEntity", 8, 4, T_INT32),
+            ("mfGoalOpenAmount", 12, 4, T_FLOAT32),
+            ("mfOpenSpeed", 16, 4, T_FLOAT32),
+        ],
+    );
+    let mut a = [0u8; 64];
+    a[0] = 1;
+    a[2] = 1;
+    a[4..8].copy_from_slice(&7i32.to_ne_bytes());
+    a[8..12].copy_from_slice(&2i32.to_ne_bytes());
+    a[12..16].copy_from_slice(&0.25f32.to_ne_bytes());
+    a[16..20].copy_from_slice(&1.5f32.to_ne_bytes());
+    let mut b = [0u8; 64];
+    let p = ohpl_prs_new(11);
+    unsafe {
+        assert_eq!(ohpl_prs_sd_get(p, 5), -1);
+        ohpl_prs_load(p, a.as_mut_ptr(), 0);
+        assert_eq!(ohpl_prs_sd_get(p, 0), 1);
+        assert_eq!(ohpl_prs_sd_get(p, 3), 2);
+        assert_eq!(ohpl_prs_sd_get(p, 5), 7);
+        ohpl_prs_sd_set(p, 0, 0);
+        ohpl_prs_sd_set(p, 5, 9);
+        assert_eq!(ohpl_prs_sd_get(p, 0), 0);
+        ohpl_prs_save(p, b.as_mut_ptr());
+        ohpl_prs_free(p);
+    }
+    assert_eq!(b[0], 0);
+    assert_eq!(b[4..8], 9i32.to_ne_bytes());
+    assert_eq!(b[8..20], a[8..20]);
+}
+
+#[test]
+fn lamp_starts_lit_and_round_trips_its_save_data() {
+    reg(
+        "cLuxProp_Lamp_SaveData",
+        &[
+            ("mbLit", 0, 1, T_BOOL),
+            ("mbLightConnectionSetup", 1, 1, T_BOOL),
+            ("mfConnectionLightAmount", 4, 4, T_FLOAT32),
+        ],
+    );
+    let mut a = [0u8; 64];
+    a[1] = 1;
+    a[4..8].copy_from_slice(&0.75f32.to_ne_bytes());
+    let mut b = [0u8; 64];
+    let p = ohpl_prs_new(12);
+    unsafe {
+        assert_eq!(ohpl_prs_lamp_get(p, 0), 1);
+        assert!(!ohpl_prs_lamp_can_ignite(p));
+        ohpl_prs_load(p, a.as_mut_ptr(), 0);
+        assert_eq!(ohpl_prs_lamp_get(p, 0), 0);
+        assert_eq!(ohpl_prs_lamp_get(p, 1), 1);
+        assert_eq!(ohpl_prs_lamp_amount(p), 0.75);
+        ohpl_prs_lamp_set(p, 4, true);
+        assert!(ohpl_prs_lamp_can_ignite(p));
+        ohpl_prs_save(p, b.as_mut_ptr());
+        ohpl_prs_free(p);
+    }
+    assert_eq!(b[0..8], a[0..8]);
 }
 
 #[test]

@@ -75,8 +75,6 @@
 #include "LuxStaticProp.h"
 
 #include "LuxProp_Object.h"
-#include "LuxProp_SwingDoor.h"
-#include "LuxProp_Lamp.h"
 #include "LuxProp_NPC.h"
 
 #include "LuxCritter_Bug.h"
@@ -1399,10 +1397,10 @@ bool cLuxBase::InitGame()
 				{
 				case 0: LUX_ENTITY_LOADER(cLuxStaticPropLoader) break;
 				case 1: LUX_ENTITY_LOADER(cLuxPropLoader_Object) break;
-				case 2: LUX_ENTITY_LOADER(cLuxPropLoader_SwingDoor) break;
+				case 2: LUX_PROP_LOADER_RS(eLuxPropType_SwingDoor, "cLuxPropLoader_SwingDoor") break;
 				case 3: LUX_PROP_LOADER_RS(eLuxPropType_Lever, "cLuxPropLoader_Lever") break;
 				case 4: LUX_PROP_LOADER_RS(eLuxPropType_Wheel, "cLuxPropLoader_Wheel") break;
-				case 5: LUX_ENTITY_LOADER(cLuxPropLoader_Lamp) break;
+				case 5: LUX_PROP_LOADER_RS(eLuxPropType_Lamp, "cLuxPropLoader_Lamp") break;
 				case 6: LUX_PROP_LOADER_RS(eLuxPropType_Photocell, "cLuxPropLoader_Photocell") break;
 				case 7: LUX_PROP_LOADER_RS(eLuxPropType_MoveObject, "cLuxPropLoader_MoveObject") break;
 				case 8: LUX_PROP_LOADER_RS(eLuxPropType_Item, "cLuxPropLoader_Item") break;

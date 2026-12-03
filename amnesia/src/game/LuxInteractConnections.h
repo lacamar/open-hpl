@@ -28,7 +28,6 @@
 
 class iLuxEntity;
 class iLuxProp;
-class cLuxProp_SwingDoor;
 class cLuxPropRs;
 class cLuxMap;
 

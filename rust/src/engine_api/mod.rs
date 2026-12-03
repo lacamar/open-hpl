@@ -5,6 +5,8 @@
 
 pub mod body;
 pub mod ent;
+pub mod joint;
+pub mod light;
 pub mod snd;
 #[cfg(test)]
 pub(crate) mod tests;

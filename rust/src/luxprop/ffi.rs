@@ -7,7 +7,7 @@
 use super::base::{
     self, BaseInstance, BaseParams, BaseState, EffectsIn, LightData, MoveIn, OutsideBody,
 };
-use super::lamp::{self, LampLink, LampParams, LampState};
+use super::lamp::{self, LampParams};
 use super::lever::LeverParams;
 use super::moveobject::{MoveObjState, MoveParams};
 use super::multislider::MultiParams;
@@ -15,7 +15,7 @@ use super::object::{
     self, ImpactBody, JointData, ObjectInstance, ObjectParams, ObjectState, UpdateIn,
 };
 use super::ops::{Hinge, Op, Probe, Slider, pod, rd, rw, sl, with_ops};
-use super::swingdoor::{self, DoorJoint, DoorParams, DoorState, Env};
+use super::swingdoor::{DoorParams, DoorState};
 use super::vars::Vars;
 use super::wheel::WheelState;
 use crate::string_ffi::units;
@@ -145,8 +145,6 @@ pub struct Host {
     pub move_push: unsafe extern "C" fn(*mut c_void, *const Vector3f, *mut Vector3f),
     pub outside_collides: unsafe extern "C" fn(*mut c_void, i32) -> bool,
     pub insanity_in_fov: unsafe extern "C" fn(*mut c_void) -> bool,
-    pub hinge: unsafe extern "C" fn(*mut c_void, i32, *mut Hinge),
-    pub slider: unsafe extern "C" fn(*mut c_void, *mut Slider),
 }
 
 impl Probe for &Host {
@@ -167,18 +165,12 @@ impl Probe for &Host {
         unsafe { (self.insanity_in_fov)(self.ctx) }
     }
 
-    fn hinge(&mut self, i: i32) -> Hinge {
-        let mut out = Hinge::default();
-        // SAFETY: as above.
-        unsafe { (self.hinge)(self.ctx, i, &mut out) };
-        out
+    fn hinge(&mut self, _: i32) -> Hinge {
+        Hinge::default()
     }
 
     fn slider(&mut self) -> Slider {
-        let mut out = Slider::default();
-        // SAFETY: as above.
-        unsafe { (self.slider)(self.ctx, &mut out) };
-        out
+        Slider::default()
     }
 }
 
@@ -542,326 +534,6 @@ pub unsafe extern "C" fn ohpl_ga4_bodies_center(pos: *const Vector3f, n: i32, ou
     *rw(out) = object::bodies_center(sl(pos, n));
 }
 
-// ---- swing door ----
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_load(v: *const VarsRef, out: *mut DoorParams) {
-    swingdoor::load(rd::<VarsRef>(v), rw(out));
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_state_new(s: *mut DoorState) {
-    // SAFETY: `s` is uninitialised storage for one `DoorState`.
-    unsafe { s.write(DoorState::new()) }
-}
-
-macro_rules! env {
-    ($j:expr, $n:expr, $nj:expr) => {
-        &Env {
-            joints: sl($j, $n),
-            n_joints: $nj,
-        }
-    };
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_load_instance(
-    v: *const VarsRef,
-    s: *mut DoorState,
-    joints: *const DoorJoint,
-    n: i32,
-    n_joints: i32,
-    host: *const Host,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        swingdoor::load_instance(
-            rd::<VarsRef>(v),
-            rw(s),
-            env!(joints, n, n_joints),
-            host!(host),
-            ops,
-        );
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_can_interact(
-    p: *const DoorParams,
-    mass: f32,
-    in_sticky_area: bool,
-) -> bool {
-    swingdoor::can_interact(rd(p), mass, in_sticky_area)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_set_closed(
-    s: *mut DoorState,
-    joints: *const DoorJoint,
-    n: i32,
-    n_joints: i32,
-    closed: bool,
-    effects: bool,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        swingdoor::set_closed(rw(s), env!(joints, n, n_joints), closed, effects, ops);
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_state(
-    joints: *const DoorJoint,
-    n: i32,
-    host: *const Host,
-) -> i32 {
-    swingdoor::door_state(env!(joints, n, n), host!(host))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_set_locked(
-    s: *mut DoorState,
-    joints: *const DoorJoint,
-    n: i32,
-    n_joints: i32,
-    locked: bool,
-    effects: bool,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        swingdoor::set_locked(rw(s), env!(joints, n, n_joints), locked, effects, ops);
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_set_damage_level(
-    s: *mut DoorState,
-    level: i32,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        swingdoor::set_damage_level(rw(s), level, ops)
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_on_connection_state(
-    s: *mut DoorState,
-    joints: *const DoorJoint,
-    n: i32,
-    n_joints: i32,
-    state: i32,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        swingdoor::on_connection_state(rw(s), env!(joints, n, n_joints), state, ops);
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_on_interact(
-    s: *mut DoorState,
-    joints: *const DoorJoint,
-    n: i32,
-    n_joints: i32,
-    show_hints: bool,
-    sink: *const Sink,
-) -> bool {
-    with_ops(rd(sink), |ops| {
-        swingdoor::on_interact(rw(s), env!(joints, n, n_joints), show_hints, ops)
-    })
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_setup_physics(
-    s: *mut DoorState,
-    joints: *const DoorJoint,
-    n: i32,
-    n_joints: i32,
-    open: f32,
-    towards_max: bool,
-    apply_always: bool,
-    host: *const Host,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        swingdoor::setup_physics(
-            rw(s),
-            env!(joints, n, n_joints),
-            open,
-            towards_max,
-            apply_always,
-            host!(host),
-            ops,
-        );
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_set_open_amount(
-    s: *mut DoorState,
-    joints: *const DoorJoint,
-    n: i32,
-    n_joints: i32,
-    open: f32,
-    duration: f32,
-    towards_max: bool,
-    host: *const Host,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        swingdoor::set_open_amount(
-            rw(s),
-            env!(joints, n, n_joints),
-            open,
-            duration,
-            towards_max,
-            host!(host),
-            ops,
-        );
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_update(
-    s: *mut DoorState,
-    joints: *const DoorJoint,
-    n: i32,
-    n_joints: i32,
-    dt: f32,
-    interacted: bool,
-    host: *const Host,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        swingdoor::update(
-            rw(s),
-            env!(joints, n, n_joints),
-            dt,
-            interacted,
-            host!(host),
-            ops,
-        );
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_on_health_change(
-    s: *mut DoorState,
-    p: *const DoorParams,
-    health: f32,
-    has_main: bool,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        swingdoor::on_health_change(pod(s), rd(p), health, has_main, ops);
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_door_reset(
-    s: *mut DoorState,
-    joints: *const DoorJoint,
-    n: i32,
-    n_joints: i32,
-    host: *const Host,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        swingdoor::reset(pod(s), env!(joints, n, n_joints), host!(host), ops);
-    });
-}
-
-// ---- wheel ----
-
-// ---- lever ----
-
-// ---- lamp ----
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_lamp_load(v: *const VarsRef, out: *mut LampParams) {
-    lamp::load(rd::<VarsRef>(v), rw(out));
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_lamp_state_new(s: *mut LampState) {
-    // SAFETY: `s` is uninitialised storage for one `LampState`.
-    unsafe { s.write(LampState::new()) }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_lamp_load_instance(
-    v: *const VarsRef,
-    s: *mut LampState,
-    base: *mut BaseState,
-    env: *const EffectsIn,
-    lights: *const LightData,
-    n_lights: i32,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        lamp::load_instance(
-            rd::<VarsRef>(v),
-            rw(s),
-            rw(base),
-            rd(env),
-            sl(lights, n_lights),
-            ops,
-        );
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_lamp_set_lit(
-    s: *mut LampState,
-    base: *mut BaseState,
-    env: *const EffectsIn,
-    lights: *const LightData,
-    n_lights: i32,
-    lit: bool,
-    use_effects: bool,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        lamp::set_lit(
-            rw(s),
-            rw(base),
-            rd(env),
-            sl(lights, n_lights),
-            lit,
-            use_effects,
-            ops,
-        );
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_lamp_can_interact(
-    s: *const LampState,
-    p: *const LampParams,
-    has_interact_callback: bool,
-) -> bool {
-    lamp::can_interact(rd(s), rd(p), has_interact_callback)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_lamp_can_ignite(
-    s: *const LampState,
-    p: *const LampParams,
-) -> bool {
-    lamp::can_ignite_by_player(rd(s), rd(p))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_lamp_focus_crosshair(
-    s: *const LampState,
-    p: *const LampParams,
-    custom_is_default: bool,
-    has_callback: bool,
-) -> i32 {
-    lamp::focus_crosshair(rd(s), rd(p), custom_is_default, has_callback)
-}
-
 #[unsafe(no_mangle)]
 pub extern "C" fn ohpl_ga4_lamp_sanity_add(
     sanity: f32,
@@ -869,49 +541,4 @@ pub extern "C" fn ohpl_ga4_lamp_sanity_add(
     max_increase: f32,
 ) -> f32 {
     lamp::sanity_add(sanity, min_increase, max_increase)
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_lamp_on_connection_state(
-    s: *mut LampState,
-    base: *mut BaseState,
-    env: *const EffectsIn,
-    lights: *const LightData,
-    n_lights: i32,
-    state: i32,
-    sink: *const Sink,
-) {
-    with_ops(rd(sink), |ops| {
-        lamp::on_connection_state(rw(s), rw(base), rd(env), sl(lights, n_lights), state, ops);
-    });
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_lamp_fade_target(
-    light: *const Color,
-    light_radius: f32,
-    rgba: *const f32,
-    radius: f32,
-    out_color: *mut Color,
-) -> f32 {
-    let a = sl(rgba, 4);
-    let a = [
-        a.first().copied().unwrap_or(0.0),
-        a.get(1).copied().unwrap_or(0.0),
-        a.get(2).copied().unwrap_or(0.0),
-        a.get(3).copied().unwrap_or(0.0),
-    ];
-    let (c, r) = lamp::fade_target(*rd(light), light_radius, a, radius);
-    *rw(out_color) = c;
-    r
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga4_lamp_light_connection_color(
-    default: *const Color,
-    links: *const LampLink,
-    n: i32,
-    out: *mut Color,
-) {
-    *rw(out) = lamp::light_connection_color(*rd(default), sl(links, n));
 }

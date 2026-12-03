@@ -108,11 +108,11 @@ impl Body {
         self.ent
     }
 
-    fn state<'a>(self) -> &'a mut BodyState {
+    pub(super) fn state<'a>(self) -> &'a mut BodyState {
         unsafe { &mut *(self.ent.ext() as *mut BodyState) }
     }
 
-    fn handle(self) -> u64 {
+    pub(super) fn handle(self) -> u64 {
         self.state().rust
     }
 
