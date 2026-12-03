@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.21
+Version:        1.4.22
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Thu Dec 03 2026 lacamar <lchlnm@pm.me> - 1.4.22-1
+- SwingDoor and Lamp on the Rust prop shell
+- Player move states in Rust
+- SOMA save: bodies and mesh animation in Rust
+- Rust engine API: joint, light, character, mesh
+
 * Wed Dec 02 2026 lacamar <lchlnm@pm.me> - 1.4.21-1
 - Fix Amnesia script string heap corruption
 - SOMA: transfer area applies with a start position
