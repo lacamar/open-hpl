@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.24
+Version:        1.4.25
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.25-1
+- Spot light frustum cull updates the stale bounds of both frustums (53d1d3a), so bedlight_1 is no lon
+- removed the added SAFETY comment from the test
+- just lint and just test pass
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.24-1
 - AffectedBySSAO=false point/spot lights render in new unaffected passes after ApplyHpl3Ssao (sum*ao+u
 - 6 flagged box lights stay affected
