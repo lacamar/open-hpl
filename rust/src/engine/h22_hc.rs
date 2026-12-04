@@ -288,6 +288,7 @@ pub struct HcServer {
     path: Vec<u8>,
     listening: bool,
     thread: Option<JoinHandle<()>>,
+    step_lock: &'static StepLock,
 }
 
 fn send_line(client: &Client, json: &[u8]) {
@@ -346,6 +347,14 @@ fn accept_loop(shared: Arc<Shared>, listener: UnixListener) {
 impl HcServer {
     /// `cHeadlessControlServer` constructor up to `RegisterBuiltins`.
     pub fn new(host: &dyn HcHost, socket_path: &[u8]) -> Self {
+        Self::with_step_lock(host, socket_path, &STEP_LOCK)
+    }
+
+    pub fn with_step_lock(
+        host: &dyn HcHost,
+        socket_path: &[u8],
+        step_lock: &'static StepLock,
+    ) -> Self {
         let shared = Arc::new(Shared {
             queue: Mutex::new(VecDeque::new()),
             logs: Mutex::new(VecDeque::new()),
@@ -361,6 +370,7 @@ impl HcServer {
             path: socket_path.to_vec(),
             listening: false,
             thread: None,
+            step_lock,
         };
         let _ = std::fs::remove_file(std::ffi::OsStr::from_bytes(socket_path));
         // sockaddr_un truncation: C++ copies at most 107 bytes.
@@ -448,7 +458,7 @@ impl HcServer {
             };
             let timed_out = host.now_ms() >= w.deadline;
             let frame = host.rendered_frames();
-            if (frame < w.target || !STEP_LOCK.drained()) && !timed_out {
+            if (frame < w.target || !self.step_lock.drained()) && !timed_out {
                 i += 1;
                 continue;
             }
@@ -485,7 +495,7 @@ impl HcServer {
         if cmd == b"wait_frames" {
             let total = req.get_int(b"n", 1);
             let start = host.rendered_frames();
-            STEP_LOCK.grant(u32::try_from(total).unwrap_or(0));
+            self.step_lock.grant(u32::try_from(total).unwrap_or(0));
             let w = Waiter {
                 client: Arc::clone(&p.client),
                 target: start.wrapping_add(total as u32),
@@ -506,7 +516,7 @@ impl HcServer {
         match cmd.as_slice() {
             b"ping" => resp.set_bool(b"pong", true),
             b"quit" => host.exit(),
-            b"step_lock" => STEP_LOCK.set(req.get_bool(b"on", true)),
+            b"step_lock" => self.step_lock.set(req.get_bool(b"on", true)),
             b"screenshot" => cmd_screenshot(host, req, &mut resp),
             b"log_tail" => self.cmd_log_tail(req, &mut resp),
             b"set_focus_wait" => host.set_wait_if_out_of_focus(req.get_bool(b"enabled", false)),

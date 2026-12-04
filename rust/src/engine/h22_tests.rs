@@ -1166,3 +1166,80 @@ fn locked_steps_ignore_wall_clock_and_run_one_per_frame() {
     assert!(eng::want_step(None, &mut free, || true));
     assert!(!eng::want_step(None, &mut free, || false));
 }
+
+#[test]
+fn wait_frames_under_step_lock_holds_reply_until_steps_taken() {
+    let lock: &'static super::h22_hc::StepLock =
+        Box::leak(Box::new(super::h22_hc::StepLock::new()));
+    let host = FakeHost::new();
+    let dir = std::env::var("XDG_RUNTIME_DIR")
+        .unwrap_or_else(|_| std::env::temp_dir().display().to_string());
+    let path = format!("{dir}/ohpl-h22t-{}-lock.sock", std::process::id());
+    let server = HcServer::with_step_lock(&host, path.as_bytes(), lock);
+    let mut client = UnixStream::connect(&path).expect("connect");
+    client.set_nonblocking(true).expect("nonblocking");
+    let mut sent = 0;
+    let mut send = |client: &mut UnixStream, line: &str| {
+        client
+            .write_all(format!("{line}\n").as_bytes())
+            .expect("send");
+        sent += 1;
+        let start = std::time::Instant::now();
+        while server.enqueued() < sent {
+            assert!(start.elapsed().as_secs() < 5, "request not queued");
+            std::thread::yield_now();
+        }
+    };
+    let mut pending = Vec::new();
+    let mut replies = |client: &mut UnixStream| -> Vec<String> {
+        server.update(&host, false);
+        let mut buf = [0u8; 4096];
+        while let Ok(n) = client.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            pending.extend_from_slice(buf.get(..n).unwrap_or_default());
+        }
+        let mut lines = Vec::new();
+        while let Some(nl) = pending.iter().position(|&c| c == b'\n') {
+            let line: Vec<u8> = pending.drain(..=nl).collect();
+            lines.push(String::from_utf8_lossy(line.get(..nl).unwrap_or_default()).into_owned());
+        }
+        lines
+    };
+
+    send(&mut client, r#"{"cmd":"wait_frames","n":2}"#);
+    assert!(replies(&mut client).is_empty());
+    host.frames.set(2);
+    let r = replies(&mut client);
+    assert_eq!(r.len(), 1);
+    assert!(r[0].contains(r#""frames":2"#), "{r:?}");
+    assert!(lock.drained());
+
+    send(&mut client, r#"{"cmd":"step_lock","on":true}"#);
+    assert_eq!(replies(&mut client).len(), 1);
+    assert!(lock.on());
+
+    send(&mut client, r#"{"cmd":"wait_frames","n":2}"#);
+    assert!(replies(&mut client).is_empty());
+    host.frames.set(4);
+    assert!(replies(&mut client).is_empty());
+    assert!(lock.take());
+    assert!(replies(&mut client).is_empty());
+    assert!(lock.take());
+    assert!(!lock.take());
+    let r = replies(&mut client);
+    assert_eq!(r.len(), 1);
+    assert!(r[0].contains(r#""timed_out":false"#), "{r:?}");
+
+    send(&mut client, r#"{"cmd":"wait_frames","n":1,"max_ms":0}"#);
+    assert!(replies(&mut client).is_empty());
+    let r = replies(&mut client);
+    assert_eq!(r.len(), 1);
+    assert!(r[0].contains(r#""timed_out":true"#), "{r:?}");
+    assert!(!lock.drained());
+
+    send(&mut client, r#"{"cmd":"step_lock","on":false}"#);
+    assert_eq!(replies(&mut client).len(), 1);
+    assert!(!lock.on() && lock.drained());
+}

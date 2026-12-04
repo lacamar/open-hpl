@@ -11,8 +11,8 @@ S=$OPENHPL_AMNESIA_SCRATCH
 C(){ scripts/hpl_control.py --socket "$SOCK" "$@"; }
 scripts/deploy-test-binary.sh "$BIN" "$S" >/dev/null
 ohpl_start 00_rainy_hall.map "$XDG_RUNTIME_DIR/${OHPL_PLAY_NAME:-ohpl-a11a}.sock" 60
-C start_map map=00_rainy_hall.map >/dev/null; C wait_frames n=120 max_ms=60000 >/dev/null
 C step_lock on=1 >/dev/null
+C start_map map=00_rainy_hall.map >/dev/null; C wait_frames n=120 max_ms=60000 >/dev/null
 step(){ C wait_frames n=${2:-20} max_ms=30000 >/dev/null; C screenshot path=$O/$1.bmp >/dev/null; C save_game file=$O/$1.sav >/dev/null; C wait_frames n=3 >/dev/null; }
 mv(){ C input type=mouse_move x=$1 y=$2 xrel=1 yrel=1 >/dev/null; }
 btn(){ C input type=mouse_button button=left action=$1 >/dev/null; }
