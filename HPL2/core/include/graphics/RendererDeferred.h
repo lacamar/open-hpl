@@ -50,13 +50,16 @@ namespace hpl {
 
 	enum eDeferredLightList
 	{
-		eDeferredLightList_StencilBack_ScreenQuad,		//First draw back to stencil, then draw light as full screen quad
-		eDeferredLightList_StencilFront_RenderBack,		//First draw front to stencil, then draw back facing as light.
-		eDeferredLightList_RenderBack,					//Draw back facing as light.
-		eDeferredLightList_Batches,						//Draw many lights as batch. Spotlights not allowed!
+		eDeferredLightList_StencilBack_ScreenQuad,
+		eDeferredLightList_StencilFront_RenderBack,
+		eDeferredLightList_RenderBack,
+		eDeferredLightList_Batches,
 
 		eDeferredLightList_Box_StencilFront_RenderBack,
 		eDeferredLightList_Box_RenderBack,
+
+		eDeferredLightList_Unaffected_StencilFront_RenderBack,
+		eDeferredLightList_Unaffected_RenderBack,
 
 		eDeferredLightList_LastEnum
 	};

@@ -425,17 +425,25 @@ impl InitLights {
         let Some(l) = self.cur() else { return };
         out.res.lights.rendered = out.res.lights.rendered.wrapping_add(1);
         let k = l.light.kind;
+        let (stencil_front, render_back) = if l.light.skip_ssao {
+            (
+                list::UNAFFECTED_STENCIL_FRONT_RENDER_BACK,
+                list::UNAFFECTED_RENDER_BACK,
+            )
+        } else {
+            (list::STENCIL_FRONT_RENDER_BACK, list::RENDER_BACK)
+        };
         if l.inside_near {
-            self.push_list(out, list::RENDER_BACK);
+            self.push_list(out, render_back);
         } else if k == kind::POINT {
             let which = if l.area >= self.i.min_large_area {
-                list::STENCIL_FRONT_RENDER_BACK
+                stencil_front
             } else {
-                list::RENDER_BACK
+                render_back
             };
             self.push_list(out, which);
         } else if k == kind::SPOT {
-            self.push_list(out, list::STENCIL_FRONT_RENDER_BACK);
+            self.push_list(out, stencil_front);
         }
         self.next();
     }

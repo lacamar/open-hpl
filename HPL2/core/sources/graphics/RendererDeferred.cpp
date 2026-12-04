@@ -2382,6 +2382,7 @@ namespace hpl {
 		aDest.hasGobo = apLight->GetGoboTexture() != NULL;
 		aDest.goboSpecular = apLight->GetGoboSpecular();
 		aDest.hasMaskBox = apLight->HasMaskBox();
+		aDest.skipSsao = !apLight->GetAffectedBySSAO();
 		aDest.shadowRes = apLight->GetShadowMapResolution();
 		aDest.shadowBlur = apLight->GetShadowMapBlurAmount();
 		if(aDest.hasMaskBox)
@@ -2590,9 +2591,11 @@ namespace hpl {
 	void cRendererDeferred::RenderLightList(int alPass)
 	{
 		static const int vListOfPass[] = {eDeferredLightList_StencilBack_ScreenQuad, eDeferredLightList_StencilFront_RenderBack, eDeferredLightList_RenderBack,
-										  eDeferredLightList_Box_StencilFront_RenderBack, eDeferredLightList_Box_RenderBack};
-		static const char *vNames[] = {"StencilBack_ScreenQuad", "StencilFront_RenderBack", "RenderBack", "Box_StencilFront_RenderBack", "Box_RenderBack"};
-		if(alPass < 0 || alPass >= 5) return;
+										  eDeferredLightList_Box_StencilFront_RenderBack, eDeferredLightList_Box_RenderBack,
+										  eDeferredLightList_Unaffected_StencilFront_RenderBack, eDeferredLightList_Unaffected_RenderBack};
+		static const char *vNames[] = {"StencilBack_ScreenQuad", "StencilFront_RenderBack", "RenderBack", "Box_StencilFront_RenderBack", "Box_RenderBack",
+									   "Unaffected_StencilFront_RenderBack", "Unaffected_RenderBack"};
+		if(alPass < 0 || alPass >= 7) return;
 		std::vector<cDeferredLight*> &vSorted = mvSortedLights[vListOfPass[alPass]];
 
 		OhplDr3PassIn in = {};
@@ -2615,7 +2618,7 @@ namespace hpl {
 			l.kind = pLight->GetLightType();
 			l.castShadows = pLightData->mbCastShadows;
 			l.insideNear = pLightData->mbInsideNearPlane;
-			if(alPass >= 3)
+			if(alPass == 3 || alPass == 4)
 			{
 				cLightBox *pBox = static_cast<cLightBox*>(pLight);
 				l.blendFunc = pBox->GetBlendFunc();

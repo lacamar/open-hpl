@@ -66,7 +66,7 @@ namespace hpl {
 		float shadowBlur, sourceRadius, radius, falloffPow, spotFalloffPow, translucency, brightness, defaultBrightness;
 		unsigned int maskId, shadowCastersAffected;
 		float shadowBiasMul, shadowDistance, shadowSlopeBiasMul;
-		bool occlusionCull, goboSpecular, castDiffuse, castSpecular, maskBox, castShadows;
+		bool occlusionCull, goboSpecular, castDiffuse, castSpecular, maskBox, castShadows, affectedBySsao;
 	};
 
 	struct OhplSLSpot

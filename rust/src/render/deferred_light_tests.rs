@@ -671,6 +671,28 @@ fn init_lights_classification() {
 }
 
 #[test]
+fn init_lights_route_ssao_exempt_lights_to_unaffected_lists() {
+    let mut lights: Vec<_> = [
+        (point(), true, 0),
+        (point(), false, 500),
+        (point(), false, 5),
+        (spot(), false, 0),
+    ]
+    .into_iter()
+    .map(|(l, inside, area)| init_light(l, inside, area, false))
+    .collect();
+    for l in &mut lights {
+        l.light.skip_ssao = true;
+    }
+    let (_, p) = ops(plan_init_lights(init_in(), lights), |_| None);
+    let l = &p.res.lights;
+    assert_eq!(l.lists[list::UNAFFECTED_RENDER_BACK].len(), 2);
+    assert_eq!(l.lists[list::UNAFFECTED_STENCIL_FRONT_RENDER_BACK].len(), 2);
+    assert!(l.lists[list::RENDER_BACK].is_empty());
+    assert!(l.lists[list::STENCIL_FRONT_RENDER_BACK].is_empty());
+}
+
+#[test]
 fn init_lights_queries_and_quad_update() {
     let mut a = point();
     a.id = 1;

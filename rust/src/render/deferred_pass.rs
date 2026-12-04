@@ -28,6 +28,8 @@ pub mod pass {
     pub const RENDER_BACK: i32 = 2;
     pub const BOX_STENCIL_FRONT_RENDER_BACK: i32 = 3;
     pub const BOX_RENDER_BACK: i32 = 4;
+    pub const UNAFFECTED_STENCIL_FRONT_RENDER_BACK: i32 = 5;
+    pub const UNAFFECTED_RENDER_BACK: i32 = 6;
 }
 
 pub mod stencil {
@@ -238,7 +240,9 @@ fn build_pass(i: &PassIn, lights: &[PassLight], items: &mut Vec<Item>) {
     let back_screen = i.pass == pass::STENCIL_BACK_SCREEN_QUAD;
     let front = matches!(
         i.pass,
-        pass::STENCIL_FRONT_RENDER_BACK | pass::BOX_STENCIL_FRONT_RENDER_BACK
+        pass::STENCIL_FRONT_RENDER_BACK
+            | pass::BOX_STENCIL_FRONT_RENDER_BACK
+            | pass::UNAFFECTED_STENCIL_FRONT_RENDER_BACK
     );
     let is_box = matches!(
         i.pass,
@@ -453,7 +457,17 @@ fn shadow_ops(i: &PassIn, l: &PassLight, back_screen: bool) -> Vec<Op> {
     }
 }
 
-/// `cRendererDeferred::RenderLights`: the state around the light passes.
+fn bind_gbuffer(items: &mut Vec<Item>, gbuffer_textures: i32) {
+    items.extend(
+        (0..gbuffer_textures.clamp(0, MAX_GBUFFER_TEXTURES)).map(|n| {
+            Item::Op(Op::Tex {
+                unit: n,
+                tex: slot::tex::GBUFFER0 + n,
+            })
+        }),
+    );
+}
+
 pub fn plan_render_lights(gbuffer_textures: i32) -> Plan {
     let s = |x| Item::Op(Op::Step(x));
     let mut items = vec![
@@ -468,12 +482,7 @@ pub fn plan_render_lights(gbuffer_textures: i32) -> Plan {
         state(State::Alpha, st::ALPHA_SOLID),
         channel(st::CHANNEL_RGBA),
     ]));
-    for n in 0..gbuffer_textures.clamp(0, MAX_GBUFFER_TEXTURES) {
-        items.push(Item::Op(Op::Tex {
-            unit: n,
-            tex: slot::tex::GBUFFER0 + n,
-        }));
-    }
+    bind_gbuffer(&mut items, gbuffer_textures);
     items.extend(ops([
         Op::TexRangeNull {
             first: gbuffer_textures,
@@ -501,6 +510,16 @@ pub fn plan_render_lights(gbuffer_textures: i32) -> Plan {
         p3(P3Op::Cull(true)),
         Op::Step(Step::RenderNightVision),
         Op::Step(Step::ApplyHpl3Ssao),
+        p3(P3Op::Cull(false)),
+        state(State::DepthFunc, st::FUNC_GREATER_OR_EQUAL),
+    ]));
+    bind_gbuffer(&mut items, gbuffer_textures);
+    items.extend(ops([
+        Op::Step(Step::LightPass(pass::UNAFFECTED_STENCIL_FRONT_RENDER_BACK)),
+        Op::Step(Step::LightPass(pass::UNAFFECTED_RENDER_BACK)),
+        p3(P3Op::StencilActive(false)),
+        state(State::DepthFunc, st::FUNC_LESS_OR_EQUAL),
+        p3(P3Op::Cull(true)),
     ]));
     Plan::new(Script::new(items))
 }

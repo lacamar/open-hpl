@@ -239,6 +239,7 @@ namespace hpl {
 		bool GetCastDiffuseLight(){ return mpS->castDiffuse;}
 		void SetCastSpecularLight(bool abX){ mpS->castSpecular = abX;}
 		bool GetCastSpecularLight(){ return mpS->castSpecular;}
+		bool GetAffectedBySSAO(){ return mpS->affectedBySsao;}
 		bool HasMaskBox(){ return mpS->maskBox;}
 		const cVector3f& GetMaskCenter(){ return mpS->maskCenter;}
 		const cVector3f& GetMaskSize(){ return mpS->maskSize;}

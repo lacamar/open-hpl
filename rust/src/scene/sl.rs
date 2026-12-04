@@ -539,6 +539,7 @@ pub struct LightPod {
     pub cast_specular: bool,
     pub mask_box: bool,
     pub cast_shadows: bool,
+    pub affected_by_ssao: bool,
 }
 
 pub(super) struct LightRest {
@@ -670,6 +671,7 @@ impl LightPod {
             cast_specular: true,
             mask_box: false,
             cast_shadows: false,
+            affected_by_ssao: true,
         }
     }
 
@@ -1123,6 +1125,7 @@ mod tests {
             let p = ohpl_sl_light_new(kind);
             // SAFETY: fresh pod.
             unsafe {
+                assert!((*p).affected_by_ssao);
                 assert!(ohpl_sl_light_is_lit(p));
                 let c = Color::default();
                 assert!(ohpl_sl_light_set_diffuse(p, &c));

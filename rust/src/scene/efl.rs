@@ -561,6 +561,7 @@ pub(crate) unsafe fn load_light(h: &Host, el: &El, prefix: &[u8], w: *mut World,
         (*l).default_diffuse = (*l).diffuse;
         (*l).cast_diffuse = el.bool(b"CastDiffuseLight", true);
         (*l).cast_specular = el.bool(b"CastSpecularLight", true);
+        (*l).affected_by_ssao = el.bool(b"AffectedBySSAO", true);
         ls_light::ohpl_ls_light_set_radius(l, el.float(b"Radius", 1.0));
         (*l).falloff_pow = el.float(b"FalloffPow", 1.0);
         (*l).spot_falloff_pow = el.float(b"SpotFalloffPow", 1.0);

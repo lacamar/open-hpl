@@ -186,10 +186,67 @@ fn render_lights_skips_box_passes_when_weighted_handled_them() {
             })
             .collect::<Vec<_>>()
     };
-    assert_eq!(steps(true), [0, 1, 2]);
-    assert_eq!(steps(false), [3, 4, 0, 1, 2]);
+    assert_eq!(steps(true), [0, 1, 2, 5, 6]);
+    assert_eq!(steps(false), [3, 4, 0, 1, 2, 5, 6]);
     let v = run(plan_render_lights(9), true);
     let texs = v.iter().filter(|o| matches!(o, Op::Tex { .. })).count();
-    assert_eq!(texs, 5);
+    assert_eq!(texs, 10);
     assert!(v.contains(&Op::TexRangeNull { first: 9 }));
+}
+
+#[test]
+fn unaffected_lights_render_after_ssao_with_light_state_rebound() {
+    let v = run(plan_render_lights(2), true);
+    let at = |o: Op| v.iter().position(|x| *x == o).unwrap();
+    let apply = at(Op::Step(Step::ApplyHpl3Ssao));
+    let first = at(Op::Step(Step::LightPass(
+        pass::UNAFFECTED_STENCIL_FRONT_RENDER_BACK,
+    )));
+    assert_eq!(
+        v[apply + 1..first],
+        [
+            Op::P3(P3Op::Cull(false)),
+            Op::State {
+                which: State::DepthFunc,
+                val: st::FUNC_GREATER_OR_EQUAL,
+            },
+            Op::Tex {
+                unit: 0,
+                tex: super::deferred_light::slot::tex::GBUFFER0,
+            },
+            Op::Tex {
+                unit: 1,
+                tex: super::deferred_light::slot::tex::GBUFFER0 + 1,
+            },
+        ]
+    );
+    assert_eq!(
+        v[first + 1..],
+        [
+            Op::Step(Step::LightPass(pass::UNAFFECTED_RENDER_BACK)),
+            Op::P3(P3Op::StencilActive(false)),
+            Op::State {
+                which: State::DepthFunc,
+                val: st::FUNC_LESS_OR_EQUAL,
+            },
+            Op::P3(P3Op::Cull(true)),
+        ]
+    );
+}
+
+#[test]
+fn unaffected_passes_match_their_base_passes() {
+    let lights: Vec<_> = (0..3).map(|i| light(i, i == 1)).collect();
+    for (late, base) in [
+        (
+            pass::UNAFFECTED_STENCIL_FRONT_RENDER_BACK,
+            pass::STENCIL_FRONT_RENDER_BACK,
+        ),
+        (pass::UNAFFECTED_RENDER_BACK, pass::RENDER_BACK),
+    ] {
+        assert_eq!(
+            run(plan_light_pass(input(late), &lights), true),
+            run(plan_light_pass(input(base), &lights), true)
+        );
+    }
 }

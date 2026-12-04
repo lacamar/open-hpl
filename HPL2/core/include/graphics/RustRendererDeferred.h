@@ -276,7 +276,7 @@ namespace hpl {
 		int32_t kind;
 		float radius, brightness, falloffPow, spotFalloffPow, translucency;
 		float diffuse[4];
-		bool castSpecular, castDiffuse, castShadows, hasGobo, goboSpecular, hasMaskBox;
+		bool castSpecular, castDiffuse, castShadows, hasGobo, goboSpecular, hasMaskBox, skipSsao;
 		int32_t shadowRes;
 		float shadowBlur;
 		OhplVec3f maskCenter, maskSize;

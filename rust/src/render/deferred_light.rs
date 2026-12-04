@@ -114,7 +114,6 @@ pub mod res {
     pub const HIGH: i32 = 2;
 }
 
-/// `eDeferredLightList_*`.
 pub mod list {
     pub const STENCIL_BACK_SCREEN_QUAD: usize = 0;
     pub const STENCIL_FRONT_RENDER_BACK: usize = 1;
@@ -122,7 +121,9 @@ pub mod list {
     pub const BATCHES: usize = 3;
     pub const BOX_STENCIL_FRONT_RENDER_BACK: usize = 4;
     pub const BOX_RENDER_BACK: usize = 5;
-    pub const COUNT: usize = 6;
+    pub const UNAFFECTED_STENCIL_FRONT_RENDER_BACK: usize = 6;
+    pub const UNAFFECTED_RENDER_BACK: usize = 7;
+    pub const COUNT: usize = 8;
 }
 
 /// `SetVertexBuffer` targets of `SetShape`: a sphere quality, the spot pyramid, or none.
@@ -137,7 +138,6 @@ pub const MAX_GBUFFER_TEXTURES: i32 = slot::tex::GBUFFER_MAX;
 pub(super) const RADIUS_MUL_MEDIUM: f32 = 1.12;
 pub(super) const RADIUS_MUL_LOW: f32 = 1.2;
 
-/// An `iLight` as the renderer reads it.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LightIn {
@@ -154,6 +154,7 @@ pub struct LightIn {
     pub has_gobo: bool,
     pub gobo_specular: bool,
     pub has_mask_box: bool,
+    pub skip_ssao: bool,
     pub shadow_res: i32,
     pub shadow_blur: f32,
     pub mask_center: Vector3f,
