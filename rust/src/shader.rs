@@ -52,7 +52,7 @@ const PATCHES: [[&str; 3]; 4] = [
     ],
 ];
 
-const REPLACEMENTS: [[&str; 3]; 26] = [
+const REPLACEMENTS: [[&str; 3]; 27] = [
     [
         "posteffect_tonemapping_frag.hpsl",
         "uniform float afKey;\n",
@@ -221,6 +221,15 @@ const REPLACEMENTS: [[&str; 3]; 26] = [
         "deferred_transparent_frag.hpsl",
         "\t@endif\n\n\tcVector4f vFinalColor;",
         "\t@else\n\t\tfloat afLightLevel = afLightLevel;\n\t@endif\n\n\tcVector4f vFinalColor;",
+    ],
+    [
+        "deferred_light_box_frag.hpsl",
+        "(3.0 / (2.6 - vSpecVal.a * 0.9));\n\n\t\tvWorldNormal = normalize(vWorldNormal +vBox * 0.25);",
+        concat!(
+            "(7.0 / ((2.6 - vSpecVal.a * 0.9) * 3.141592));\n",
+            "\t\t@ifdef UseLinearColorSpaceCorrection\n\t\t\tvSpecVal.xyz = GammaToLinearCorrection(vSpecVal.xyz);\n\t\t@endif\n\n",
+            "\t\tvWorldNormal = normalize(vWorldNormal + max(cVector3f(0.0), cVector3f(1.0) - abs(vBox)) * 0.25);"
+        ),
     ],
 ];
 
@@ -785,6 +794,33 @@ mod tests {
         );
         let tb = "UseTextureBuffer\nin float px_vD,\n";
         assert_eq!(patched("deferred_light_box_frag.hpsl", tb, true, ""), tb);
+    }
+
+    #[test]
+    fn soma_box_light_sh_legacy_half_matches_texture_buffer_half() {
+        let skew = "\t\tvWorldNormal = normalize(vWorldNormal +vBox * 0.25);\n";
+        let official = format!(
+            "@ifdef UseTextureBuffer\n\t\tfloat fSpecularMul = vLightColor.a * pow(x) * (7.0 / ((2.6 - vSpecVal.a * 0.9) * 3.141592));\n\n{skew}@else\n"
+        );
+        let legacy = format!(
+            "\t\tfloat fSpecularMul = pow(x) * (3.0 / (2.6 - vSpecVal.a * 0.9));\n\n{skew}@endif\n"
+        );
+        let want = concat!(
+            "\t\tfloat fSpecularMul = pow(x) * (7.0 / ((2.6 - vSpecVal.a * 0.9) * 3.141592));\n",
+            "\t\t@ifdef UseLinearColorSpaceCorrection\n\t\t\tvSpecVal.xyz = GammaToLinearCorrection(vSpecVal.xyz);\n\t\t@endif\n\n",
+            "\t\tvWorldNormal = normalize(vWorldNormal + max(cVector3f(0.0), cVector3f(1.0) - abs(vBox)) * 0.25);\n@endif\n"
+        );
+        let src = format!("{official}{legacy}");
+        assert_eq!(
+            patched("deferred_light_box_frag.hpsl", &src, true, ""),
+            format!("{official}{want}")
+        );
+        assert_eq!(patched("other.hpsl", &src, true, ""), src);
+        let rebirth = "\t\tcVector3f vSH = max(cVector3f(0.0, 0.0, 0.0), GetSH(normalize(vWorldNormal + vBox * 0.25), px_vBands));\n";
+        assert_eq!(
+            patched("deferred_light_box_frag.hpsl", rebirth, true, ""),
+            rebirth
+        );
     }
 
     #[test]

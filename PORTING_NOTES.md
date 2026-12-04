@@ -6976,3 +6976,21 @@ Measurement traps:
 - `baseline-wave24/gui` re-recorded at 0ea07f8 (open-hpl-qb7c); old wall-clock dir kept as `gui-wallclock`
 - Old vs new: dbl_lantern 0.0299, esc 0.0369, other steps <=0.0112, inventory same 20/20
 - Two new runs at load 18-21: esc 0.0031, other steps <=0.0001
+
+## SOMA: SH box probes vs the reference (2026-12-04, open-hpl-l17m)
+
+The official renderer runs the `UseTextureBuffer` half of `deferred_light_box_frag.hpsl`; ours the
+legacy half. Box instance data (RE 0x1403fbcf5): centre - camera, size/2, sky/ground =
+diffuse^2 * brightness * fade * colour^2 (alpha = colour alpha), raw FalloffPow and Bevel,
+Weight * fade, 9 raw bands. Legacy-half fixes in `REPLACEMENTS`:
+- SH normal skew uses the falloff `max(0, 1 - |vBox|)`, not the raw `vBox`
+- SH specular constant `7 / ((2.6 - 0.9 a) * pi)`
+- specular colour through `GammaToLinearCorrection`, as `deferred_light_frag.hpsl`
+
+00_01 bed pose, solo, SSAO off: bedlight_sh_probe_1 14.52 -> 5.15 (ref 5.17),
+sh_probe_livingroom_1 40.32 -> 33.55 (ref 33.90); 3x3 grids within 1.
+
+Not ported: the ref reports SkyColor/GroundColor alpha 1 where the map has 0 (ours keeps 0);
+the official gates SH specular by that alpha, the legacy half has no gate.
+Measurement: ours advances game time only on `wait_frames`; measure after ~70 s game time.
+A run is valid when boxlight reads 15.78 and bedlight_4 23.8 (`ssao=0`, `shadows=1` applied).
