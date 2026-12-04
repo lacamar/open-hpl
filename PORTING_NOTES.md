@@ -6925,3 +6925,47 @@ Differences vs official:
 - Scratch `user_settings.cfg` has `ShadowsActive="false"`; ref default is on
 
 History in TASKS.md (2026-09, SOMA bring-up): apartment darkness = unbound `vtx_vTangent`; Steam depot `.msh` rewrite fixed via `SetForceCacheLoadingAndSkipSaving`; game-data-dir argument for all binaries; focus mute in `cSound`; intro voice gating by audio completion.
+
+**SOMA: direct light falloff vs the reference (2026-12-04, open-hpl-075e)**
+
+00_01_apartment, `soma-compare.py`, ours `shadows=1`. Values are display (8-bit) luminance
+differences: light on minus all lights hidden.
+
+Controlled test: bedlight_4 (point, map colour `1 0.875 0.635 0`, CastShadows off) moved to
+`-12.6, h, 5.0` over flat floor; camera 1.09 m above the floor, pitch -89.9. Distance = floor
+distance from the point below the light.
+
+| case | 0-0.05 m | 0.1-0.15 | 0.2-0.3 | 0.4-0.5 | 0.6-0.7 |
+|---|---|---|---|---|---|
+| h 0.3, r 3, b 0.125: ours / ref | 66.1 / 70.8 | 62.8 / 67.3 | 55.0 / 58.4 | 42.7 / 45.5 | 33.8 / 36.9 |
+| h 0.3, r 3, b 1: ours / ref | 180.9 / 190.8 | 173.1 / 183.0 | 154.4 / 162.7 | 123.1 / 130.5 | 99.7 / 108.0 |
+
+- ours/ref display ratio: 0.92-0.97, flat over 0-0.7 m
+- same for h 0.3/0.6, brightness 0.125-2, radius 0.8/1.5/3, FalloffPow 0.5/1/2
+- linear (ref brightness sweep inverted): ours 0.83-0.88x ref at every distance
+- one monotone curve maps ref pixels to ours pixels over all cases (rms <= 1.5/255): no spatial falloff difference
+
+Natural scene, bed pose `-12.5 0.42 9.6 yaw 180 pitch -60`, `lightattr --solo`, SSAO off in both:
+
+| light | ours | ref |
+|---|---|---|
+| bedlight_4 (point) | 23.79 | 24.08 |
+| boxlight (box) | 15.78 | 15.70 |
+| lamp_bedside_1_PointLight_1 | 1.09 | 1.10 |
+| AmbientLight | 1.94 | 1.87 |
+| bedlight_1 (spot, FOV 150°, shadows) | 0.00, not in render list | 21.49 |
+| bedlight_sh_probe_1 (box) | 14.52 | 5.17 |
+| sh_probe_livingroom_1 (box) | 40.32 | 33.90 |
+
+Re-assessment:
+- Direct point-light falloff matches the ref; the 2.5-5x direct gap does not reproduce
+- 00_01 bed is darker than the ref (32 vs 43 lum): bedlight_1 is culled in ours
+- Box probes are too bright (bedlight_sh_probe_1 2.8x)
+- Earlier "faster ref falloff" readings came from test artefacts (next list)
+
+Measurement traps:
+- Ours rewrites a connected light's colour every frame (`SomaUpdateLightConnections`); the ref keeps a script-set colour
+- HPL3 shows a light when its colour turns non-black: a script colour left on a hidden light lights the ref base frame
+- Lights moved with `SetPosition` can drop out of ours' render list (entity-attached `lamp_bedside_1_PointLight_1`); unattached `PointLight_5` drops out in both
+- Light masks (`ConnectedLightMaskID`) and spot direction hide moved lights
+- After a restart the ref may stay in the intro camera; check `player` camera on both before measuring

@@ -44,6 +44,11 @@ areas need look + click; interactive camera animations need W; MovingButton drag
 `cLux_GetPlayer().ChangeState(ePlayerState_Normal);` first. Meshes: `GetDynamicMeshEntity`.
 `translucents` indices shift every frame. SOMA screen targets are 2D (not rect); light accumulation is x8.
 
+Light A/B gotchas: ours rewrites the colour of lights named in a prop's `ConnectedLight` every
+frame, the ref keeps a script-set colour; a non-black script colour makes a hidden HPL3 light
+visible again; lights moved with `SetPosition` can leave the render list (`hpl_control.py lights`
+shows `in_list`); after a restart check `soma-compare.py player` cameras before `lightattr`.
+
 The script API (`soma/data/script_api.txt`: types, enum values, methods, properties with offsets,
 globals, and the native C++ function each binds to) is recovered statically from the official
 binary's registration code. The binary has a full symbol table; disassemble a bound native
