@@ -1,22 +1,11 @@
-H19 golden vectors: iWidget base (state, hierarchy, message dispatch, callbacks, draw traversal) and the nine
-simple widgets (Window, Frame, Button, CheckBox, Label, Slider, Image, Group, Dummy).
+H19 golden vectors: iWidget base (state, hierarchy, message dispatch, callbacks, draw traversal).
 
-base_<seed>.txt     h19_base stdout, recorded from the original C++ iWidget with probe widgets. "w" = widget setup,
-                    "cb i m" = callback registered, "op" = one scripted call, "ev" = subclass virtual fired,
-                    "cb wN mM" = user callback fired, "=" = result, "s"/"g" = widget state / global position
-                    (printed when changed), "sort" = cGuiSet re-sort requested. cargo test (gui::h19_tests)
-                    replays every file through h19_widget with a model of the probes and compares every line,
-                    without the C++.
-widgets_<skin>.txt  h19_widgets stdout with the trace replaced by its line count and FNV-1a hash (H19_DIGEST=1):
-                    the nine widgets in a scene over the skin parsed from the installed game's .skin (attributes,
-                    fonts' size/colour, gfx material/offset/active size, image sizes from the .tga headers; glyphs
-                    are a stub font), seeded mouse/key/gamepad/UI input, setters and updates; callbacks in order,
-                    widget state per step, then the RecordingLowLevelGraphics trace of 3 Draw/Render frames.
-                    Recorded from the C++ before it was deleted; harness/verify.sh checks the Rust path against these files.
-                    The harness allocates from a bump arena: draw order ties are broken by clip/material/texture
-                    addresses (cGuiRenderObjectCompare), so heap layout must not differ between the two runs.
+base_<seed>.txt  h19_base stdout, recorded from the original C++ iWidget with probe widgets. "w" = widget setup,
+                 "cb i m" = callback registered, "op" = one scripted call, "ev" = subclass virtual fired,
+                 "cb wN mM" = user callback fired, "=" = result, "s"/"g" = widget state / global position
+                 (printed when changed), "sort" = cGuiSet re-sort requested. cargo test (gui::h19_tests)
+                 replays every file through h19_widget with a model of the probes and compares every line.
 
-Record (needs a build dir of this tree with `make TraceRecorderTests`):
-  build.sh <repo> <build dir> <out> harness/h19_base.cpp harness/h19_widgets.cpp
-  harness/verify.sh <out>                       base seeds and widgets over 6 skins against the committed files
-  H19_SEED=<n> <out>/h19_base > base_<nnn>.txt   (seeds 1..12 committed)
+The C++ recording harnesses and the widget trace digests (H19 widgets, H20, H21 digests) are retired: they built
+cGuiSkin/cGuiSet through members that are Rust-owned since G1/G2, the C++ is deleted so nothing can be re-recorded,
+and Rust-allocated render objects bypass the harness bump arena that fixed the address tie-break in gui/sort.rs.
