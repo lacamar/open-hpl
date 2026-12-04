@@ -68,14 +68,11 @@ def compare(a, b):
     return f"equal over {n} ticks" + (" (masked)" if masks else ""), 0
 
 
-def known_alts(a):
-    alt = os.path.join(os.path.dirname(a), "known-alt", os.path.basename(a))
-    return [alt] if a.endswith(".digest") and os.path.exists(alt) else []
-
-
 def main(*paths):
     *refs, b = paths
-    results = [(r, *compare(r, b)) for r in refs + [x for r in refs for x in known_alts(r)]]
+    alt = os.path.join(os.path.dirname(refs[0]), "known-alt", os.path.basename(refs[0]))
+    refs += [alt] if refs[0].endswith(".digest") and os.path.exists(alt) else []
+    results = [(r, *compare(r, b)) for r in refs]
     ref, msg, rc = next((x for x in results if x[2] == 0), results[0])
     print(msg + (f" (known alternative {os.path.basename(os.path.dirname(ref))}/{os.path.basename(ref)})" if ref != refs[0] else ""))
     return rc
