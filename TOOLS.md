@@ -83,7 +83,7 @@ Launch with `OPENHPL_HEADLESS_SOCKET=<sock>` (hidden window). Useful env:
 | `shader_report [failed_only=false]` | compile/link status + info log per shader |
 | `entity_info name=` | transform, AABB, mesh, per-submesh material/visibility |
 | `wait_frames n= [max_ms=]` | replies after n rendered frames or the time cap; under `step_lock` also grants n logic steps |
-| `step_lock [on=1]` | logic steps only as granted by `wait_frames`, one per frame: game time no longer follows wall-clock time or host load |
+| `step_lock [on=1]` | logic steps only as granted by `wait_frames`, one per frame: game time no longer follows wall-clock time or host load; send before `start_map`, and `wait_frames n=1` between input events |
 | `start_map map= [pos=]` | load a map (default: first PlayerStart), hides menus |
 | `camera_state` / `set_camera` | camera pose |
 | `player_state` | script player: state, move state, health, feet position, yaw |
