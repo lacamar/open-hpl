@@ -463,7 +463,6 @@ fn bv_intersection_and_point_inside_match_cpp() {
 }
 
 fn frustum_at(x: f32, z: f32) -> Box<Frustum> {
-    // SAFETY: Frustum is plain data; every field is set by init or the setup call.
     let mut f: Box<Frustum> = unsafe { Box::new(std::mem::zeroed()) };
     f.origin_bv.bv = Bv::new();
     f.bounding_volume.bv = Bv::new();
