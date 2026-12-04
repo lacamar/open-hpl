@@ -40,7 +40,6 @@
 #undef private
 #undef protected
 #include "graphics/Bitmap.h"
-#include "impl/RustBackends.h"
 #include "trace/RecordingLowLevelGraphics.h"
 
 using namespace hpl;
@@ -579,7 +578,7 @@ int hplMain(const tString&)
 			if(strcmp(kindEnv, gKinds[i]) == 0) kindMode = i;
 	gRng = (unsigned long long)seed * 7919 + 17;
 	gCb = (unsigned long long)seed * 104729 + 3;
-	if(getenv("H21_LOG") && OhplBackendRustRequested()) ohpl_h21_log_start();
+	if(getenv("H21_LOG")) ohpl_h21_log_start();
 
 	cRecordingLowLevelGraphics llg;
 	cGraphics gfx(&llg, NULL);
@@ -627,6 +626,6 @@ int hplMain(const tString&)
 	}
 	else fputs(trace.c_str(), stdout);
 	fflush(stdout);
-	if(getenv("H21_LOG") && OhplBackendRustRequested()) ohpl_h21_log_write(getenv("H21_LOG"));
+	if(getenv("H21_LOG")) ohpl_h21_log_write(getenv("H21_LOG"));
 	_exit(0);
 }

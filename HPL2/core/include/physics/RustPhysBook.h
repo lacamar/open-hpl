@@ -3,7 +3,6 @@
 
 // H15: Rust-owned iPhysicsBody / iPhysicsJoint bookkeeping (OHPL_IMPL=rust). Tokens are arena handles; 0 means C++ fields.
 
-#include "impl/RustBackends.h"
 #include <cstddef>
 #include <cstdint>
 

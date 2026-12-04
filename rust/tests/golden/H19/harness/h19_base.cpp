@@ -17,7 +17,6 @@
 #include "graphics/Graphics.h"
 #undef private
 #undef protected
-#include "impl/RustBackends.h"
 #include "trace/RecordingLowLevelGraphics.h"
 
 using namespace hpl;

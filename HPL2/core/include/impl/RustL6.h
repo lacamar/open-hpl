@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "impl/RustBackends.h"
 #include "impl/RustMeshLoadMsh.h"
 #include "system/SystemTypes.h"
 

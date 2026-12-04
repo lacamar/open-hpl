@@ -31,7 +31,6 @@
 #include "SDL2/SDL.h"
 #include "system/String.h"
 #include "impl/RustImpl.h"
-#include "impl/RustBackends.h"
 #include "impl/RustL1.h"
 
 namespace hpl {

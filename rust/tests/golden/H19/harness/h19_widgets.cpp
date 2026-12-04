@@ -33,7 +33,6 @@
 #undef private
 #undef protected
 #include "graphics/Bitmap.h"
-#include "impl/RustBackends.h"
 #include "trace/RecordingLowLevelGraphics.h"
 
 using namespace hpl;

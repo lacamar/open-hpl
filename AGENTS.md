@@ -46,7 +46,7 @@ scripts/soma-gen-bindings.py               # regenerate SomaScriptGenBindings.cp
 scripts/soma-re-struct-defaults.py         # recover script struct defaults from the official binary
 scripts/soma-script-check.sh               # compile all game .hps against the recovered API (~2 s)
 scripts/launcher-smoke.sh <game>           # installed open-hpl-<game> reaches the menu; run after every RPM install
-scripts/gate.sh [--quick] [--impl cpp|rust|both] [--build-dir D] [--out D]  # port gate, summary.txt, exit 0 = pass
+scripts/gate.sh [--quick] [--build-dir D] [--out D]  # port gate, summary.txt, exit 0 = pass
 scripts/cpp-lines.sh [rev]                 # C/C++ lines left to port (vendored deps excluded)
 just test-release                          # cargo test with the RPM %check flags
 git config core.hooksPath .githooks        # pre-push: build, ctest, script checks

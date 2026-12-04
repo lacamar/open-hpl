@@ -4,7 +4,6 @@
 #include "impl/LowLevelGraphicsSDL.h"
 #undef private
 #include "impl/OcclusionQueryOGL.h"
-#include "impl/RustBackends.h"
 #include "graphics/Bitmap.h"
 #include "graphics/FrameBuffer.h"
 #include "graphics/Texture.h"

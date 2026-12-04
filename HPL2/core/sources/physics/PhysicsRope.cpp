@@ -32,7 +32,6 @@
 #include "graphics/LowLevelGraphics.h"
 
 #include "math/Math.h"
-#include "impl/RustBackends.h"
 #include "physics/RustPhysicsH14.h"
 
 namespace hpl {

@@ -1,16 +1,10 @@
 #!/usr/bin/env bash
-# Port gate: build + ctest, map sweeps per backend (cpp/rust in parallel, separate scratch), scripted play,
-# world dumps compared cpp vs rust and against a recorded C++ baseline, save round trips.
-# Usage: scripts/gate.sh [--quick] [--impl cpp|rust|both] [--build-dir DIR] [--out DIR] [--no-build] [--no-saves]
-#                        [--changed-since REV] [--jobs N] [--baseline DIR] [--record-baseline DIR]
 #   --quick            map subset, no dumps, no play (agents' pre-report check); default: every SOMA/Rebirth/Bunker map
-#   --impl             OHPL_IMPL values to run (default both)
 #   --build-dir        default $OPENHPL_BUILD_DIR or amnesia/src/build of this checkout
 #   --out              default $XDG_CACHE_HOME/open-hpl/gate/<checkout>-<time>; summary in <out>/summary.txt
 #   --changed-since    only games whose code changed since REV (amnesia/amfp-only or soma-only changes); else all
 #   --jobs N           games swept in parallel per backend (default 1; more is faster but adds load-induced hangs)
 #   --baseline         recorded C++ dumps to compare the rust dumps with (default $XDG_CACHE_HOME/open-hpl/gate/baseline)
-#   --record-baseline  record the C++ (OHPL_IMPL=cpp) dumps into DIR and stop; do it before flipping a family
 #   --games "G ..."   only these games (default: all, or those --changed-since selects)
 #   --scratch DIR      scratch root prefix (<DIR>-cpp, <DIR>-rust). Default: --quick keeps a per-checkout scratch under
 #                      $XDG_CACHE_HOME/open-hpl/gate (warm shader/map caches, faster boots); full gates use a fresh one in --out
@@ -18,12 +12,11 @@
 set -uo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/open-hpl/gate
-QUICK=; IMPLS="cpp rust"; BUILD=${OPENHPL_BUILD_DIR:-$REPO/amnesia/src/build}; OUT=; DO_BUILD=1; SAVES=1
+QUICK=; IMPLS=rust; BUILD=${OPENHPL_BUILD_DIR:-$REPO/amnesia/src/build}; OUT=; DO_BUILD=1; SAVES=1
 SINCE=; ONLY=; JOBS=1; BASELINE=$CACHE/baseline; RECORD=; SCRATCH=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--quick) QUICK=1 ;;
-	--impl) shift; [ "$1" = both ] && IMPLS="cpp rust" || IMPLS=$1 ;;
 	--build-dir) shift; BUILD=$(realpath "$1") ;;
 	--out) shift; OUT=$1 ;;
 	--no-build) DO_BUILD= ;;
@@ -37,7 +30,7 @@ while [ $# -gt 0 ]; do
 	*) echo "unknown option $1" >&2; exit 2 ;;
 	esac; shift
 done
-[ -n "$RECORD" ] && { IMPLS=cpp; QUICK=; SAVES=; }
+[ -n "$RECORD" ] && { QUICK=; SAVES=; }
 OUT=${OUT:-$CACHE/$(basename "$REPO")-$(date +%Y%m%d-%H%M%S)}
 mkdir -p "$OUT"; OUT=$(realpath "$OUT")
 exec 9>"$OUT/.gate.lock"
@@ -50,7 +43,7 @@ export CCACHE_BASEDIR=${CCACHE_BASEDIR:-$REPO} CCACHE_NOHASHDIR=1
 SUM=$OUT/summary.txt; : > "$SUM"
 say() { echo "$*" | tee -a "$SUM"; }
 # run a dump step; a missing dump (start/lock flake) gets one more run, reported as RETRIED
-ienv() { local impl=$1; shift; env OPENHPL_SCRATCH_ROOT="${SCR:-$SCRATCH-$impl}" OHPL_IMPL="$impl" "$@"; }
+ienv() { local impl=$1; shift; env OPENHPL_SCRATCH_ROOT="${SCR:-$SCRATCH-$impl}" "$@"; }
 twice() { local f=$1; shift; "$@"; [ -s "$f" ] && return 0; say "RETRIED dump ${f##*/}: missing after the first run"; rm -f "$f"; "$@"; }
 
 if [ -n "$QUICK" ]; then
@@ -121,8 +114,7 @@ for k,v in m.items():
 }
 
 game() {  # <impl> <game>: sweep, then one retry of failing maps (recorded, reported)
-	local impl=$1 g=$2 extra= maps=
-	[ "$impl" = rust ] && extra=OHPL_NO_GLEW=1
+	local impl=$1 g=$2 extra=OHPL_NO_GLEW=1 maps=
 	case $g in soma) maps=$SOMA_MAPS ;; rebirth) maps=$REBIRTH_MAPS ;; bunker) maps=$BUNKER_MAPS ;;
 		amnesia) maps=$AMNESIA_MAPS ;; amfp) maps=$AMFP_MAPS ;; esac
 	local json=$OUT/res-$impl-$g.json
@@ -137,8 +129,7 @@ game() {  # <impl> <game>: sweep, then one retry of failing maps (recorded, repo
 }
 
 half() {
-	local impl=$1 extra=
-	[ "$impl" = rust ] && extra=OHPL_NO_GLEW=1
+	local impl=$1 extra=OHPL_NO_GLEW=1
 	if [ -z "$RECORD" ]; then
 		local running=0
 		for g in $GAMES; do
@@ -348,7 +339,7 @@ if [ -z "$QUICK" ] && { has amnesia || has amfp; }; then
 					cp -a "$CACHE/map-cache-shared/$g/." "$c/"
 				fi
 			done
-			A5_GAMES="$(has amnesia && echo amnesia) $(has amfp && echo amfp)" OPENHPL_SCRATCH_ROOT=$A5SCR OHPL_IMPL="$impl" \
+			A5_GAMES="$(has amnesia && echo amnesia) $(has amfp && echo amfp)" OPENHPL_SCRATCH_ROOT=$A5SCR \
 				scripts/a5-all.sh "$OUT" "-$impl" >> "$OUT/a5-$impl.log" 2>&1
 			for g in amnesia amfp; do
 				has "$g" && [ ! -d "$CACHE/a5-cache-shared/$g" ] && mkdir -p "$CACHE/a5-cache-shared/$g" \
@@ -361,8 +352,8 @@ fi
 
 if [ -n "$RECORD" ]; then
 	mkdir -p "$RECORD"
-	for f in "$OUT"/h4seq-*-cpp.txt "$OUT"/h13-*-cpp.txt "$OUT"/sl-*-cpp.txt "$OUT"/a7-*-cpp.txt "$OUT"/a10a-*-cpp.txt "$OUT"/a10b-*-cpp.txt "$OUT"/a11a-*-cpp.txt "$OUT"/a11b-*-cpp.txt "$OUT"/a9-cpp.txt "$OUT"/l9-*-cpp.txt "$OUT"/a12a-*-cpp.txt "$OUT"/a12b-*-cpp.txt "$OUT"/a11c-*-cpp.txt "$OUT"/a12c-*-cpp.txt "$OUT"/a12d-*-cpp.txt "$OUT"/s7-*-cpp.txt "$OUT"/s7sc-*-cpp.txt "$OUT"/s7p-*-cpp.txt "$OUT"/s8-*-cpp.txt "$OUT"/s5-*-cpp.txt "$OUT"/a2b-*-cpp.txt "$OUT"/s8b-*-cpp.txt "$OUT"/s7v-*-cpp.txt "$OUT"/s5bv-*-cpp.txt "$OUT"/a4b-*-cpp.txt "$OUT"/rt-*-cpp.txt "$OUT"/s8c-*-cpp.txt "$OUT"/s8d-*-cpp.txt "$OUT"/s8d2-*-cpp.txt "$OUT"/s8dm-*-cpp.txt "$OUT"/a1b-*-cpp.txt "$OUT"/a13a-*-cpp.txt "$OUT"/a13atr-*-cpp.txt "$OUT"/a13b-*-cpp.txt "$OUT"/a7b-*-cpp.txt "$OUT"/a5-*-cpp.txt "$OUT"/a2c-*-cpp.txt "$OUT"/s4b-*-cpp.txt "$OUT"/esnd-*-cpp.txt "$OUT"/eas-*-cpp.txt; do
-		[ -s "$f" ] && cp "$f" "$RECORD/$(basename "$f" | sed 's/-cpp\.txt$/.txt/')"
+	for f in "$OUT"/h4seq-*-rust.txt "$OUT"/h13-*-rust.txt "$OUT"/sl-*-rust.txt "$OUT"/a7-*-rust.txt "$OUT"/a10a-*-rust.txt "$OUT"/a10b-*-rust.txt "$OUT"/a11a-*-rust.txt "$OUT"/a11b-*-rust.txt "$OUT"/a9-rust.txt "$OUT"/l9-*-rust.txt "$OUT"/a12a-*-rust.txt "$OUT"/a12b-*-rust.txt "$OUT"/a11c-*-rust.txt "$OUT"/a12c-*-rust.txt "$OUT"/a12d-*-rust.txt "$OUT"/s7-*-rust.txt "$OUT"/s7sc-*-rust.txt "$OUT"/s7p-*-rust.txt "$OUT"/s8-*-rust.txt "$OUT"/s5-*-rust.txt "$OUT"/a2b-*-rust.txt "$OUT"/s8b-*-rust.txt "$OUT"/s7v-*-rust.txt "$OUT"/s5bv-*-rust.txt "$OUT"/a4b-*-rust.txt "$OUT"/rt-*-rust.txt "$OUT"/s8c-*-rust.txt "$OUT"/s8d-*-rust.txt "$OUT"/s8d2-*-rust.txt "$OUT"/s8dm-*-rust.txt "$OUT"/a1b-*-rust.txt "$OUT"/a13a-*-rust.txt "$OUT"/a13atr-*-rust.txt "$OUT"/a13b-*-rust.txt "$OUT"/a7b-*-rust.txt "$OUT"/a5-*-rust.txt "$OUT"/a2c-*-rust.txt "$OUT"/s4b-*-rust.txt "$OUT"/esnd-*-rust.txt "$OUT"/eas-*-rust.txt; do
+		[ -s "$f" ] && cp "$f" "$RECORD/$(basename "$f" | sed 's/-rust\.txt$/.txt/')"
 	done
 	{ echo "commit $(git rev-parse HEAD)"; echo "recorded $(date -Iseconds)"; ls "$RECORD"; } > "$RECORD/BASELINE"
 	say "baseline recorded in $RECORD: $(ls "$RECORD" | grep -c '\.txt$') dumps"
@@ -386,14 +377,13 @@ if [ -n "$SAVES" ]; then
 fi
 
 if [ -n "$SAVES" ] && has amnesia; then
-	INVIMPL=${IMPLS##* }
-	ienv "$INVIMPL" OHPL_PLAY_NAME="ohpl-gate-inv-$$" \
+	ienv rust OHPL_PLAY_NAME="ohpl-gate-inv-$$" \
 		timeout 900 scripts/a11a-inv-roundtrip.sh "$BUILD/Amnesia.bin.aarch64" "$BUILD/Amnesia.bin.aarch64" "$OUT/inv-rt" > "$OUT/inv-rt.log" 2>&1
 	JRNSAVE=$BUILD/Amnesia.bin.aarch64; [ -x "$BASELINE/Amnesia.cpp.bin.aarch64" ] && JRNSAVE=$BASELINE/Amnesia.cpp.bin.aarch64
-	ienv "$INVIMPL" OHPL_PLAY_NAME="ohpl-gate-jrn-$$" \
+	ienv rust OHPL_PLAY_NAME="ohpl-gate-jrn-$$" \
 		timeout 900 scripts/a11c-journal-roundtrip.sh "$JRNSAVE" "$BUILD/Amnesia.bin.aarch64" "$OUT/jrn-rt" > "$OUT/jrn-rt.log" 2>&1
 	if [ -d "$BASELINE/gui" ]; then
-		ienv "$INVIMPL" OHPL_PLAY_NAME="ohpl-gate-inv-$$" \
+		ienv rust OHPL_PLAY_NAME="ohpl-gate-inv-$$" \
 			timeout 900 scripts/a11a-inv-gui.sh "$BUILD/Amnesia.bin.aarch64" "$OUT/inv-gui" > "$OUT/inv-gui.log" 2>&1
 		scripts/a11a-inv-compare.py "$BASELINE/gui" "$OUT/inv-gui" 0.02 > "$OUT/inv-gui-cmp.log" 2>&1
 	fi
@@ -674,7 +664,7 @@ def same(name, a, b):
         return (ok_, f"equal over {k} lines (run lengths {len(la)}/{len(lb)})" if ok_ else "DIFFER")
     if name.startswith(("s8d-", "s8dm-")):
         # ImGui draw lists run on the frame clock: every frame of b must be one a C++ run drew
-        stem = os.path.basename(a).replace("-cpp", "")
+        stem = os.path.basename(a)
         extra = [a.replace("/s8d-", "/s8d2-")] + [os.path.join(base, stem), os.path.join(base, stem.replace("s8d-", "s8d2-"))]
         refs = [a] + [r for r in extra if r != a and os.path.exists(r)]
         r = subprocess.run([sys.executable, os.path.join(repo, "scripts/s8d-compare.py"), b] + refs, capture_output=True, text=True)
@@ -761,14 +751,7 @@ if not quick:
     if not has_base:
         print(f"no C++ baseline at {base} (record one with --record-baseline before flipping a family)")
     for name in names:
-        if len(impls) == 2:
-            a, b = (os.path.join(out, f"{name}-{i}.txt") for i in impls)
-            if ok(a) and ok(b):
-                s, why = same(name, a, b)
-                print(f"{name} cpp vs rust: {why}"); bad += not s
-            else:
-                print(f"{name} cpp vs rust: MISSING DUMP"); bad += 1
-        if has_base and "rust" in impls:
+        if has_base:
             ref, got = os.path.join(base, f"{name}.txt"), os.path.join(out, f"{name}-rust.txt")
             if not ok(ref):
                 print(f"{name} rust vs baseline: no baseline dump")
@@ -779,12 +762,10 @@ if not quick:
                 print(f"{name} rust vs baseline: MISSING DUMP"); bad += 1
 
 if saves:
-    soma = {}
     for impl in impls:
         if "soma" in games:
             t = open(os.path.join(out, f"rt-soma-{impl}.log"), errors="replace").read()
             m = re.search(r"round-trip diffs: (\d+)", t)
-            soma[impl] = sorted(l.split("|")[0] for l in t.splitlines() if l[:1] in "+-" and "|" in l)
             print(f"soma save round trip {impl}: {m.group(1) + ' diffs' if m else 'NO RESULT'}")
             bad += not m
         if "amnesia" in games:
@@ -803,10 +784,6 @@ if saves:
             good = os.path.exists(p) and re.search(rx, open(p, errors="replace").read())
             print(f"{label}: " + ("ok" if good else "FAIL"))
             bad += not good
-    if len(soma) == 2:
-        same_e = soma[impls[0]] == soma[impls[1]]
-        print("soma round-trip entities: " + ("same on both paths" if same_e else "DIFFER between paths"))
-        bad += not same_e
 print("GATE " + ("PASS" if bad == 0 else f"FAIL ({bad})"))
 sys.exit(1 if bad else 0)
 EOF
