@@ -812,6 +812,11 @@ pub(crate) fn ohpl_sl_hpl3_visibility() -> bool {
     HPL3_VISIBILITY.load(Ordering::Relaxed)
 }
 
+#[unsafe(no_mangle)]
+pub(crate) extern "C" fn ohpl_sl_spot_set_shadow_near(near: f32) {
+    SPOT_SHADOW_NEAR.store(near.to_bits(), Ordering::Relaxed);
+}
+
 pub(crate) fn ohpl_sl_spot_shadow_near() -> f32 {
     f32::from_bits(SPOT_SHADOW_NEAR.load(Ordering::Relaxed))
 }
@@ -987,7 +992,12 @@ pub(crate) unsafe fn ohpl_sl_light_ps_at(p: *mut LightPod, i: usize) -> usize {
     unsafe { rest(p).particle_systems.get(i).copied().unwrap_or(0) }
 }
 
-pub(crate) unsafe fn ohpl_sl_light_cache_add(p: *mut LightPod, object: usize, count: i32) {
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn ohpl_sl_light_cache_add(
+    p: *mut LightPod,
+    object: usize,
+    count: i32,
+) {
     unsafe {
         rest(p)
             .shadow_cache
@@ -996,7 +1006,8 @@ pub(crate) unsafe fn ohpl_sl_light_cache_add(p: *mut LightPod, object: usize, co
     }
 }
 
-pub(crate) unsafe fn ohpl_sl_light_cache_valid(
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn ohpl_sl_light_cache_valid(
     p: *mut LightPod,
     object: usize,
     count: i32,
@@ -1037,7 +1048,8 @@ pub(crate) unsafe fn ohpl_sl_light_cache_set(
     }
 }
 
-pub(crate) unsafe fn ohpl_sl_light_cache_clear(p: *mut LightPod) {
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn ohpl_sl_light_cache_clear(p: *mut LightPod) {
     unsafe {
         if let Some(c) = rest(p).shadow_cache.as_mut() {
             c.clear();
@@ -1045,7 +1057,8 @@ pub(crate) unsafe fn ohpl_sl_light_cache_clear(p: *mut LightPod) {
     }
 }
 
-pub(crate) unsafe fn ohpl_sl_box_add_set(
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn ohpl_sl_box_add_set(
     p: *mut BoxPod,
     name: *const u8,
     name_len: usize,
@@ -1118,6 +1131,14 @@ pub(crate) unsafe fn ohpl_sl_box_fade_step(p: *mut BoxPod, dt: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spot_shadow_near_round_trips() {
+        ohpl_sl_spot_set_shadow_near(0.25);
+        assert_eq!(ohpl_sl_spot_shadow_near(), 0.25);
+        ohpl_sl_spot_set_shadow_near(0.0);
+        assert_eq!(ohpl_sl_spot_shadow_near(), 0.0);
+    }
 
     #[test]
     fn light_lifecycle() {

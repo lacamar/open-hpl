@@ -143,6 +143,14 @@ struct Hash
 	void C(const cColor& c) { F(c.r); F(c.g); F(c.b); F(c.a); }
 };
 
+extern "C" {
+void ohpl_sl_spot_set_shadow_near(float);
+void ohpl_sl_light_cache_add(OhplSLLight*, uintptr_t, int);
+bool ohpl_sl_light_cache_valid(OhplSLLight*, uintptr_t, int);
+void ohpl_sl_light_cache_clear(OhplSLLight*);
+void ohpl_sl_box_add_set(OhplSLBox*, const char*, size_t, const cVector3f*, size_t);
+}
+
 static void Out(const char* tag, unsigned long long h) { printf("%s %016llx\n", tag, h); }
 
 struct Callback : cMeshEntityCallback
@@ -187,7 +195,9 @@ static void HashNodes(Hash& h, cMeshEntity* e)
 
 static void HashGraphics(Hash& bones, Hash& skin, cMeshEntity* e)
 {
-	for(size_t i = 0; i < e->mvBoneMatrices.size(); ++i) bones.M(e->mvBoneMatrices[i]);
+	int32_t nBones = 0;
+	const cMatrixf* mats = ohpl_me_bone_matrices(e->mpM, &nBones);
+	for(int32_t i = 0; i < nBones; ++i) bones.M(mats[i]);
 #if __has_include("scene/RustSceneH11.h")
 	bones.U(e->mCtl.bone_matrices_version);
 #else
@@ -385,7 +395,7 @@ static int Mesh(int seed, int steps, const char* file, int argc, char** argv)
 				for(int q = 0; q < 16; ++q) printf(" %08x", Bits(bone->GetLocalTransform().v[q]));
 				printf(" %08x", Bits(bone->GetLocalUnitScale()));
 				printf(" ->");
-				for(int q = 0; q < 16; ++q) printf(" %08x", Bits(e->mvBoneRestPose[bi].v[q]));
+				for(int q = 0; q < 16; ++q) printf(" %08x", Bits(e->GetBoneState(bi)->GetLocalMatrix().v[q]));
 				printf("\n");
 			}
 		}
@@ -529,14 +539,18 @@ static int Light(int seed, int steps)
 		else if(op == 16)
 		{
 			printf("o mask %d\n", b);
-			l->SetMaskBox(b, cVector3f(RndF(-2, 2), RndF(-2, 2), RndF(-2, 2)), cVector3f(RndF(0.5f, 6), RndF(0.5f, 6), RndF(0.5f, 6)));
+			l->mpS->maskBox = b;
+			l->mpS->maskCenter = cVector3f(RndF(-2, 2), RndF(-2, 2), RndF(-2, 2));
+			l->mpS->maskSize = cVector3f(RndF(0.5f, 6), RndF(0.5f, 6), RndF(0.5f, 6));
+			l->mpE->updateBV = true;
+			l->SetTransformUpdated();
 		}
 		else if(op == 17 && kind == 1)
 		{
 			cLightSpot* s = static_cast<cLightSpot*>(l);
 			int w = Rnd(4);
 			printf("o spot %d %08x\n", w, Bits(f));
-			if(w == 0) s->SetFOV(RndF(0.2f, 2.5f)); else if(w == 1) s->SetAspect(RndF(0.5f, 2)); else if(w == 2) s->SetNearClipPlane(RndF(0.01f, 1)); else cLightSpot::SetShadowNearClip(Rnd(2) ? 0.0f : f * 0.1f);
+			if(w == 0) s->SetFOV(RndF(0.2f, 2.5f)); else if(w == 1) s->SetAspect(RndF(0.5f, 2)); else if(w == 2) s->SetNearClipPlane(RndF(0.01f, 1)); else ohpl_sl_spot_set_shadow_near(Rnd(2) ? 0.0f : f * 0.1f);
 		}
 		else if(op == 18 && kind == 2)
 		{
@@ -548,7 +562,7 @@ static int Light(int seed, int steps)
 				std::vector<cVector3f> bands;
 				for(int i = 0; i < 9; ++i) bands.push_back(cVector3f(RndF(0, 1), RndF(0, 1), RndF(0, 1)));
 				char nm[8]; snprintf(nm, sizeof nm, "S%d", (int)Rnd(3));
-				if(Rnd(2)) x->AddIrradianceSet(nm, bands); else x->FadeIrradianceSet(nm, RndF(0, 2));
+				if(Rnd(2)) ohpl_sl_box_add_set(x->Box(), nm, strlen(nm), bands.data(), bands.size()); else x->FadeIrradianceSet(nm, RndF(0, 2));
 			}
 		}
 		else if(op == 19)
@@ -564,7 +578,7 @@ static int Light(int seed, int steps)
 		{
 			int k = Rnd(6);
 			printf("o shadowadd %d %d\n", k, objs[k]->GetTransformUpdateCount());
-			l->AddShadowCaster(objs[k]);
+			ohpl_sl_light_cache_add(l->mpS, (uintptr_t)objs[k], objs[k]->GetTransformUpdateCount());
 		}
 		else if(op == 21)
 		{
@@ -581,10 +595,10 @@ static int Light(int seed, int steps)
 			printf("\n");
 			tRenderableVec v;
 			for(size_t i = 0; i < objs.size(); ++i) if(mask >> i & 1) v.push_back(objs[i]);
-			if(what == 0) { printf("="); for(size_t i = 0; i < objs.size(); ++i) printf(" %d", l->ShadowCasterIsValid(objs[i])); printf("\n"); }
+			if(what == 0) { printf("="); for(size_t i = 0; i < objs.size(); ++i) printf(" %d", ohpl_sl_light_cache_valid(l->mpS, (uintptr_t)objs[i], objs[i]->GetTransformUpdateCount())); printf("\n"); }
 			else if(what == 1 || what == 2) printf("= %d\n", l->ShadowCastersAreUnchanged(v));
 			else if(what == 3) l->SetShadowCasterCacheFromVec(v);
-			else l->ClearShadowCasterCache();
+			else ohpl_sl_light_cache_clear(l->mpS);
 		}
 		else if(op == 22) { printf("o intersect\n"); Hash h; h.U(l->CheckObjectIntersection(objs[Rnd(6)])); Out("~ isect", h.h); }
 		else { printf("o nop\n"); }
