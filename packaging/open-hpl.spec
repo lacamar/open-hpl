@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.27
+Version:        1.4.28
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,9 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.28-1
+- SOMA SH box probes now match the ref: bedlight_sh_probe_1 14.52->5.15 (ref 5.17), sh_probe_livingroo
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.27-1
 - Headless logic steps lock to wait_frames grants (step_lock)
 - a11a inventory GUI runs under it, so the hint fade follows game steps, not wall-clock time. The earl
