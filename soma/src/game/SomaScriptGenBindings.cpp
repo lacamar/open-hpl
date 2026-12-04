@@ -2735,22 +2735,5 @@ namespace
 	};
 }
 
-// Skips declarations already registered (hand-written natives take precedence over generated ones)
-void RegisterSomaScriptGenBindings(asIScriptEngine *e)
-{
-	for (const cGenBinding &b : gvBindings)
-	{
-		std::string sDecl = cSomaScriptApi::NativeDecl(b.mpType, b.mpDecl);
-		if (b.mpType)
-		{
-			asITypeInfo *pType = e->GetTypeInfoByName(b.mpType);
-			if (pType && pType->GetMethodByDecl(sDecl.c_str()) == NULL)
-				e->RegisterObjectMethod(b.mpType, sDecl.c_str(), asFUNCTION(b.mpFunc), asCALL_GENERIC);
-		}
-		else if (e->GetGlobalFunctionByDecl(sDecl.c_str()) == NULL)
-			e->RegisterGlobalFunction(sDecl.c_str(), asFUNCTION(b.mpFunc), asCALL_GENERIC);
-	}
-}
-
 size_t SomaScriptGenBindingCount() { return sizeof(gvBindings) / sizeof(gvBindings[0]); }
 void (*SomaScriptGenBindingFunc(size_t alIdx))(asIScriptGeneric *) { return gvBindings[alIdx].mpFunc; }

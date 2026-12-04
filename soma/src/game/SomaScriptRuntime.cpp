@@ -5,7 +5,6 @@
 #include "SomaFsb.h"
 #include "SomaScriptBuilder.h"
 #include "SomaScriptNatives.h"
-#include "SomaScriptStrings.h"
 
 #include "impl/RustEasArray.h"
 #include "system/LowLevelSystem.h"
