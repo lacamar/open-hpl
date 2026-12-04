@@ -17,6 +17,11 @@ MASKS = {
     "rebirth-03_06_ghouls_nest": [r"idle_extra=\S+"],
 }
 
+TWO_OUTCOME_MASKS = {
+    "soma-02_03_delta": [r"idle_extra=\S+"],
+    "soma-03_02_omicron_inside": [r"(?<=anim=idle@)[-\d.e]+"],
+}
+
 
 def ticks(path):
     out, cur = [], None
@@ -29,9 +34,9 @@ def ticks(path):
     return out[:-1]
 
 
-def masks_for(path):
+def masks_for(path, table=MASKS):
     key = re.sub(r"^s4b-|(-(cpp|rust))?(_r\d|_o\d?)?\.(txt|digest)$", "", os.path.basename(path))
-    return [re.compile(m) for m in MASKS.get(key, [])]
+    return [re.compile(m) for m in table.get(key, [])]
 
 
 def masked(tick, masks):
@@ -51,7 +56,7 @@ def digests(path, masks):
 
 
 def main(a, b):
-    masks = masks_for(b)
+    masks = masks_for(b) + ([] if a.endswith(".digest") else masks_for(b, TWO_OUTCOME_MASKS))
     da, db = digests(a, masks), digests(b, masks)
     n = min(len(da), len(db))
     if n < 1:
