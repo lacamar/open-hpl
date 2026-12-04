@@ -5,6 +5,7 @@ use super::ffi::{VisitFn, visitor};
 use super::frame::Fps;
 use super::frame::Loop;
 use super::h22_engine::{self as eng, Module, Native, RunLog, RunState, Step, Timing};
+use super::h22_hc::{STEP_LOCK, StepLock};
 use super::updater::{self, Updater};
 use crate::backend::sdl::{delay_ms, ohpl_l1_ticks};
 use crate::system::logic_timer::LogicTimer;
@@ -309,6 +310,9 @@ impl Native for Refs {
     fn has_headless(&self) -> bool {
         // SAFETY: points at the shell's member.
         unsafe { !(*self.headless).is_null() }
+    }
+    fn step_lock(&self) -> Option<&StepLock> {
+        Some(&STEP_LOCK)
     }
     fn render_once(&self) -> bool {
         Self::flag(self.render_once)

@@ -10,7 +10,7 @@ use std::io::Read;
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
@@ -23,6 +23,48 @@ const MSG_NOSIGNAL: c_int = 0x4000;
 const SHUT_RDWR: c_int = 2;
 const SUN_PATH_MAX: usize = 107;
 const LOG_LINES: usize = 500;
+
+#[derive(Default)]
+pub struct StepLock {
+    on: AtomicBool,
+    budget: AtomicU32,
+}
+
+impl StepLock {
+    pub const fn new() -> Self {
+        Self {
+            on: AtomicBool::new(false),
+            budget: AtomicU32::new(0),
+        }
+    }
+
+    pub fn set(&self, on: bool) {
+        self.on.store(on, Ordering::SeqCst);
+        self.budget.store(0, Ordering::SeqCst);
+    }
+
+    pub fn on(&self) -> bool {
+        self.on.load(Ordering::SeqCst)
+    }
+
+    pub fn grant(&self, steps: u32) {
+        if self.on() {
+            self.budget.fetch_add(steps, Ordering::SeqCst);
+        }
+    }
+
+    pub fn take(&self) -> bool {
+        self.budget
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |b| b.checked_sub(1))
+            .is_ok()
+    }
+
+    pub fn drained(&self) -> bool {
+        self.budget.load(Ordering::SeqCst) == 0
+    }
+}
+
+pub static STEP_LOCK: StepLock = StepLock::new();
 pub const MSG_APP_GOT_INPUT_FOCUS: i32 = 11;
 pub const MSG_APP_LOST_INPUT_FOCUS: i32 = 14;
 
@@ -406,7 +448,7 @@ impl HcServer {
             };
             let timed_out = host.now_ms() >= w.deadline;
             let frame = host.rendered_frames();
-            if frame < w.target && !timed_out {
+            if (frame < w.target || !STEP_LOCK.drained()) && !timed_out {
                 i += 1;
                 continue;
             }
@@ -443,6 +485,7 @@ impl HcServer {
         if cmd == b"wait_frames" {
             let total = req.get_int(b"n", 1);
             let start = host.rendered_frames();
+            STEP_LOCK.grant(u32::try_from(total).unwrap_or(0));
             let w = Waiter {
                 client: Arc::clone(&p.client),
                 target: start.wrapping_add(total as u32),
@@ -463,6 +506,7 @@ impl HcServer {
         match cmd.as_slice() {
             b"ping" => resp.set_bool(b"pong", true),
             b"quit" => host.exit(),
+            b"step_lock" => STEP_LOCK.set(req.get_bool(b"on", true)),
             b"screenshot" => cmd_screenshot(host, req, &mut resp),
             b"log_tail" => self.cmd_log_tail(req, &mut resp),
             b"set_focus_wait" => host.set_wait_if_out_of_focus(req.get_bool(b"enabled", false)),

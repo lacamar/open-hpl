@@ -4,6 +4,7 @@
 
 use super::frame::{self, Loop};
 use super::h22_engine_ffi::CHost;
+use super::h22_hc::StepLock;
 
 pub const MSG_ON_POST_BUFFER_SWAP: i32 = 0;
 pub const MSG_ON_START: i32 = 1;
@@ -58,6 +59,9 @@ pub trait Native {
     fn sleep_ms(&self, ms: u32);
     fn paused(&self) -> bool;
     fn has_headless(&self) -> bool;
+    fn step_lock(&self) -> Option<&StepLock> {
+        None
+    }
     fn render_once(&self) -> bool;
     fn limit_fps(&self) -> bool;
     fn fps_add_frame(&self);
@@ -115,6 +119,17 @@ fn wait_for_focus(host: &CHost, nat: &dyn Native) {
     }
 }
 
+pub fn want_step(
+    lock: Option<&StepLock>,
+    locked_step_free: &mut bool,
+    want_update: impl FnOnce() -> bool,
+) -> bool {
+    match lock.filter(|l| l.on()) {
+        Some(l) => std::mem::take(locked_step_free) && l.take(),
+        None => want_update(),
+    }
+}
+
 /// `cEngine::Run`.
 pub fn run(host: &CHost, nat: &dyn Native, st: &RunState) {
     host.log(RunLog::RuleBlank);
@@ -143,7 +158,10 @@ pub fn run(host: &CHost, nat: &dyn Native, st: &RunState) {
             nat.run_message(MSG_ON_PAUSE_UPDATE, PAUSE_DT);
         } else {
             let t_logic = nat.steady_ns();
-            while nat.want_update() && !nat.game_is_done() {
+            let mut locked_step_free = true;
+            while want_step(nat.step_lock(), &mut locked_step_free, || nat.want_update())
+                && !nat.game_is_done()
+            {
                 st.with_loop(Loop::step_begin);
                 nat.run_message(MSG_PRE_UPDATE, nat.step_size());
                 nat.run_message(MSG_UPDATE, nat.step_size());

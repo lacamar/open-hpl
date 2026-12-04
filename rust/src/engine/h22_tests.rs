@@ -1116,3 +1116,53 @@ fn devhud_traces_match_cpp() {
         assert_eq!(after, format!("capture_after={}", u8::from(capture_after)));
     }
 }
+
+#[test]
+fn step_lock_grants_only_while_on() {
+    let lock = super::h22_hc::StepLock::new();
+    lock.grant(5);
+    assert!(lock.drained());
+    assert!(!lock.take());
+    lock.set(true);
+    lock.grant(2);
+    assert!(!lock.drained());
+    assert!(lock.take());
+    assert!(lock.take());
+    assert!(!lock.take());
+    assert!(lock.drained());
+    lock.grant(3);
+    lock.set(false);
+    assert!(lock.drained());
+}
+
+#[test]
+fn locked_steps_ignore_wall_clock_and_run_one_per_frame() {
+    let lock = super::h22_hc::StepLock::new();
+    let frame_steps = |lock: &super::h22_hc::StepLock, wall_steps: u32| {
+        let mut free = true;
+        let mut wall = wall_steps;
+        let mut steps = 0;
+        while eng::want_step(Some(lock), &mut free, || {
+            let due = wall > 0;
+            wall = wall.saturating_sub(1);
+            due
+        }) {
+            steps += 1;
+            assert!(steps <= 10);
+        }
+        steps
+    };
+    assert_eq!(frame_steps(&lock, 4), 4);
+    lock.set(true);
+    lock.grant(3);
+    let per_frame: Vec<u32> = [0, 6, 2, 9, 0]
+        .iter()
+        .map(|&w| frame_steps(&lock, w))
+        .collect();
+    assert_eq!(per_frame, [1, 1, 1, 0, 0]);
+    lock.grant(1);
+    assert_eq!(frame_steps(&lock, 0), 1);
+    let mut free = true;
+    assert!(eng::want_step(None, &mut free, || true));
+    assert!(!eng::want_step(None, &mut free, || false));
+}

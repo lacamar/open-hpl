@@ -82,7 +82,8 @@ Launch with `OPENHPL_HEADLESS_SOCKET=<sock>` (hidden window). Useful env:
 | `pick_entity x= y= [x2= y2= z2=]` | submeshes under a screen point (0-1), or along a world segment x,y,z -> x2,y2,z2; nearest first (skinned included) |
 | `shader_report [failed_only=false]` | compile/link status + info log per shader |
 | `entity_info name=` | transform, AABB, mesh, per-submesh material/visibility |
-| `wait_frames n= [max_ms=]` | replies after n rendered frames or the time cap |
+| `wait_frames n= [max_ms=]` | replies after n rendered frames or the time cap; under `step_lock` also grants n logic steps |
+| `step_lock [on=1]` | logic steps only as granted by `wait_frames`, one per frame: game time no longer follows wall-clock time or host load |
 | `start_map map= [pos=]` | load a map (default: first PlayerStart), hides menus |
 | `camera_state` / `set_camera` | camera pose |
 | `player_state` | script player: state, move state, health, feet position, yaw |
