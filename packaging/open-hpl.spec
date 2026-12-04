@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.22
+Version:        1.4.23
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.23-1
+- gate.sh: a missing or empty rust dump fails in full mode with or without a baseline
+- --record-baseline removed, so the baseline stays the frozen C++ recording
+- stale record hint removed
+
 * Thu Dec 03 2026 lacamar <lchlnm@pm.me> - 1.4.22-1
 - SwingDoor and Lamp on the Rust prop shell
 - Player move states in Rust
