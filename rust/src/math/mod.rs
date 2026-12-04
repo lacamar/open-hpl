@@ -174,6 +174,6 @@ pub(crate) fn plane_dist(p: &Planef, v: Vector3f) -> f32 {
 mod tests;
 
 pub(crate) mod bv;
-mod ffi_bv;
+pub(crate) mod ffi_bv;
 #[cfg(test)]
 mod tests_bv;

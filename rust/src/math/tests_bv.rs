@@ -461,3 +461,46 @@ fn bv_intersection_and_point_inside_match_cpp() {
     assert!(hits > 500 && hits < 19500, "{hits}");
     assert!(inside > 200 && inside < 19500, "{inside}");
 }
+
+fn frustum_at(x: f32, z: f32) -> Box<Frustum> {
+    // SAFETY: Frustum is plain data; every field is set by init or the setup call.
+    let mut f: Box<Frustum> = unsafe { Box::new(std::mem::zeroed()) };
+    f.origin_bv.bv = Bv::new();
+    f.bounding_volume.bv = Bv::new();
+    f.init();
+    let mut cam = IDENTITY;
+    cam.m[0][3] = x;
+    cam.m[2][3] = z;
+    let proj = perspective_projection(0.1, 5.0, 1.2, 1.0, false);
+    f.setup_perspective(
+        &proj,
+        &matrix_inverse(&cam),
+        5.0,
+        0.1,
+        1.2,
+        1.0,
+        v3(x, 0.0, z),
+        false,
+        None,
+        false,
+    );
+    f
+}
+
+#[test]
+fn frustum_collision_refreshes_stale_bounds_of_both_sides() {
+    use super::ffi_bv::ohpl_frustum_collide_frustum;
+    for synced_first in [true, false] {
+        let (mut a, mut b) = (frustum_at(100.0, 0.0), frustum_at(100.0, -1.0));
+        if synced_first {
+            a.sync();
+        } else {
+            b.sync();
+        }
+        assert_eq!(a.collide_frustum(&b), OUTSIDE);
+        assert_eq!(
+            unsafe { ohpl_frustum_collide_frustum(&mut *a, &mut *b) },
+            INTERSECT
+        );
+    }
+}

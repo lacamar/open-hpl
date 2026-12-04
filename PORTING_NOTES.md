@@ -6961,6 +6961,7 @@ Re-assessment:
 - Direct point-light falloff matches the ref; the 2.5-5x direct gap does not reproduce
 - 00_01 bed is darker than the ref (32 vs 43 lum): bedlight_1 is culled in ours
 - Box probes are too bright (bedlight_sh_probe_1 2.8x)
+- bedlight_1 cull cause (open-hpl-4z4m): `ohpl_ls_spot_collides_frustum` compared stale frustum AABBs; fixed by syncing both, bedlight_1 now 25.34 vs ref 21.49
 - Earlier "faster ref falloff" readings came from test artefacts (next list)
 
 Measurement traps:

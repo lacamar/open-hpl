@@ -806,7 +806,7 @@ pub unsafe extern "C" fn ohpl_ls_spot_collides_frustum(
     other: *mut Frustum,
 ) -> bool {
     // SAFETY: caller contract; the spot frustum is live while the light is.
-    unsafe { (*other).collide_frustum(&*frustum(p)) != 1 }
+    unsafe { crate::math::ffi_bv::ohpl_frustum_collide_frustum(other, frustum(p)) != 1 }
 }
 
 pub(super) fn spot_view_proj<'a>(p: *mut LightPod) -> &'a Matrixf {
