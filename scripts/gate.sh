@@ -13,7 +13,7 @@ set -uo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/open-hpl/gate
 QUICK=; IMPLS=rust; BUILD=${OPENHPL_BUILD_DIR:-$REPO/amnesia/src/build}; OUT=; DO_BUILD=1; SAVES=1
-SINCE=; ONLY=; JOBS=1; BASELINE=$CACHE/baseline; RECORD=; SCRATCH=
+SINCE=; ONLY=; JOBS=1; BASELINE=$CACHE/baseline; SCRATCH=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--quick) QUICK=1 ;;
@@ -24,13 +24,11 @@ while [ $# -gt 0 ]; do
 	--changed-since) shift; SINCE=$1 ;;
 	--jobs) shift; JOBS=$1 ;;
 	--baseline) shift; BASELINE=$1 ;;
-	--record-baseline) shift; RECORD=$1 ;;
 	--games) shift; ONLY=$1 ;;
 	--scratch) shift; SCRATCH=$1 ;;
 	*) echo "unknown option $1" >&2; exit 2 ;;
 	esac; shift
 done
-[ -n "$RECORD" ] && { QUICK=; SAVES=; }
 OUT=${OUT:-$CACHE/$(basename "$REPO")-$(date +%Y%m%d-%H%M%S)}
 mkdir -p "$OUT"; OUT=$(realpath "$OUT")
 exec 9>"$OUT/.gate.lock"
@@ -80,7 +78,7 @@ if [ -n "$DO_BUILD" ]; then
 	make -C "$BUILD" -j"$(nproc)" Soma Amnesia Amfp Launcher PhysicsNewtonTests CStringTests PlatformXdgPathTests \
 		HpslTranspilerTests GlslToVulkanTests TraceRecorderTests > "$OUT/build.log" 2>&1 \
 		|| { say "BUILD FAILED"; grep -m10 -E 'error|Error' "$OUT/build.log" | tee -a "$SUM"; exit 1; }
-	[ -n "$RECORD" ] || say "ctest: $(ctest --test-dir "$BUILD" 2>&1 | grep -E 'tests passed|tests failed' | tail -1)"
+	say "ctest: $(ctest --test-dir "$BUILD" 2>&1 | grep -E 'tests passed|tests failed' | tail -1)"
 	say "toolchain: $(rustc -V 2>&1); $(gcc --version 2>&1 | head -1)"
 fi
 
@@ -130,15 +128,13 @@ game() {  # <impl> <game>: sweep, then one retry of failing maps (recorded, repo
 
 half() {
 	local impl=$1 extra=OHPL_NO_GLEW=1
-	if [ -z "$RECORD" ]; then
-		local running=0
-		for g in $GAMES; do
-			game "$impl" "$g" &
-			running=$((running + 1))
-			[ "$running" -ge "$JOBS" ] && { wait -n; running=$((running - 1)); }
-		done
-		wait
-	fi
+	local running=0
+	for g in $GAMES; do
+		game "$impl" "$g" &
+		running=$((running + 1))
+		[ "$running" -ge "$JOBS" ] && { wait -n; running=$((running - 1)); }
+	done
+	wait
 	[ -n "$QUICK" ] && return
 	for gm in soma:00_01_apartment rebirth:02_02_courtyard bunker:arena; do
 		local G=${gm%%:*} M=${gm#*:}
@@ -165,13 +161,9 @@ half() {
 	done
 	for g in soma rebirth bunker; do
 		has "$g" || continue
-		# the draw lists vary with timing: the C++ baseline is two runs, compared as a union
-		for n in "" 2; do
-			[ -n "$n" ] && [ -z "$RECORD" ] && continue
-			rm -f "$OUT/s8d$n-$g-$impl.txt"
-			twice "$OUT/s8d$n-$g-$impl.txt" ienv "$impl" $extra OHPL_PLAY_NAME="ohpl-s8d$n-$impl-$g-$$" OHPL_GAME="$g" S8_WAIT=1500 \
-				scripts/s8d-scenario.sh "$OUT/s8d$n-$g-$impl.txt" >> "$OUT/s8d-$impl-$g.log" 2>&1
-		done
+		rm -f "$OUT/s8d-$g-$impl.txt"
+		twice "$OUT/s8d-$g-$impl.txt" ienv "$impl" $extra OHPL_PLAY_NAME="ohpl-s8d-$impl-$g-$$" OHPL_GAME="$g" S8_WAIT=1500 \
+			scripts/s8d-scenario.sh "$OUT/s8d-$g-$impl.txt" >> "$OUT/s8d-$impl-$g.log" 2>&1
 	done
 	for G in soma rebirth bunker; do
 		has "$G" || continue
@@ -313,7 +305,7 @@ half() {
 		ienv "$impl" A13A_SUFFIX="-$impl" \
 			scripts/a13a-transfer.sh amnesia 02_library.map 03_dungeon.map "$OUT/a13atr" >> "$OUT/a13atr-$impl.log" 2>&1
 	fi
-	if [ -z "$RECORD" ] && has soma; then
+	if has soma; then
 		# shellcheck disable=SC2046
 		ENVX=$extra sweep "$impl" soma "$OUT/play-$impl-soma.json" --play 10 $(mapargs $PLAY_MAPS)
 	fi
@@ -349,16 +341,6 @@ if [ -z "$QUICK" ] && { has amnesia || has amfp; }; then
 	done
 fi
 
-
-if [ -n "$RECORD" ]; then
-	mkdir -p "$RECORD"
-	for f in "$OUT"/h4seq-*-rust.txt "$OUT"/h13-*-rust.txt "$OUT"/sl-*-rust.txt "$OUT"/a7-*-rust.txt "$OUT"/a10a-*-rust.txt "$OUT"/a10b-*-rust.txt "$OUT"/a11a-*-rust.txt "$OUT"/a11b-*-rust.txt "$OUT"/a9-rust.txt "$OUT"/l9-*-rust.txt "$OUT"/a12a-*-rust.txt "$OUT"/a12b-*-rust.txt "$OUT"/a11c-*-rust.txt "$OUT"/a12c-*-rust.txt "$OUT"/a12d-*-rust.txt "$OUT"/s7-*-rust.txt "$OUT"/s7sc-*-rust.txt "$OUT"/s7p-*-rust.txt "$OUT"/s8-*-rust.txt "$OUT"/s5-*-rust.txt "$OUT"/a2b-*-rust.txt "$OUT"/s8b-*-rust.txt "$OUT"/s7v-*-rust.txt "$OUT"/s5bv-*-rust.txt "$OUT"/a4b-*-rust.txt "$OUT"/rt-*-rust.txt "$OUT"/s8c-*-rust.txt "$OUT"/s8d-*-rust.txt "$OUT"/s8d2-*-rust.txt "$OUT"/s8dm-*-rust.txt "$OUT"/a1b-*-rust.txt "$OUT"/a13a-*-rust.txt "$OUT"/a13atr-*-rust.txt "$OUT"/a13b-*-rust.txt "$OUT"/a7b-*-rust.txt "$OUT"/a5-*-rust.txt "$OUT"/a2c-*-rust.txt "$OUT"/s4b-*-rust.txt "$OUT"/esnd-*-rust.txt "$OUT"/eas-*-rust.txt; do
-		[ -s "$f" ] && cp "$f" "$RECORD/$(basename "$f" | sed 's/-rust\.txt$/.txt/')"
-	done
-	{ echo "commit $(git rev-parse HEAD)"; echo "recorded $(date -Iseconds)"; ls "$RECORD"; } > "$RECORD/BASELINE"
-	say "baseline recorded in $RECORD: $(ls "$RECORD" | grep -c '\.txt$') dumps"
-	exit 0
-fi
 
 if [ -n "$SAVES" ]; then
 	for impl in $IMPLS; do
@@ -749,17 +731,16 @@ if not quick:
             names += sorted("s4b-" + f[:-7] for f in (os.listdir(sc) if os.path.isdir(sc) else []) if f.startswith(g + "-") and f.endswith(".script"))
     has_base = os.path.isdir(base)
     if not has_base:
-        print(f"no C++ baseline at {base} (record one with --record-baseline before flipping a family)")
+        print(f"no C++ baseline at {base}")
     for name in names:
-        if has_base:
-            ref, got = os.path.join(base, f"{name}.txt"), os.path.join(out, f"{name}-rust.txt")
-            if not ok(ref):
-                print(f"{name} rust vs baseline: no baseline dump")
-            elif ok(got):
-                s, why = same(name, ref, got)
-                print(f"{name} rust vs baseline: {why}"); bad += not s
-            else:
-                print(f"{name} rust vs baseline: MISSING DUMP"); bad += 1
+        ref, got = os.path.join(base, f"{name}.txt"), os.path.join(out, f"{name}-rust.txt")
+        if not ok(got):
+            print(f"{name}: MISSING DUMP"); bad += 1
+        elif not has_base or not ok(ref):
+            print(f"{name} rust vs baseline: no baseline dump")
+        else:
+            s, why = same(name, ref, got)
+            print(f"{name} rust vs baseline: {why}"); bad += not s
 
 if saves:
     for impl in impls:
