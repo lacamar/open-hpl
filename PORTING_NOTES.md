@@ -6970,3 +6970,9 @@ Measurement traps:
 - Lights moved with `SetPosition` can drop out of ours' render list (entity-attached `lamp_bedside_1_PointLight_1`); unattached `PointLight_5` drops out in both
 - Light masks (`ConnectedLightMaskID`) and spot direction hide moved lights
 - After a restart the ref may stay in the intro camera; check `player` camera on both before measuring
+
+## Gate inv-gui baseline re-recorded with step_lock (2026-12-04)
+
+- `baseline-wave24/gui` re-recorded at 0ea07f8 (open-hpl-qb7c); old wall-clock dir kept as `gui-wallclock`
+- Old vs new: dbl_lantern 0.0299, esc 0.0369, other steps <=0.0112, inventory same 20/20
+- Two new runs at load 18-21: esc 0.0031, other steps <=0.0001
