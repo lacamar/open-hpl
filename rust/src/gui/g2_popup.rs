@@ -41,7 +41,7 @@ fn alloc(set: usize, skin: usize) -> *mut G2Popup {
     }))
 }
 
-unsafe fn state(p: *mut G2Popup) -> *mut Popup {
+pub(super) unsafe fn state(p: *mut G2Popup) -> *mut Popup {
     unsafe { (*p).state }
 }
 

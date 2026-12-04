@@ -1,8 +1,5 @@
-//! Replays the H21 cassettes (rust/tests/golden/H21/cassette_*.txt: the host traffic of the Rust
-//! popups driving the real C++ widgets over seeded input, recorded by `harness/h21_popups` with
-//! `H21_LOG`) against a mock host that answers from the recording. Every command the popups issue
-//! must equal the recorded one, in order, and every entry point must return what it returned.
-
+use super::g2_popup::{self as g2, G2Popup};
+use super::h21_ffi::{TEST_HOST, ohpl_h21_log_start, ohpl_h21_log_write};
 use super::h21_log::{Ids, fmt_cmd};
 use super::h21_popup::{self as pop, Cmd, Host, Hx, Popup, Ret};
 use super::set::Msg;
@@ -13,6 +10,7 @@ use std::rc::Rc;
 
 struct Mock {
     lines: Vec<String>,
+    ffi: bool,
     st: RefCell<St>,
 }
 
@@ -20,6 +18,8 @@ struct St {
     pos: usize,
     ids: Ids,
     popups: HashMap<usize, Rc<Popup>>,
+    g2s: HashMap<usize, *mut G2Popup>,
+    raws: HashMap<usize, usize>,
     strs: Vec<Box<[u32]>>,
 }
 
@@ -50,10 +50,26 @@ impl Mock {
         self.st.borrow_mut().pos += 1;
     }
 
-    fn id(&self, raw: usize) -> usize {
-        let k = self.st.borrow_mut().ids.id(raw);
-        assert_eq!(k, raw, "id order diverged");
-        k
+    fn raw(&self, k: usize) -> usize {
+        if !self.ffi || k == 0 {
+            return k;
+        }
+        *self.st.borrow_mut().raws.entry(k).or_insert(k << 4 | 1)
+    }
+
+    fn id(&self, k: usize) -> usize {
+        let raw = self.raw(k);
+        let got = self.st.borrow_mut().ids.id(raw);
+        assert_eq!(got, k, "id order diverged");
+        raw
+    }
+
+    fn arg(&self, line: &str, key: &str) -> usize {
+        self.raw(num(line, key))
+    }
+
+    fn g2(&self, line: &str) -> *mut G2Popup {
+        *self.st.borrow().g2s.get(&num(line, "p")).expect("popup")
     }
 
     fn ids_of(&self, line: &str, keys: &[&str]) {
@@ -118,13 +134,16 @@ impl Mock {
         let cb = || {
             let v: Vec<usize> = kv(&line, "cb")
                 .split(',')
-                .map(|x| x.parse().unwrap_or(0))
+                .map(|x| self.raw(x.parse().unwrap_or(0)))
                 .collect();
             [
                 v.first().copied().unwrap_or(0),
                 v.get(1).copied().unwrap_or(0),
             ]
         };
+        if self.ffi {
+            return unsafe { self.entry_ffi(&name, &line, cb()) };
+        }
         match name.as_str() {
             "msgbox_new" => {
                 let p = pop::msgbox_new(
@@ -212,13 +231,101 @@ impl Mock {
         }
     }
 
-    fn new_result(&self, p: Popup) {
+    unsafe fn entry_ffi(&self, name: &str, line: &str, cb: [usize; 2]) {
+        let hexs = |k: &str| parse_hex(kv(line, k));
+        let ret = |r: bool| self.expect_result(&format!("ret={}", u8::from(r)));
+        let (l, t, a, b) = (hexs("l"), hexs("t"), hexs("b1"), hexs("b2"));
+        let (path, file) = (hexs("path"), hexs("name"));
+        unsafe {
+            let p = || self.g2(line);
+            match name {
+                "msgbox_new" => {
+                    return self.new_ffi(g2::ohpl_g2_popup_msgbox(
+                        0,
+                        0,
+                        l.as_ptr(),
+                        l.len(),
+                        t.as_ptr(),
+                        t.len(),
+                        a.as_ptr(),
+                        a.len(),
+                        b.as_ptr(),
+                        b.len(),
+                        cb[0],
+                        cb[1],
+                    ));
+                }
+                "color_new" => {
+                    let dest = self.arg(line, "dest");
+                    return self.new_ffi(g2::ohpl_g2_popup_color(0, 0, dest, cb[0], cb[1]));
+                }
+                "fp_new" => {
+                    let kind = kv(line, "kind").parse().unwrap_or(0);
+                    return self.new_ffi(g2::ohpl_g2_popup_filepicker(
+                        0,
+                        0,
+                        kind,
+                        path.as_ptr(),
+                        path.len(),
+                        file.as_ptr(),
+                        file.len(),
+                        false,
+                        cb[0],
+                        cb[1],
+                    ));
+                }
+                "kb_new" => {
+                    return self.new_ffi(g2::ohpl_g2_popup_kb(0, 0, self.arg(line, "target")));
+                }
+                "event" => {
+                    let b = g2::ohpl_g2_popup_binding(p(), kv(line, "tag").parse().unwrap_or(0));
+                    let d = Msg::with_val(kv(line, "val").parse().unwrap_or(0));
+                    return ret(g2::ohpl_g2_popup_dispatch(b, self.arg(line, "w"), &d));
+                }
+                "kill_on_escape" => return ret(g2::ohpl_g2_popup_kill_on_escape(p())),
+                "destroy" => {
+                    let k = p();
+                    self.st.borrow_mut().g2s.remove(&num(line, "p"));
+                    g2::ohpl_g2_popup_free(k);
+                }
+                "set_destroy_callback" => g2::ohpl_g2_popup_add_destroy_cb(p(), cb[0], cb[1]),
+                "set_next_focus" => g2::ohpl_g2_popup_set_next_focus(p(), self.arg(line, "w")),
+                "set_kill_on_escape" => {
+                    g2::ohpl_g2_popup_set_kill_on_escape(p(), num(line, "x") != 0);
+                }
+                "fp_init" => g2::ohpl_g2_popup_fp_init(p()),
+                "fp_set_save_dest" => g2::ohpl_g2_popup_fp_save_dest(
+                    p(),
+                    std::ptr::null_mut(),
+                    file.as_ptr(),
+                    file.len(),
+                ),
+                "fp_on_add_filter" => g2::ohpl_g2_popup_on_add_filter(p()),
+                "fp_on_navigate" => g2::ohpl_g2_popup_on_navigate(p()),
+                other => panic!("unknown entry {other}"),
+            }
+        }
+        self.expect_result("ok");
+    }
+
+    unsafe fn new_ffi(&self, p: *mut G2Popup) {
+        let k = self.result_id();
+        let st = unsafe { g2::state(p) } as usize;
+        self.st.borrow_mut().raws.insert(k, st);
+        self.id(k);
+        self.st.borrow_mut().g2s.insert(k, p);
+    }
+
+    fn result_id(&self) -> usize {
         let line = self.line();
         self.advance();
-        let k: usize = line
-            .strip_prefix("= p=")
+        line.strip_prefix("= p=")
             .and_then(|r| r.parse().ok())
-            .expect("p id");
+            .expect("p id")
+    }
+
+    fn new_result(&self, p: Popup) {
+        let k = self.result_id();
         self.id(k);
         self.st.borrow_mut().popups.insert(k, Rc::new(p));
     }
@@ -240,17 +347,22 @@ impl Host for Mock {
     }
 }
 
-fn replay(path: &Path) -> usize {
-    let text = std::fs::read_to_string(path).expect("cassette");
-    let mock = Mock {
+fn mock(text: &str, ffi: bool) -> Mock {
+    Mock {
         lines: text.lines().map(str::to_owned).collect(),
+        ffi,
         st: RefCell::new(St {
             pos: 0,
             ids: Ids::default(),
             popups: HashMap::new(),
+            g2s: HashMap::new(),
+            raws: HashMap::new(),
             strs: Vec::new(),
         }),
-    };
+    }
+}
+
+fn run(mock: &Mock) -> usize {
     let mut entries = 0;
     while !mock.line().is_empty() {
         assert!(mock.line().starts_with("ev "), "stray line {}", mock.line());
@@ -258,6 +370,33 @@ fn replay(path: &Path) -> usize {
         entries += 1;
     }
     entries
+}
+
+fn replay(path: &Path) -> usize {
+    run(&mock(
+        &std::fs::read_to_string(path).expect("cassette"),
+        false,
+    ))
+}
+
+fn replay_ffi(path: &Path) -> (usize, String) {
+    let text = std::fs::read_to_string(path).expect("cassette");
+    let m = mock(&text, true);
+    let host: &dyn Host = &m;
+    TEST_HOST.with(|h| h.set(Some(std::ptr::from_ref(host))));
+    ohpl_h21_log_start();
+    let entries = run(&m);
+    TEST_HOST.with(|h| h.set(None));
+    let out = std::env::temp_dir().join(format!(
+        "ohpl-h21-{}-{}",
+        std::process::id(),
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("")
+    ));
+    let c = std::ffi::CString::new(out.to_str().expect("utf-8 path")).expect("path");
+    assert!(unsafe { ohpl_h21_log_write(c.as_ptr()) }, "log write");
+    let log = std::fs::read_to_string(&out).expect("log");
+    let _ = std::fs::remove_file(&out);
+    (entries, log)
 }
 
 fn cassettes() -> Vec<std::path::PathBuf> {
@@ -281,6 +420,20 @@ fn cassettes_replay() {
     let all = cassettes();
     assert!(all.len() >= 5, "missing cassettes");
     let entries: usize = all.iter().map(|p| replay(p)).sum();
+    assert!(entries > 100, "only {entries} entry points replayed");
+}
+
+#[test]
+fn cassettes_replay_through_g2_popup() {
+    let all = cassettes();
+    assert!(all.len() >= 5, "missing cassettes");
+    let mut entries = 0;
+    for p in &all {
+        let (n, log) = replay_ffi(p);
+        let want = std::fs::read_to_string(p).expect("cassette");
+        assert_eq!(log, want, "h21_ffi log of {}", p.display());
+        entries += n;
+    }
     assert!(entries > 100, "only {entries} entry points replayed");
 }
 

@@ -6,7 +6,8 @@ cassette_<kind>_<seed>.txt  Host traffic of the Rust popups driving the real C++
                             events raised inside a command (combo selection callbacks) nest between ">" and "<".
                             Widget/callback pointers print as order of first appearance. cargo test
                             (gui::h21_tests) replays every file against a mock host that answers from the recording and
-                            checks each command and result, without the C++. The replay enters at h21_popup, not
-                            through g2_popup/h21_ffi.
+                            checks each command and result, without the C++. A second replay enters through the
+                            g2_popup C ABI and h21_ffi, records with ohpl_h21_log_start/write and must reproduce
+                            the cassette byte for byte.
 
 The C++ harness and digests.txt are retired; see ../H19/README.txt.

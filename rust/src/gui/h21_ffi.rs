@@ -40,11 +40,32 @@ fn recording() -> bool {
 impl Host for PopupHost {
     fn exec(&self, c: &Cmd) -> Ret {
         record(|r| fmt_cmd(c, &mut r.ids));
-        let mut ret = Ret::default();
-        super::h21_direct::exec(self.0.cast(), c, &mut ret);
+        let ret = host_exec(self.0, c);
         record(|r| fmt_ret(&ret, &mut r.ids));
         ret
     }
+}
+
+fn direct_exec(p: *mut G2Popup, c: &Cmd) -> Ret {
+    let mut ret = Ret::default();
+    super::h21_direct::exec(p.cast(), c, &mut ret);
+    ret
+}
+
+#[cfg(not(test))]
+use direct_exec as host_exec;
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_HOST: std::cell::Cell<Option<*const dyn Host>> =
+        const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+fn host_exec(p: *mut G2Popup, c: &Cmd) -> Ret {
+    TEST_HOST
+        .with(std::cell::Cell::get)
+        .map_or_else(|| direct_exec(p, c), |h| unsafe { (*h).exec(c) })
 }
 
 fn entry<R>(
