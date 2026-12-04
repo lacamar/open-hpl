@@ -17,11 +17,6 @@ MASKS = {
     "rebirth-03_06_ghouls_nest": [r"idle_extra=\S+"],
 }
 
-TWO_OUTCOME_MASKS = {
-    "soma-02_03_delta": [r"idle_extra=\S+"],
-    "soma-03_02_omicron_inside": [r"(?<=anim=idle@)[-\d.e]+"],
-}
-
 
 def ticks(path):
     out, cur = [], None
@@ -34,9 +29,9 @@ def ticks(path):
     return out[:-1]
 
 
-def masks_for(path, table=MASKS):
+def masks_for(path):
     key = re.sub(r"^s4b-|(-(cpp|rust))?(_r\d|_o\d?)?\.(txt|digest)$", "", os.path.basename(path))
-    return [re.compile(m) for m in table.get(key, [])]
+    return [re.compile(m) for m in MASKS.get(key, [])]
 
 
 def masked(tick, masks):
@@ -55,13 +50,12 @@ def digests(path, masks):
     return [digest(masked(t, masks)) for t in ticks(path)]
 
 
-def main(a, b):
-    masks = masks_for(b) + ([] if a.endswith(".digest") else masks_for(b, TWO_OUTCOME_MASKS))
+def compare(a, b):
+    masks = masks_for(b)
     da, db = digests(a, masks), digests(b, masks)
     n = min(len(da), len(db))
     if n < 1:
-        print(f"too short ({len(da)} vs {len(db)} ticks)")
-        return 1
+        return f"too short ({len(da)} vs {len(db)} ticks)", 1
     for i in range(n):
         if da[i] == db[i]:
             continue
@@ -70,14 +64,25 @@ def main(a, b):
             x, y = masked(ticks(a)[i], masks), masked(ticks(b)[i], masks)
             j = next((k for k, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y)))
             msg += f" line {j}: {(x[j] if j < len(x) else '-')[:120]!r} != {(y[j] if j < len(y) else '-')[:120]!r}"
-        print(msg)
-        return 1
-    print(f"equal over {n} ticks" + (" (masked)" if masks else ""))
-    return 0
+        return msg, 1
+    return f"equal over {n} ticks" + (" (masked)" if masks else ""), 0
+
+
+def known_alts(a):
+    alt = os.path.join(os.path.dirname(a), "known-alt", os.path.basename(a))
+    return [alt] if a.endswith(".digest") and os.path.exists(alt) else []
+
+
+def main(*paths):
+    *refs, b = paths
+    results = [(r, *compare(r, b)) for r in refs + [x for r in refs for x in known_alts(r)]]
+    ref, msg, rc = next((x for x in results if x[2] == 0), results[0])
+    print(msg + (f" (known alternative {os.path.basename(os.path.dirname(ref))}/{os.path.basename(ref)})" if ref != refs[0] else ""))
+    return rc
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "--record":
         print("\n".join(digests(sys.argv[2], masks_for(sys.argv[2]))))
         sys.exit(0)
-    sys.exit(main(*sys.argv[1:3]))
+    sys.exit(main(*sys.argv[1:]))

@@ -453,7 +453,9 @@ def same(name, a, b):
         return (r.returncode == 0, last if r.returncode == 0 else f"DIFFER {last}")
     if name.startswith("s4b-"):
         tool = os.path.join(repo, "rust/tests/golden/S4b/dump-diff.py")
-        r = subprocess.run([sys.executable, tool, a, b], capture_output=True, text=True)
+        alt = os.path.join(os.path.dirname(flaky), "known-alt", name)
+        alts = [os.path.join(alt, f) for f in sorted(os.listdir(alt))] if os.path.isdir(alt) else []
+        r = subprocess.run([sys.executable, tool, a, *alts, b], capture_output=True, text=True)
         last = (r.stdout.strip().splitlines() or [""])[-1]
         return (r.returncode == 0, last if r.returncode == 0 else f"DIFFER {last}")
     if name.startswith(("a7-", "a13atr-a7")):
