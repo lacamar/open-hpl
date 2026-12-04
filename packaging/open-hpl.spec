@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.23
+Version:        1.4.24
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.24-1
+- AffectedBySSAO=false point/spot lights render in new unaffected passes after ApplyHpl3Ssao (sum*ao+u
+- 6 flagged box lights stay affected
+- quick gate PASS
+- engine run on 00_01_apartment draws WindowLight_PointLight_7 in Unaffected_RenderBack
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.23-1
 - gate.sh: a missing or empty rust dump fails in full mode with or without a baseline
 - --record-baseline removed, so the baseline stays the frozen C++ recording
