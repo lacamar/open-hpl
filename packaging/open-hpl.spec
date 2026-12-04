@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.26
+Version:        1.4.27
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.27-1
+- Headless logic steps lock to wait_frames grants (step_lock)
+- a11a inventory GUI runs under it, so the hint fade follows game steps, not wall-clock time. The earl
+- its output is lost. A flaky base-branch test (h21 g2_popup cassette replay, heap address reuse) is t
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.26-1
 - Deleted uncalled SOMA C++ script registrations (Math/StringFuncs/Strings files, RegisterSomaScriptGl
 - moved the live string registration and string-set map into SomaScriptNatives.cpp. 314 counted lines 
