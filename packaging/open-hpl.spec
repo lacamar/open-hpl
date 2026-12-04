@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.25
+Version:        1.4.26
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.26-1
+- Deleted uncalled SOMA C++ script registrations (Math/StringFuncs/Strings files, RegisterSomaScriptGl
+- moved the live string registration and string-set map into SomaScriptNatives.cpp. 314 counted lines 
+- just lint, just test and an 00_01_apartment sweep pass. Not fixed: soma-gen-bindings.py fails on a m
+- this happens without the change too
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.25-1
 - Spot light frustum cull updates the stale bounds of both frustums (53d1d3a), so bedlight_1 is no lon
 - removed the added SAFETY comment from the test
