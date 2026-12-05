@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.28
+Version:        1.4.29
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,9 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.29-1
+- COPR 11436194 failed %check on f43/rawhide: flaky h21 g2_popup cassette replay (relies on allocator 
+
 * Fri Dec 04 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.28-1
 - SOMA SH box probes now match the ref: bedlight_sh_probe_1 14.52->5.15 (ref 5.17), sh_probe_livingroo
 
