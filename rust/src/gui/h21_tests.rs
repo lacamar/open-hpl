@@ -423,8 +423,28 @@ fn cassettes_replay() {
     assert!(entries > 100, "only {entries} entry points replayed");
 }
 
+const ALONE_ENV: &str = "OHPL_H21_ALONE";
+
 #[test]
 fn cassettes_replay_through_g2_popup() {
+    if std::env::var_os(ALONE_ENV).is_some() {
+        return replay_all_through_g2_popup();
+    }
+    let name = "gui::h21_tests::cassettes_replay_through_g2_popup";
+    let out = std::process::Command::new(std::env::current_exe().expect("test binary"))
+        .args(["--exact", name, "--test-threads=1", "--nocapture"])
+        .env(ALONE_ENV, "1")
+        .output()
+        .expect("spawn test binary");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && stdout.contains("1 passed"),
+        "{stdout}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+fn replay_all_through_g2_popup() {
     let all = cassettes();
     assert!(all.len() >= 5, "missing cassettes");
     let mut entries = 0;
