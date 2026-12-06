@@ -87,8 +87,26 @@ fn ptr_id(p: *const Popup) -> impl FnOnce(&mut Ids) -> usize {
     move |ids| ids.id(p as usize)
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_SLOT: std::cell::Cell<Option<*mut Popup>> =
+        const { std::cell::Cell::new(None) };
+}
+
+#[cfg(not(test))]
 fn boxed(p: Popup) -> *mut Popup {
     Box::into_raw(Box::new(p))
+}
+
+#[cfg(test)]
+fn boxed(p: Popup) -> *mut Popup {
+    match TEST_SLOT.with(std::cell::Cell::take) {
+        Some(slot) => {
+            unsafe { slot.write(p) };
+            slot
+        }
+        None => Box::into_raw(Box::new(p)),
+    }
 }
 
 pub(super) unsafe fn msgbox_new(
@@ -206,6 +224,10 @@ pub(super) unsafe fn destroy(vt: &PopupHost, p: *mut Popup) {
         || {
             let po = unsafe { Box::from_raw(p) };
             po.destroy(&Hx(vt));
+            #[cfg(test)]
+            unsafe {
+                Box::into_raw(po).drop_in_place();
+            }
         },
     );
 }

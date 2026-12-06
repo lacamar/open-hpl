@@ -1,5 +1,5 @@
 use super::g2_popup::{self as g2, G2Popup};
-use super::h21_ffi::{TEST_HOST, ohpl_h21_log_start, ohpl_h21_log_write};
+use super::h21_ffi::{TEST_HOST, TEST_SLOT, ohpl_h21_log_start, ohpl_h21_log_write};
 use super::h21_log::{Ids, fmt_cmd};
 use super::h21_popup::{self as pop, Cmd, Host, Hx, Popup, Ret};
 use super::set::Msg;
@@ -20,6 +20,7 @@ struct St {
     popups: HashMap<usize, Rc<Popup>>,
     g2s: HashMap<usize, *mut G2Popup>,
     raws: HashMap<usize, usize>,
+    freed: HashMap<usize, usize>,
     strs: Vec<Box<[u32]>>,
 }
 
@@ -236,6 +237,9 @@ impl Mock {
         let ret = |r: bool| self.expect_result(&format!("ret={}", u8::from(r)));
         let (l, t, a, b) = (hexs("l"), hexs("t"), hexs("b1"), hexs("b2"));
         let (path, file) = (hexs("path"), hexs("name"));
+        if name.ends_with("_new") {
+            self.reuse_freed_slot();
+        }
         unsafe {
             let p = || self.g2(line);
             match name {
@@ -285,7 +289,13 @@ impl Mock {
                 "kill_on_escape" => return ret(g2::ohpl_g2_popup_kill_on_escape(p())),
                 "destroy" => {
                     let k = p();
-                    self.st.borrow_mut().g2s.remove(&num(line, "p"));
+                    let id = num(line, "p");
+                    let mut st = self.st.borrow_mut();
+                    st.g2s.remove(&id);
+                    if let Some(&slot) = st.raws.get(&id) {
+                        st.freed.insert(id, slot);
+                    }
+                    drop(st);
                     g2::ohpl_g2_popup_free(k);
                 }
                 "set_destroy_callback" => g2::ohpl_g2_popup_add_destroy_cb(p(), cb[0], cb[1]),
@@ -314,6 +324,17 @@ impl Mock {
         self.st.borrow_mut().raws.insert(k, st);
         self.id(k);
         self.st.borrow_mut().g2s.insert(k, p);
+    }
+
+    fn reuse_freed_slot(&self) {
+        let k = self.lines[self.st.borrow().pos..]
+            .iter()
+            .find_map(|l| l.strip_prefix("= p="))
+            .and_then(|r| r.parse().ok())
+            .expect("p id");
+        if let Some(slot) = self.st.borrow_mut().freed.remove(&k) {
+            TEST_SLOT.with(|s| s.set(Some(slot as *mut Popup)));
+        }
     }
 
     fn result_id(&self) -> usize {
@@ -357,6 +378,7 @@ fn mock(text: &str, ffi: bool) -> Mock {
             popups: HashMap::new(),
             g2s: HashMap::new(),
             raws: HashMap::new(),
+            freed: HashMap::new(),
             strs: Vec::new(),
         }),
     }
@@ -431,17 +453,20 @@ fn cassettes_replay_through_g2_popup() {
         return replay_all_through_g2_popup();
     }
     let name = "gui::h21_tests::cassettes_replay_through_g2_popup";
-    let out = std::process::Command::new(std::env::current_exe().expect("test binary"))
-        .args(["--exact", name, "--test-threads=1", "--nocapture"])
-        .env(ALONE_ENV, "1")
-        .output()
-        .expect("spawn test binary");
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success() && stdout.contains("1 passed"),
-        "{stdout}{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    for tunables in ["", "glibc.malloc.tcache_count=0"] {
+        let out = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args(["--exact", name, "--test-threads=1", "--nocapture"])
+            .env(ALONE_ENV, "1")
+            .env("GLIBC_TUNABLES", tunables)
+            .output()
+            .expect("spawn test binary");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && stdout.contains("1 passed"),
+            "GLIBC_TUNABLES={tunables}: {stdout}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
 }
 
 fn replay_all_through_g2_popup() {
