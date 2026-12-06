@@ -450,34 +450,25 @@ if new:
 def multiset(p):
     return sorted(re.sub(r"CombinedMesh\d+", "", l) for l in open(p, errors="replace"))
 
+def s4b_alts(name):
+    alt = os.path.join(os.path.dirname(flaky), "known-alt", name)
+    return [os.path.join(alt, f) for f in sorted(os.listdir(alt))] if os.path.isdir(alt) else []
+
+dump_diff_tools = (
+    (("a10b-",), "A10b/dump-diff.py", lambda name, a, b: [name.split("-")[1], a, b], 0, None),
+    (("a7b-",), "A7b/dump-diff.py", lambda name, a, b: [a, b], -1, None),
+    (("a13a-",), "A13a/dump-diff.py", lambda name, a, b: [a, b], -1, None),
+    (("s4b-",), "S4b/dump-diff.py", lambda name, a, b: [a, *s4b_alts(name), b], -1, None),
+    (("a7-", "a13atr-a7"), "A7/mapdump-diff.py", lambda name, a, b: [a, b], -1, "equal after masking"),
+)
+
 def same(name, a, b):
-    if name.startswith("a10b-"):
-        tool = os.path.join(repo, "rust/tests/golden/A10b/dump-diff.py")
-        r = subprocess.run([sys.executable, tool, name.split("-")[1], a, b], capture_output=True, text=True)
-        last = (r.stdout.strip().splitlines() or [""])[0]
-        return (r.returncode == 0, last if r.returncode == 0 else f"DIFFER {last}")
-    if name.startswith("a7b-"):
-        tool = os.path.join(repo, "rust/tests/golden/A7b/dump-diff.py")
-        r = subprocess.run([sys.executable, tool, a, b], capture_output=True, text=True)
-        last = (r.stdout.strip().splitlines() or [""])[-1]
-        return (r.returncode == 0, last if r.returncode == 0 else f"DIFFER {last}")
-    if name.startswith("a13a-"):
-        tool = os.path.join(repo, "rust/tests/golden/A13a/dump-diff.py")
-        r = subprocess.run([sys.executable, tool, a, b], capture_output=True, text=True)
-        last = (r.stdout.strip().splitlines() or [""])[-1]
-        return (r.returncode == 0, last if r.returncode == 0 else f"DIFFER {last}")
-    if name.startswith("s4b-"):
-        tool = os.path.join(repo, "rust/tests/golden/S4b/dump-diff.py")
-        alt = os.path.join(os.path.dirname(flaky), "known-alt", name)
-        alts = [os.path.join(alt, f) for f in sorted(os.listdir(alt))] if os.path.isdir(alt) else []
-        r = subprocess.run([sys.executable, tool, a, *alts, b], capture_output=True, text=True)
-        last = (r.stdout.strip().splitlines() or [""])[-1]
-        return (r.returncode == 0, last if r.returncode == 0 else f"DIFFER {last}")
-    if name.startswith(("a7-", "a13atr-a7")):
-        tool = os.path.join(repo, "rust/tests/golden/A7/mapdump-diff.py")
-        r = subprocess.run([sys.executable, tool, a, b], capture_output=True, text=True)
-        last = (r.stdout.strip().splitlines() or [""])[-1]
-        return (r.returncode == 0, "equal after masking" if r.returncode == 0 else f"DIFFER {last}")
+    for prefixes, tool, args, line, ok_msg in dump_diff_tools:
+        if name.startswith(prefixes):
+            r = subprocess.run([sys.executable, os.path.join(repo, "rust/tests/golden", tool), *args(name, a, b)],
+                               capture_output=True, text=True)
+            picked = (r.stdout.strip().splitlines() or [""])[line]
+            return (r.returncode == 0, (ok_msg or picked) if r.returncode == 0 else f"DIFFER {picked}")
     if name.startswith("s5-"):
         # one section per map process; timer lengths and fire order follow script random draws, play length varies
         def sections(p):
