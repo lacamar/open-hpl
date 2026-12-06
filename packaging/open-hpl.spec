@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.30
+Version:        1.4.31
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,10 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.31-1
+- Vulkan CopyFrameBufferToTexure now binds the copy target to texture unit 0 like GL, so Amnesia edge 
+- uncommitted change that let a missing result pass was discarded
+
 * Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.30-1
 - Rawhide %check failed in H21 g2_popup replay: the test files reuse popup ids after destroy, so the r
 
