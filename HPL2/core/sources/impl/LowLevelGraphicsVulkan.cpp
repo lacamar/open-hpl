@@ -1576,6 +1576,7 @@ namespace hpl {
 	void cLowLevelGraphicsVulkan::CopyFrameBufferToTexure(iTexture* apTex, const cVector2l &avPos, const cVector2l &avSize, const cVector2l &avTexOffset)
 	{
 		if(apTex == NULL) return;
+		SetTexture(0, apTex);
 		cVulkanImage *pDst = static_cast<cVulkanTexture*>(apTex)->GetImage();
 		int lLevel, lLayer;
 		cVulkanImage *pSrc = GetColorImage(mpFrameBuffer, &mScreenColor, lLevel, lLayer);

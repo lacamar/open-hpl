@@ -135,6 +135,15 @@ half() {
 		[ "$running" -ge "$JOBS" ] && { wait -n; running=$((running - 1)); }
 	done
 	wait
+	if has amnesia; then
+		local es=$SCRATCH-vkes-$impl
+		rm -rf "$es"
+		OPENHPL_SCRATCH_ROOT=$es scripts/soma-init.sh amnesia > /dev/null 2> "$OUT/init-vkes-$impl.log"
+		mkdir -p "$es/amnesia-scratch/.xdg/config/open-hpl/Amnesia/Main"
+		sed 's/<Graphics /<Graphics EdgeSmooth="true" /' "$es/amnesia-scratch/config/default_main_settings.cfg" \
+			> "$es/amnesia-scratch/.xdg/config/open-hpl/Amnesia/Main/main_settings.cfg"
+		SCR=$es ENVX="$extra OPENHPL_RENDERER=vulkan" sweep "$impl" amnesia "$OUT/vkes-$impl.json" --map 00_rainy_hall
+	fi
 	[ -n "$QUICK" ] && return
 	for gm in soma:00_01_apartment rebirth:02_02_courtyard bunker:arena; do
 		local G=${gm%%:*} M=${gm#*:}
@@ -403,6 +412,12 @@ for impl in impls:
         judge(f"{impl} {g}", g, os.path.join(out, f"res-{impl}-{g}.json"))
     if not quick and "soma" in games:
         judge(f"{impl} soma --play", "soma", os.path.join(out, f"play-{impl}-soma.json"))
+    if "amnesia" in games:
+        p = os.path.join(out, f"vkes-{impl}.json")
+        judge(f"{impl} amnesia vulkan edge smooth", "amnesia", p)
+        lum = [v.get("frame", {}).get("lum_mean", 999) for v in rows(p).values()] if os.path.exists(p) else [999]
+        if max(lum) > 40:
+            print(f"  FAIL 00_rainy_hall lum_mean {max(lum):.1f} > 40: G-buffer colours on screen"); bad += 1
 
 # retries: a map that only passed on the second try is reported and logged; repeat offenders want a bead
 history = []
