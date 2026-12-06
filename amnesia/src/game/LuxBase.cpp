@@ -422,6 +422,14 @@ static void cLuxBase_RunHeadless(void *apUserData, const cHeadlessRequest &aReq,
 			}
 			break;
 		case eOhplGa9Op_Fps: r->f = pBase->mpEngine->GetFPS(); break;
+		case eOhplGa9Op_Camera: r->i = pBase->mpPlayer != NULL && pBase->mpPlayer->GetCamera() != NULL; break;
+		case eOhplGa9Op_CameraValue:
+			{
+				cCamera *pCam = pBase->mpPlayer->GetCamera();
+				const float vValues[] = { pCam->GetPosition().x, pCam->GetPosition().y, pCam->GetPosition().z, pCam->GetPitch(), pCam->GetYaw() };
+				r->f = vValues[a[0].i];
+			}
+			break;
 		case eOhplGa9Op_Occlusion: r->i = pBase->mpMapHandler->GetViewport()->GetRenderSettings()->mbUseOcclusionCulling; break;
 		case eOhplGa9Op_SetOcclusion: pBase->mpMapHandler->GetViewport()->GetRenderSettings()->mbUseOcclusionCulling = a[0].i != 0; break;
 		case eOhplGa9Op_GpuTiming: cEngineDiagnostics::mbGpuTiming = a[0].i != 0; break;
@@ -479,6 +487,11 @@ static void cLuxBase_HeadlessCmd_State(void *apUserData, const cHeadlessRequest 
 static void cLuxBase_HeadlessCmd_RenderStats(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
 {
 	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_RenderStats);
+}
+
+static void cLuxBase_HeadlessCmd_CameraState(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
+{
+	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_CameraState);
 }
 
 static void cLuxBase_HeadlessCmd_SaveGame(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
@@ -599,6 +612,7 @@ bool cLuxBase::Init(const tString &asCommandline)
 				pCtrl->RegisterHandler("read_gbuffer_stats", cLuxBase_HeadlessCmd_ReadGbufferStats, this);
 				pCtrl->RegisterHandler("state", cLuxBase_HeadlessCmd_State, this);
 				pCtrl->RegisterHandler("render_stats", cLuxBase_HeadlessCmd_RenderStats, this);
+				pCtrl->RegisterHandler("camera_state", cLuxBase_HeadlessCmd_CameraState, this);
 				pCtrl->RegisterHandler("teleport", cLuxBase_HeadlessCmd_Teleport, this);
 				pCtrl->RegisterHandler("save_game", cLuxBase_HeadlessCmd_SaveGame, this);
 				pCtrl->RegisterHandler("load_game", cLuxBase_HeadlessCmd_LoadGame, this);

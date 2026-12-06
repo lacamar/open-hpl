@@ -370,6 +370,8 @@ fi
 if [ -n "$SAVES" ] && has amnesia; then
 	ienv rust OHPL_PLAY_NAME="ohpl-gate-inv-$$" \
 		timeout 900 scripts/a11a-inv-roundtrip.sh "$BUILD/Amnesia.bin.aarch64" "$BUILD/Amnesia.bin.aarch64" "$OUT/inv-rt" > "$OUT/inv-rt.log" 2>&1
+	ienv rust OHPL_PLAY_NAME="ohpl-gate-look-$$" \
+		timeout 900 scripts/amnesia-look-check.sh "$BUILD/Amnesia.bin.aarch64" > "$OUT/look.log" 2>&1
 	JRNSAVE=$BUILD/Amnesia.bin.aarch64; [ -x "$BASELINE/Amnesia.cpp.bin.aarch64" ] && JRNSAVE=$BASELINE/Amnesia.cpp.bin.aarch64
 	ienv rust OHPL_PLAY_NAME="ohpl-gate-jrn-$$" \
 		timeout 900 scripts/a11c-journal-roundtrip.sh "$JRNSAVE" "$BUILD/Amnesia.bin.aarch64" "$OUT/jrn-rt" > "$OUT/jrn-rt.log" 2>&1
@@ -765,6 +767,7 @@ if saves:
     if "amnesia" in games:
         for label, f, rx in (("inventory save round trip", "inv-rt.log", r"A==B: True\s+B==C: True"),
                              ("journal save round trip (notes, diaries, quests)", "jrn-rt.log", r"A==B: True\s+B==C: True"),
+                             ("mouse look pitch and yaw", "look.log", r"look check: ok"),
                              ("inventory GUI vs C++ baseline", "inv-gui-cmp.log", r"steps \d+ failed 0")):
             p = os.path.join(out, f)
             if f == "inv-gui-cmp.log" and not os.path.isdir(os.path.join(base, "gui")):

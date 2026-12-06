@@ -92,6 +92,21 @@ bool OhplInTrig(int alKind, int alAction)
 
 //-----------------------------------------------------------------------
 
+static cVector2l gvMouseRel;
+static bool gbMouseRelTaken = false;
+
+void OhplInBeginUpdate() { gbMouseRelTaken = false; }
+
+static const cVector2l& MouseRelThisUpdate(cInput *apInput)
+{
+	if(gbMouseRelTaken == false)
+	{
+		gvMouseRel = apInput->GetMouse()->GetRelPosition();
+		gbMouseRelTaken = true;
+	}
+	return gvMouseRel;
+}
+
 double OhplInVal(int alWhat, int alIdx)
 {
 	if(gbScript)
@@ -126,8 +141,8 @@ double OhplInVal(int alWhat, int alIdx)
 		return 0;
 	case eInVal_MouseAbsX: return pInput->GetMouse()->GetAbsPosition().x;
 	case eInVal_MouseAbsY: return pInput->GetMouse()->GetAbsPosition().y;
-	case eInVal_MouseRelX: return pInput->GetMouse()->GetRelPosition().x;
-	case eInVal_MouseRelY: return pInput->GetMouse()->GetRelPosition().y;
+	case eInVal_MouseRelX: return MouseRelThisUpdate(pInput).x;
+	case eInVal_MouseRelY: return MouseRelThisUpdate(pInput).y;
 	case eInVal_ScreenW: return gpBase->mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeInt().x;
 	case eInVal_ScreenH: return gpBase->mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat().y;
 	case eInVal_GameTime: return gpBase->mpEngine->GetGameTime();

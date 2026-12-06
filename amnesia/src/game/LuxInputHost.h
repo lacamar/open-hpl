@@ -32,6 +32,7 @@ enum
 
 bool OhplInTrig(int alKind, int alAction);
 double OhplInVal(int alWhat, int alIdx);
+void OhplInBeginUpdate();
 bool OhplInQ(int alQ);
 void OhplInFx(int alOp, int alA = 0, int alB = 0, float afF = 0);
 

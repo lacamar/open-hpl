@@ -6994,3 +6994,31 @@ Not ported: the ref reports SkyColor/GroundColor alpha 1 where the map has 0 (ou
 the official gates SH specular by that alpha, the legacy half has no gate.
 Measurement: ours advances game time only on `wait_frames`; measure after ~70 s game time.
 A run is valid when boxlight reads 15.78 and bedlight_4 23.8 (`ssao=0`, `shadows=1` applied).
+
+## Amnesia: mouse look pitch locked (2026-12-07, open-hpl-hxy4)
+
+Bug report 20261130-015736: in 00_rainy_hall the view turns left/right but never up/down.
+
+Root cause: `cMouseSDL::GetRelPosition()` reads and clears the delta (as in the original HPL2).
+The C++ `UpdateGameInput` read it once (`0658f9c^` LuxInputHandler.cpp:766). The A12c boundary
+(`0658f9c`) split it into `OhplInVal(eInVal_MouseRelX)` and `OhplInVal(eInVal_MouseRelY)`, each a
+fresh `GetRelPosition()`: the X read cleared the delta, so Y was always 0. Not intro scripts,
+pitch limits or invert/sensitivity options.
+
+Fix: `LuxInputHost.cpp` takes the delta once per `cLuxInputHandler::Update` (`OhplInBeginUpdate`
+resets the latch) and serves both axes from it, in any read order. `eInFx_GuiMouse` keeps its
+own read, as the original. The scripted a12c path is unchanged.
+
+Test: `scripts/amnesia-look-check.sh` (gate, saves block, `look.log`). It runs the 00_rainy_hall
+intro under `step_lock` for 6000 frames with no script changes (pitch settles at -1.75 deg by
+frame ~4800), then sends `input type=mouse_move`. Limits from the original: `LuxPlayer.cpp:74`
+`SetPitchLimits(-70 deg, +70 deg)`, unchanged since `acc95cd`. Sign: `PL_PITCH = -l[1]`, so
+mouse up (`yrel < 0`) raises pitch. Reads pose through the new Amnesia `camera_state` handler.
+
+| run | start | up | down | top | bottom | result |
+|---|---|---|---|---|---|---|
+| HEAD 767793a | -1.75 | -1.75 | -1.75 | -1.75 | -1.75 | FAIL (yaw ok) |
+| fix | -1.75 | 20.72 | -1.75 | 70.00 | -70.00 | ok |
+
+SOMA (open-hpl-aem.20) does not share the cause: `kOhplS5c_MOUSE_REL` (SomaLuxGame.cpp:355)
+reads `GetRelPosition()` once and returns both axes.
