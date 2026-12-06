@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.29
+Version:        1.4.30
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,9 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.30-1
+- Rawhide %check failed in H21 g2_popup replay: the test files reuse popup ids after destroy, so the r
+
 * Sat Dec 05 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.29-1
 - COPR 11436194 failed %check on f43/rawhide: flaky h21 g2_popup cassette replay (relies on allocator 
 
