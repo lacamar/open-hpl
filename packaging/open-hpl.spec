@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.36
+Version:        1.4.37
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,9 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.37-1
+- Rebased the earlier commit onto the new base and resolved the abi.rs conflict. LoadWorld now loads t
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.36-1
 - Cache saving now runs through a Rust CacheSource in abi.rs. It walks the static object arrays and re
 - five small leaf callbacks stay in C++. Diff is exactly 400 lines. Cache bytes match the installed 1.
