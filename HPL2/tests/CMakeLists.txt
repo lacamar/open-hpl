@@ -111,3 +111,7 @@ target_link_options(PhysicsH15Tests PRIVATE
 AddTestTarget(BvFrustumTests
     BvFrustumTests.cpp
 )
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME HplControlPyTests COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/test_hpl_control.py)
+set_tests_properties(HplControlPyTests PROPERTIES TIMEOUT 30)

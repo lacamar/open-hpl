@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-import json, os, re, socket, subprocess, sys, time
+import json, os, re, subprocess, sys, time
+
+from hpl_control import HplControl
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VOLATILE = re.compile(r'"(fps|now|elapsed|total|frame_ms|cpu_ms|gpu_ms|time_ms|ms)":[^,}]*|\d+(\.\d+)?ms|"step":"\d+"')
@@ -42,22 +44,11 @@ def record(map_name, out):
     pid = int(subprocess.check_output([os.path.join(HERE, "soma-run.sh"), map_name, sock], text=True).split()[0])
     res = []
     try:
-        for _ in range(600):
-            try:
-                s = socket.socket(socket.AF_UNIX); s.connect(sock); break
-            except OSError:
-                time.sleep(0.5)
-        else:
+        try:
+            hpl = HplControl(sock, timeout=300).connect(attempts=600)
+        except OSError:
             sys.exit("no socket")
-        s.settimeout(300)
-        buf = b""
-        def ask(req):
-            nonlocal buf
-            s.sendall((json.dumps(req) + "\n").encode())
-            while b"\n" not in buf:
-                buf += s.recv(1 << 20)
-            line, _, buf = buf.partition(b"\n")
-            return line.decode("utf-8", "replace")
+        ask = lambda req: hpl.exchange([req])[0]
         ask(dict(cmd="wait_frames", n=60))
         for r in cmds(tmp):
             res.append([r, ask(r)])
@@ -116,25 +107,8 @@ def selfcheck(map_name):
     pid = int(subprocess.check_output([os.path.join(HERE, "soma-run.sh"), map_name, sock], text=True).split()[0])
     bad = 0
     try:
-        for _ in range(600):
-            try:
-                s = socket.socket(socket.AF_UNIX); s.connect(sock); break
-            except OSError:
-                time.sleep(0.5)
-        s.settimeout(300)
-        buf = b""
-
-        def ask(reqs):
-            nonlocal buf
-            s.sendall(b"".join((json.dumps(r) + "\n").encode() for r in reqs))
-            out = []
-            while len(out) < len(reqs):
-                while b"\n" not in buf:
-                    buf += s.recv(1 << 20)
-                line, _, buf = buf.partition(b"\n")
-                out.append(json.loads(line))
-            return out
-
+        hpl = HplControl(sock, timeout=300).connect(attempts=600)
+        ask = lambda reqs: [json.loads(line) for line in hpl.exchange(reqs)]
         ask([dict(cmd="wait_frames", n=60)])
         for target in (0, 1, 2, 4):
             reqs = [dict(cmd="dump_target", target=target, channel=c, path=f"{tmp}/c{c}.pfm") for c in range(4)]

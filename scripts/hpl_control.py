@@ -34,6 +34,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -92,11 +93,19 @@ class HplControl:
         self._sock = None
         self._buf = b""
 
-    def connect(self):
-        self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self._sock.settimeout(self.timeout)
-        self._sock.connect(self.socket_path)
-        return self
+    def connect(self, attempts=1, delay=0.5):
+        for attempt in range(attempts):
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            sock.settimeout(self.timeout)
+            try:
+                sock.connect(self.socket_path)
+                self._sock = sock
+                return self
+            except OSError:
+                sock.close()
+                if attempt + 1 == attempts:
+                    raise
+                time.sleep(delay)
 
     def close(self):
         if self._sock is not None:
@@ -109,24 +118,23 @@ class HplControl:
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
-    def send(self, request):
-        """Send one command dict, return the parsed response dict.
-        Raises HplControlError if the response has "ok": false."""
+    def exchange(self, requests):
         if self._sock is None:
             raise HplControlError("not connected - use as a context manager or call connect() first")
+        self._sock.sendall(b"".join((json.dumps(r, ensure_ascii=False) + "\n").encode("utf-8") for r in requests))
+        lines = []
+        while len(lines) < len(requests):
+            while b"\n" not in self._buf:
+                chunk = self._sock.recv(1 << 20)
+                if not chunk:
+                    raise HplControlError("connection closed before a response line arrived")
+                self._buf += chunk
+            line, _, self._buf = self._buf.partition(b"\n")
+            lines.append(line.decode("utf-8", "replace"))
+        return lines
 
-        line = json.dumps(request, ensure_ascii=False) + "\n"
-        self._sock.sendall(line.encode("utf-8"))
-
-        while b"\n" not in self._buf:
-            chunk = self._sock.recv(65536)
-            if not chunk:
-                raise HplControlError("connection closed before a response line arrived")
-            self._buf += chunk
-
-        line, _, self._buf = self._buf.partition(b"\n")
-        response = json.loads(line.decode("utf-8"))
-
+    def send(self, request):
+        response = json.loads(self.exchange([request])[0])
         if not response.get("ok", False):
             raise HplControlError(response.get("error", "unknown error"))
         return response
