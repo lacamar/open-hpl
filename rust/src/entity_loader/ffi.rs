@@ -5,7 +5,7 @@ use super::builder::{
     AnimEventType, BodyProps, Builder, Flags, Handle, JointKind, JointProps, MeshInfo, Params,
     WorldEntity,
 };
-use super::parse::parse;
+use super::parse::{ShapeAttrs, ShapeKind, parse, shape_kind, shape_spec};
 use crate::types::{Matrixf, Vector3f};
 use crate::xml::{Doc, NodeId};
 use std::ffi::c_void;
@@ -519,4 +519,116 @@ pub unsafe extern "C" fn ohpl_ent_parse(
         }
     };
     parse(&mut Ffi(vt), doc, root, &p)
+}
+
+#[repr(C)]
+pub struct ShapeC {
+    size: Vector3f,
+    offset: Matrixf,
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn ohpl_ent_collide_shape(
+    ty: Str,
+    size: Vector3f,
+    pos: Vector3f,
+    rot: Vector3f,
+    scale: Vector3f,
+    parent: *const Matrixf,
+    out: *mut ShapeC,
+) -> i32 {
+    let (ty, parent, out) = unsafe { (ty.bytes(), &*parent, &mut *out) };
+    let Some(kind) = shape_kind(ty) else {
+        return 0;
+    };
+    let s = shape_spec(kind, ShapeAttrs { size, pos, rot }, scale, parent);
+    out.size = s.size;
+    out.offset = s.offset;
+    match s.kind {
+        ShapeKind::Box => 1,
+        ShapeKind::Sphere => 2,
+        ShapeKind::Cylinder => 3,
+        ShapeKind::Capsule => 4,
+    }
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::*;
+    use crate::math::{matrix_mul, matrix_rotate, rotate_z};
+
+    const PARENT: Matrixf = Matrixf {
+        m: [
+            [0.0, -1.0, 0.0, 5.0],
+            [1.0, 0.0, 0.0, -2.0],
+            [0.0, 0.0, 1.0, 3.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ],
+    };
+
+    fn call(ty: &[u8]) -> (i32, ShapeC) {
+        let mut out = ShapeC {
+            size: Vector3f::default(),
+            offset: Matrixf::default(),
+        };
+        let v = |x, y, z| Vector3f { x, y, z };
+        let kind = unsafe {
+            ohpl_ent_collide_shape(
+                Str::new(ty),
+                v(1.0, 2.0, 3.0),
+                v(0.5, 1.0, -1.0),
+                v(0.25, 0.0, 0.5),
+                v(2.0, 2.0, 2.0),
+                &PARENT,
+                &mut out,
+            )
+        };
+        (kind, out)
+    }
+
+    fn local() -> Matrixf {
+        let mut m = matrix_rotate(
+            Vector3f {
+                x: 0.25,
+                y: 0.0,
+                z: 0.5,
+            },
+            0,
+        );
+        m.m[0][3] = 1.0;
+        m.m[1][3] = 2.0;
+        m.m[2][3] = -2.0;
+        matrix_mul(&PARENT, &m)
+    }
+
+    #[test]
+    fn box_offset_is_parent_times_local_and_size_scaled() {
+        let (kind, out) = call(b"BOX");
+        assert_eq!(kind, 1);
+        assert_eq!(
+            out.size,
+            Vector3f {
+                x: 2.0,
+                y: 4.0,
+                z: 6.0
+            }
+        );
+        assert_eq!(out.offset, local());
+    }
+
+    #[test]
+    fn cylinder_and_capsule_add_quarter_turn_about_z() {
+        let turned = matrix_mul(&local(), &rotate_z(1.570_796_4));
+        assert_eq!(call(b"cylinder").0, 3);
+        assert_eq!(call(b"cylinder").1.offset, turned);
+        assert_eq!(call(b"Capsule").0, 4);
+        assert_eq!(call(b"Capsule").1.offset, turned);
+        assert_eq!(call(b"sphere").0, 2);
+    }
+
+    #[test]
+    fn unknown_type_returns_null() {
+        assert_eq!(call(b"cone").0, 0);
+        assert_eq!(call(b"").0, 0);
+    }
 }

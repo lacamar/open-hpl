@@ -116,4 +116,8 @@ struct OhplEntVt
 
 extern "C" bool ohpl_ent_parse(const OhplXmlDoc* doc, unsigned root, const OhplEntParams* params, const OhplEntVt* vt);
 
+struct OhplEntShape { OhplEntVec3 size; OhplEntMat offset; };
+extern "C" int ohpl_ent_collide_shape(OhplEntStr type, OhplEntVec3 size, OhplEntVec3 pos, OhplEntVec3 rot, OhplEntVec3 scale,
+	const OhplEntMat* parent, OhplEntShape* out);
+
 #endif

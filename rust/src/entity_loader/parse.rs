@@ -116,37 +116,74 @@ impl MultiMap {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShapeKind {
+    Box,
+    Sphere,
+    Cylinder,
+    Capsule,
+}
+
+#[derive(Clone, Copy)]
+pub struct ShapeAttrs {
+    pub size: Vector3f,
+    pub pos: Vector3f,
+    pub rot: Vector3f,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShapeSpec {
+    pub kind: ShapeKind,
+    pub size: Vector3f,
+    pub offset: Matrixf,
+}
+
+pub fn shape_kind(ty: &[u8]) -> Option<ShapeKind> {
+    match string::to_lower(ty).as_slice() {
+        b"box" => Some(ShapeKind::Box),
+        b"cylinder" => Some(ShapeKind::Cylinder),
+        b"sphere" => Some(ShapeKind::Sphere),
+        b"capsule" => Some(ShapeKind::Capsule),
+        _ => None,
+    }
+}
+
+pub fn shape_spec(
+    kind: ShapeKind,
+    attrs: ShapeAttrs,
+    scale: Vector3f,
+    parent: &Matrixf,
+) -> ShapeSpec {
+    let mut offset = matrix_rotate(attrs.rot, 0);
+    set_translation(&mut offset, mul3(attrs.pos, scale));
+    offset = matrix_mul(parent, &offset);
+    if matches!(kind, ShapeKind::Cylinder | ShapeKind::Capsule) {
+        offset = matrix_mul(&offset, &rotate_z(PI2));
+    }
+    ShapeSpec {
+        kind,
+        size: mul3(attrs.size, scale),
+        offset,
+    }
+}
+
 fn create_shape<B: Builder>(b: &mut B, e: El, scale: Vector3f) -> Option<Handle> {
     let ty = e.string(b"ShapeType", b"");
-    let kind = match string::to_lower(&ty).as_slice() {
-        b"box" => Some(0),
-        b"cylinder" => Some(1),
-        b"sphere" => Some(2),
-        b"capsule" => Some(3),
-        _ => {
-            b.error(&msg(&[b"CollideShape '", &ty, b"' does not exist!\n"]));
-            None
-        }
+    let Some(kind) = shape_kind(&ty) else {
+        b.error(&msg(&[b"CollideShape '", &ty, b"' does not exist!\n"]));
+        return None;
     };
-    let size = mul3(e.vec3(b"Scale", ZERO), scale);
-    let pos = mul3(e.vec3(b"RelativeTranslation", ZERO), scale);
-    let rot = e.vec3(b"RelativeRotation", ZERO);
-
-    let mut offset = matrix_rotate(rot, 0);
-    set_translation(&mut offset, pos);
-    offset = matrix_mul(&IDENTITY, &offset);
-
-    match kind? {
-        0 => b.create_box_shape(size, &offset),
-        2 => b.create_sphere_shape(size, &offset),
-        1 => {
-            offset = matrix_mul(&offset, &rotate_z(PI2));
-            b.create_cylinder_shape(size.x, size.y, &offset)
-        }
-        _ => {
-            offset = matrix_mul(&offset, &rotate_z(PI2));
-            b.create_capsule_shape(size.x, size.y, &offset)
-        }
+    let attrs = ShapeAttrs {
+        size: e.vec3(b"Scale", ZERO),
+        pos: e.vec3(b"RelativeTranslation", ZERO),
+        rot: e.vec3(b"RelativeRotation", ZERO),
+    };
+    let s = shape_spec(kind, attrs, scale, &IDENTITY);
+    match s.kind {
+        ShapeKind::Box => b.create_box_shape(s.size, &s.offset),
+        ShapeKind::Sphere => b.create_sphere_shape(s.size, &s.offset),
+        ShapeKind::Cylinder => b.create_cylinder_shape(s.size.x, s.size.y, &s.offset),
+        ShapeKind::Capsule => b.create_capsule_shape(s.size.x, s.size.y, &s.offset),
     }
 }
 

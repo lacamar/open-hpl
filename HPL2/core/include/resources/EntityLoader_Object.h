@@ -34,8 +34,6 @@ namespace hpl {
 	class iPhysicsWorld;
 	class iCollideShape;
 	class cXmlElement;
-
-	iCollideShape* CreateCollideShape(cXmlElement *apShapeElem, iPhysicsWorld *apPhysicsWorld, const cVector3f &avScale, const cMatrixf &a_mtxParent = cMatrixf::Identity);
 	class cMesh;
 	class cMeshEntity;
 	class cParticleSystem;

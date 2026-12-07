@@ -13,7 +13,7 @@
 #include "resources/LowLevelResources.h"
 #include "resources/XmlDocument.h"
 #include "resources/EngineFileLoading.h"
-#include "resources/EntityLoader_Object.h"
+#include "resources/RustEntityLoader.h"
 #include "resources/RustWorldH4.h"
 #include "resources/RustLdTerrain.h"
 #include "resources/FileSearcher.h"
@@ -63,6 +63,31 @@ namespace hpl {
 	{
 		const float* F3(const cVector3f& v) { return &v.x; }
 
+		OhplEntVec3 E3(const cVector3f& v) { return {v.x, v.y, v.z}; }
+
+		iCollideShape* CreateShapeFromElement(cXmlElement* apElem, iPhysicsWorld* apWorld, const cVector3f& avScale, const cMatrixf& a_mtxParent)
+		{
+			const tString sType = apElem->GetAttributeString("ShapeType");
+			OhplEntMat parent;
+			memcpy(&parent, &a_mtxParent, sizeof(parent));
+			OhplEntShape shape = {};
+			int lType = ohpl_ent_collide_shape({sType.data(), sType.size()}, E3(apElem->GetAttributeVector3f("Scale")),
+				E3(apElem->GetAttributeVector3f("RelativeTranslation")), E3(apElem->GetAttributeVector3f("RelativeRotation")), E3(avScale),
+				&parent, &shape);
+			cVector3f vShapeSize(shape.size.x, shape.size.y, shape.size.z);
+			cMatrixf mtxShapeOffset;
+			memcpy(&mtxShapeOffset, &shape.offset, sizeof(mtxShapeOffset));
+			switch (lType)
+			{
+			case eCollideShapeType_Box: return apWorld->CreateBoxShape(vShapeSize, &mtxShapeOffset);
+			case eCollideShapeType_Sphere: return apWorld->CreateSphereShape(vShapeSize, &mtxShapeOffset);
+			case eCollideShapeType_Cylinder: return apWorld->CreateCylinderShape(vShapeSize.x, vShapeSize.y, &mtxShapeOffset);
+			case eCollideShapeType_Capsule: return apWorld->CreateCapsuleShape(vShapeSize.x, vShapeSize.y, &mtxShapeOffset);
+			}
+			Error("CollideShape '%s' does not exist!\n", sType.c_str());
+			return NULL;
+		}
+
 		cMatrixf H4RotTrans(const cVector3f& avRot, const cVector3f& avPos)
 		{
 			cMatrixf m;
@@ -70,7 +95,6 @@ namespace hpl {
 			return m;
 		}
 
-		// world = rotate * scale, body = rotate + translation
 		void H4StaticXform(const cVector3f& avRot, const cVector3f& avScale, const cVector3f& avPos, cMatrixf& a_mtxWorld, cMatrixf& a_mtxBody)
 		{
 			OhplH4Xform x;
@@ -79,7 +103,6 @@ namespace hpl {
 			a_mtxBody = x.body;
 		}
 
-		// Object creation sequence for A/B runs: OHPL_H4_SEQDUMP=<file> appends one line per object.
 		void H4Seq(const char* asType, const tString& asName, const tString& asFile, const cMatrixf* apMtx, const char* asFlags)
 		{
 			static FILE* pOut = [] { const char* s = getenv("OHPL_H4_SEQDUMP"); return s ? fopen(s, "a") : (FILE*)NULL; }();
@@ -315,7 +338,7 @@ namespace hpl {
 					cXmlElement* pElem = shapeIt.Next()->ToElement();
 					if (pElem->GetValue() != "Shape") continue;
 					std::map<int, cXmlElement*>::iterator itShape = mapShapes.find(pElem->GetAttributeInt("ID"));
-					iCollideShape* pShape = itShape != mapShapes.end() ? CreateCollideShape(itShape->second, mpCurrentPhysicsWorld, avScale, mtxBody) : NULL;
+					iCollideShape* pShape = itShape != mapShapes.end() ? CreateShapeFromElement(itShape->second, mpCurrentPhysicsWorld, avScale, mtxBody) : NULL;
 					if (pShape == NULL) continue;
 					if (batch.mvShapes.empty()) batch.msName = asName;
 					batch.mvShapes.push_back(pShape);

@@ -70,51 +70,6 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	eCollideShapeType ToCollideShape(const tString& asType)
-	{
-		tString sLowType = cString::ToLowerCase(asType);
-
-		if(sLowType == "box") return eCollideShapeType_Box;
-		if(sLowType == "cylinder") return eCollideShapeType_Cylinder;
-		if(sLowType == "sphere") return eCollideShapeType_Sphere;
-		if(sLowType == "capsule") return eCollideShapeType_Capsule;
-
-		Error("CollideShape '%s' does not exist!\n", asType.c_str());
-
-		return eCollideShapeType_Null;
-	}
-
-	iCollideShape* CreateCollideShape(cXmlElement *apShapeElem, iPhysicsWorld *apPhysicsWorld, const cVector3f &avScale, const cMatrixf &a_mtxParent)
-	{
-		eCollideShapeType type = ToCollideShape(apShapeElem->GetAttributeString("ShapeType"));
-		cVector3f vSize = apShapeElem->GetAttributeVector3f("Scale") * avScale;
-		cVector3f vPos = apShapeElem->GetAttributeVector3f("RelativeTranslation") * avScale;
-		cVector3f vRot = apShapeElem->GetAttributeVector3f("RelativeRotation");
-
-		cMatrixf mtxOffset = cMath::MatrixRotate(vRot,eEulerRotationOrder_XYZ);
-		mtxOffset.SetTranslation(vPos);
-		mtxOffset = cMath::MatrixMul(a_mtxParent, mtxOffset);
-
-		switch(type)
-		{
-		case eCollideShapeType_Box: 
-			return apPhysicsWorld->CreateBoxShape(vSize,&mtxOffset);
-		case eCollideShapeType_Sphere: 
-			return apPhysicsWorld->CreateSphereShape(vSize,&mtxOffset);
-		case eCollideShapeType_Cylinder: 
-			mtxOffset = cMath::MatrixMul(mtxOffset, cMath::MatrixRotateZ(kPi2f));
-			return apPhysicsWorld->CreateCylinderShape(vSize.x,vSize.y,&mtxOffset);
-		case eCollideShapeType_Capsule: 
-			mtxOffset = cMath::MatrixMul(mtxOffset, cMath::MatrixRotateZ(kPi2f));
-			return apPhysicsWorld->CreateCapsuleShape(vSize.x,vSize.y,&mtxOffset);
-		}
-
-		return NULL;
-	}
-
-
-	//-----------------------------------------------------------------------
-
 	class cEobImpl : public iEntityObjectBuilder
 	{
 	public:
