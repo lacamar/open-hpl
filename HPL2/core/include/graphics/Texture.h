@@ -28,27 +28,33 @@ namespace hpl {
 	class iLowLevelGraphics;
 	class cBitmap;
 
+	struct OhplTexIo {
+		int type, usage, filter, wrap[3], compareMode, compareFunc, animMode, pixelFormat;
+		unsigned downLevel;
+		int memory;
+		cVector3l size, minSize;
+		float frameTime, aniso;
+		bool useMips, srgb, compressed;
+	};
+	static_assert(sizeof(OhplTexIo) == 84, "OhplTexIo layout");
+
+	extern "C" {
+	OhplTexIo* ohpl_texstate_new(int type, int usage);
+	void ohpl_texstate_free(OhplTexIo*);
+	}
+
 	class iTexture : public iResourceBase, public iFrameBufferAttachment
 	{
 	public:
 		iTexture(const tString& asName, const tWString& asFullPath, eTextureType aType, eTextureUsage aUsage, iLowLevelGraphics* apLowLevelGraphics)
 			: iResourceBase(asName,asFullPath,0),
-				mUsage(aUsage),
-				mType(aType),
 				mpLowLevelGraphics(apLowLevelGraphics),
-				mbUseMipMaps(false), 
-				mbIsCompressed(false),
-				mbsRGB(false),
-				mlMemorySize(0),
-				mPixelFormat(ePixelFormat_Unknown),
-				mWrapS(eTextureWrap_Repeat), mWrapT(eTextureWrap_Repeat),mWrapR(eTextureWrap_Repeat),
-				mfFrameTime(1), mAnimMode(eTextureAnimMode_Loop), mlSizeDownScaleLevel(0), mvMinDownScaleSize(16,16,16),
-				mfAnisotropyDegree(1.0f),mFilter(eTextureFilter_Bilinear),
-				mCompareMode(eTextureCompareMode_None),
-				mCompareFunc(eTextureCompareFunc_LessOrEqual)
+				mpState(ohpl_texstate_new(aType, aUsage))
 		{}
 
-		virtual ~iTexture(){}
+		iTexture(const iTexture&) = delete;
+		iTexture& operator=(const iTexture&) = delete;
+		virtual ~iTexture(){ ohpl_texstate_free(mpState); }
 
 		bool Reload(){ return false;}
 		void Unload(){}
@@ -64,58 +70,58 @@ namespace hpl {
 
 		virtual void Update(float afTimeStep)=0;
 
-		inline ePixelFormat GetPixelFormat() const { return mPixelFormat;}
+		inline ePixelFormat GetPixelFormat() const { return (ePixelFormat)mpState->pixelFormat;}
 		
-		inline const cVector3l& GetSize() const { return mvSize;}
-		inline int GetWidth() const { return mvSize.x;}
-		inline int GetHeight() const { return mvSize.y;}
-		inline int GetDepth() const { return mvSize.z;}
+		inline const cVector3l& GetSize() const { return mpState->size;}
+		inline int GetWidth() const { return mpState->size.x;}
+		inline int GetHeight() const { return mpState->size.y;}
+		inline int GetDepth() const { return mpState->size.z;}
 
-		inline cVector2f GetSizeFloat2D() const { return cVector2f((float)mvSize.x, (float)mvSize.y);}
-		inline cVector2l GetSizeInt2D() const { return cVector2l(mvSize.x, mvSize.y);}
+		inline cVector2f GetSizeFloat2D() const { return cVector2f((float)mpState->size.x, (float)mpState->size.y);}
+		inline cVector2l GetSizeInt2D() const { return cVector2l(mpState->size.x, mpState->size.y);}
 
 		virtual void SetFilter(eTextureFilter aFilter)=0;
 		virtual void SetAnisotropyDegree(float afX)=0;
-		eTextureFilter GetFilter(){ return mFilter;}
-		float GetAnisotropyDegree(float afX){ return mfAnisotropyDegree;}
+		eTextureFilter GetFilter(){ return (eTextureFilter)mpState->filter;}
+		float GetAnisotropyDegree(float afX){ return mpState->aniso;}
 		
 		virtual void SetWrapS(eTextureWrap aMode)=0;
 		virtual void SetWrapT(eTextureWrap aMode)=0;
 		virtual void SetWrapR(eTextureWrap aMode)=0;
 		virtual void SetWrapSTR(eTextureWrap aMode)=0;
 
-		eTextureWrap GetWrapS(){ return mWrapS;}
-		eTextureWrap GetWrapT(){ return mWrapT;}
-		eTextureWrap GetWrapR(){ return mWrapR;}
+		eTextureWrap GetWrapS(){ return (eTextureWrap)mpState->wrap[0];}
+		eTextureWrap GetWrapT(){ return (eTextureWrap)mpState->wrap[1];}
+		eTextureWrap GetWrapR(){ return (eTextureWrap)mpState->wrap[2];}
 
 		virtual void SetCompareMode(eTextureCompareMode aMode)=0;
 		virtual void SetCompareFunc(eTextureCompareFunc aFunc)=0;
 		virtual void SetRedFromAlpha(bool abX)=0;
 
-		eTextureCompareMode GetCompareMode(){ return mCompareMode;}
-		eTextureCompareFunc GetCompareFunc(){ return mCompareFunc;}
+		eTextureCompareMode GetCompareMode(){ return (eTextureCompareMode)mpState->compareMode;}
+		eTextureCompareFunc GetCompareFunc(){ return (eTextureCompareFunc)mpState->compareFunc;}
 
 
 		virtual void AutoGenerateMipmaps()=0;
 
-		int GetMemorySize(){ return mlMemorySize;}
+		int GetMemorySize(){ return mpState->memory;}
 
-		void SetFrameTime(float afX){ mfFrameTime = afX;}
-		float GetFrameTime(){ return mfFrameTime;}
+		void SetFrameTime(float afX){ mpState->frameTime = afX;}
+		float GetFrameTime(){ return mpState->frameTime;}
 
-		eTextureAnimMode GetAnimMode() { return mAnimMode;}
-		void SetAnimMode(eTextureAnimMode aMode) {mAnimMode = aMode;};
+		eTextureAnimMode GetAnimMode() { return (eTextureAnimMode)mpState->animMode;}
+		void SetAnimMode(eTextureAnimMode aMode) {mpState->animMode = aMode;};
 
-		eTextureUsage GetUsage(){ return mUsage; }
-		eTextureType GetType(){ return mType;}
+		eTextureUsage GetUsage(){ return (eTextureUsage)mpState->usage; }
+		eTextureType GetType(){ return (eTextureType)mpState->type;}
 		
-		void SetUseMipMaps(bool abX){mbUseMipMaps = abX;} 
-		bool UsesMipMaps(){ return mbUseMipMaps; }
+		void SetUseMipMaps(bool abX){mpState->useMips = abX;}
+		bool UsesMipMaps(){ return mpState->useMips; }
 
-		bool IsCompressed(){ return mbIsCompressed; }
+		bool IsCompressed(){ return mpState->compressed; }
 		
-		void SetSizeDownScaleLevel(unsigned int alLevel){mlSizeDownScaleLevel = alLevel;}
-		void SetMinLevelSize(const cVector2l& avSize){ mvMinDownScaleSize = avSize;}
+		void SetSizeDownScaleLevel(unsigned int alLevel){mpState->downLevel = alLevel;}
+		void SetMinLevelSize(const cVector2l& avSize){ mpState->minSize = avSize;}
 
 		eFrameBufferAttachment GetFrameBufferAttachmentType(){ return eFrameBufferAttachment_Texture;}
 		
@@ -129,52 +135,28 @@ namespace hpl {
 
 		virtual bool GetRawPixelsRGBAFloat(std::vector<float> &avOut)=0;
 
-		void SetsRGB(bool abX){ mbsRGB = abX; }
-		bool GetsRGB(){ return mbsRGB; }
+		void SetsRGB(bool abX){ mpState->srgb = abX; }
+		bool GetsRGB(){ return mpState->srgb; }
 
-		float GetAnisotropy() const { return mfAnisotropyDegree; }
-		unsigned int GetSizeDownScaleLevel() const { return mlSizeDownScaleLevel; }
-		const cVector3l& GetMinLevelSize() const { return mvMinDownScaleSize; }
+		float GetAnisotropy() const { return mpState->aniso; }
+		unsigned int GetSizeDownScaleLevel() const { return mpState->downLevel; }
+		const cVector3l& GetMinLevelSize() const { return mpState->minSize; }
 
 	protected:
-		void SetAnisotropyBase(float afX){ mfAnisotropyDegree = afX; }
-		void SetFilterBase(eTextureFilter aFilter){ mFilter = aFilter; }
-		void SetWrapBase(eTextureWrap aS, eTextureWrap aT, eTextureWrap aR){ mWrapS = aS; mWrapT = aT; mWrapR = aR; }
-		void SetCompareBase(eTextureCompareMode aMode, eTextureCompareFunc aFunc){ mCompareMode = aMode; mCompareFunc = aFunc; }
-		void SetPixelFormatBase(ePixelFormat aFormat){ mPixelFormat = aFormat; }
-		void SetMemorySizeBase(int alSize){ mlMemorySize = alSize; }
-		void SetSizeBase(const cVector3l& avSize){ mvSize = avSize; }
-		void SetCompressedBase(bool abX){ mbIsCompressed = abX; }
+		void SetAnisotropyBase(float afX){ mpState->aniso = afX; }
+		void SetFilterBase(eTextureFilter aFilter){ mpState->filter = aFilter; }
+		void SetWrapBase(eTextureWrap aS, eTextureWrap aT, eTextureWrap aR){ mpState->wrap[0] = aS; mpState->wrap[1] = aT; mpState->wrap[2] = aR; }
+		void SetCompareBase(eTextureCompareMode aMode, eTextureCompareFunc aFunc){ mpState->compareMode = aMode; mpState->compareFunc = aFunc; }
+		void SetPixelFormatBase(ePixelFormat aFormat){ mpState->pixelFormat = aFormat; }
+		void SetMemorySizeBase(int alSize){ mpState->memory = alSize; }
+		void SetSizeBase(const cVector3l& avSize){ mpState->size = avSize; }
+		void SetCompressedBase(bool abX){ mpState->compressed = abX; }
+		OhplTexIo* State(){ return mpState; }
 
 		iLowLevelGraphics* mpLowLevelGraphics;
 
 	private:
-		eTextureUsage mUsage;
-		eTextureType mType;
-
-		cVector3l mvSize;
-
-		int mlMemorySize;
-		
-		eTextureWrap mWrapS;
-		eTextureWrap mWrapT;
-		eTextureWrap mWrapR;
-		eTextureFilter mFilter;
-		float mfAnisotropyDegree;
-
-		eTextureCompareMode mCompareMode;
-		eTextureCompareFunc mCompareFunc;
-		
-		bool mbUseMipMaps;
-		bool mbIsCompressed;
-		bool mbsRGB;
-		ePixelFormat mPixelFormat;
-		float mfFrameTime;
-		eTextureAnimMode mAnimMode;
-		
-		unsigned int mlSizeDownScaleLevel;
-		cVector3l mvMinDownScaleSize;
-
+		OhplTexIo* mpState;
 	};
 };
 #endif // HPL_TEXTURE_H

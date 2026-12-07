@@ -23,6 +23,16 @@ fn name_bytes<'a>(p: *const c_char, n: usize) -> &'a [u8] {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn ohpl_texstate_new(tex_type: i32, usage: i32) -> Box<Io> {
+    Box::new(Io::new(tex_type, usage))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_texstate_free(io: Option<Box<Io>>) {
+    drop(io);
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn ohpl_gltex_new() -> u64 {
     TEXS.insert(Tex::default())
 }

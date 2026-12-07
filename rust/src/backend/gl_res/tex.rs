@@ -37,6 +37,26 @@ pub struct Io {
     pub compressed: bool,
 }
 
+impl Io {
+    pub fn new(tex_type: i32, usage: i32) -> Self {
+        let min = Vector3l {
+            x: 16,
+            y: 16,
+            z: 16,
+        };
+        Self {
+            tex_type,
+            usage,
+            filter: 1,
+            anim_mode: 1,
+            min_size: min,
+            frame_time: 1.0,
+            aniso: 1.0,
+            ..Self::default()
+        }
+    }
+}
+
 /// One `cBitmapData`.
 #[repr(C)]
 #[derive(Clone, Copy)]

@@ -67,6 +67,28 @@ fn stale_and_zero_handles_do_nothing() {
     assert!(crate::backend::gl_ctx::tests::fake::take_trace().is_empty());
 }
 
+#[test]
+fn texture_state_starts_at_the_itexture_defaults() {
+    let io = super::ffi::ohpl_texstate_new(3, 2);
+    assert_eq!((io.tex_type, io.usage), (3, 2));
+    assert_eq!((io.filter, io.wrap, io.anim_mode), (1, [0; 3], 1));
+    assert_eq!(
+        (io.compare_mode, io.compare_func, io.pixel_format),
+        (0, 0, 0)
+    );
+    assert_eq!((io.frame_time, io.aniso), (1.0, 1.0));
+    assert_eq!((io.down_level, io.memory), (0, 0));
+    let min = crate::types::Vector3l {
+        x: 16,
+        y: 16,
+        z: 16,
+    };
+    assert_eq!((io.size, io.min_size), (Default::default(), min));
+    assert!(!io.use_mips && !io.srgb && !io.compressed);
+    super::ffi::ohpl_texstate_free(Some(io));
+    super::ffi::ohpl_texstate_free(None);
+}
+
 mod shader_source {
     use super::super::prog::{Shader, compile_messages};
     use super::LOCK;

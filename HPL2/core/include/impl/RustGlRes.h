@@ -7,18 +7,9 @@
 #include <cstddef>
 #include <cstdint>
 #include "impl/RustGl.h"
+#include "graphics/Texture.h"
 
 namespace hpl {
-
-struct OhplTexIo {
-	int type, usage, filter, wrap[3], compareMode, compareFunc, animMode, pixelFormat;
-	unsigned downLevel;
-	int memory;
-	cVector3l size, minSize;
-	float frameTime, aniso;
-	bool useMips, srgb, compressed;
-};
-static_assert(sizeof(OhplTexIo) == 84, "OhplTexIo layout");
 
 struct OhplTexLevel { const unsigned char *data; int size; };
 struct OhplTexFace { const OhplTexLevel *levels; int numMips; cVector3l size; int format; };

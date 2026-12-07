@@ -130,13 +130,10 @@ namespace hpl {
 
 	bool cSDLTexture::CreateFromRawData(const cVector3l &avSize,ePixelFormat aPixelFormat, unsigned char *apData)
 	{
-		OhplTexIo io;
-		LoadIo(io);
-		bool bRs = ohpl_gltex_create_raw(mlRs, &io, OhplGl(avSize), aPixelFormat, apData);
-		StoreIo(io);
+		bool bRs = ohpl_gltex_create_raw(mlRs, State(), OhplGl(avSize), aPixelFormat, apData);
 		if(bRs == false) return false;
 		SetupPropertiesRs(0);
-		ohpl_gltex_create_raw_end(mlRs, &io);
+		ohpl_gltex_create_raw_end(mlRs, State());
 		return true;
 	}
 
@@ -147,9 +144,7 @@ namespace hpl {
 	{
 		;
 
-		OhplTexIo io;
-		LoadIo(io);
-		ohpl_gltex_set_raw_data(mlRs, &io, alLevel, OhplGl(avOffset), OhplGl(avSize), aPixelFormat, apData);
+		ohpl_gltex_set_raw_data(mlRs, State(), alLevel, OhplGl(avOffset), OhplGl(avSize), aPixelFormat, apData);
 	}
 
 	//-----------------------------------------------------------------------
@@ -201,19 +196,14 @@ namespace hpl {
 		unsigned int lHandle = GetTextureHandle();
 		if(lHandle == 0) return false;
 
-		OhplTexIo io;
-		LoadIo(io);
 		avOut.resize(GetWidth() * GetHeight() * 4);
 		bool bDepth = GetPixelFormat() == ePixelFormat_Depth16 || GetPixelFormat() == ePixelFormat_Depth24 || GetPixelFormat() == ePixelFormat_Depth32;
-		return ohpl_gltex_read_pixels(mlRs, &io, mClock.count, bDepth, avOut.data());
+		return ohpl_gltex_read_pixels(mlRs, State(), mClock.count, bDepth, avOut.data());
 	}
 
 	void cSDLTexture::SetFilter(eTextureFilter aFilter)
 	{
-		OhplTexIo io;
-		LoadIo(io);
-		ohpl_gltex_set_filter(mlRs, &io, aFilter);
-		StoreIo(io);
+		ohpl_gltex_set_filter(mlRs, State(), aFilter);
 	}
 
 	//-----------------------------------------------------------------------
@@ -227,9 +217,7 @@ namespace hpl {
 
 		SetAnisotropyBase(afX);
 
-		OhplTexIo io;
-		LoadIo(io);
-		ohpl_gltex_apply_aniso(mlRs, &io, afX);
+		ohpl_gltex_apply_aniso(mlRs, State(), afX);
 	}
 
 	//-----------------------------------------------------------------------
@@ -287,18 +275,14 @@ namespace hpl {
 
 	void cSDLTexture::SetRedFromAlpha(bool abX)
 	{
-		OhplTexIo io;
-		LoadIo(io);
-		ohpl_gltex_set_red_from_alpha(mlRs, &io, abX);
+		ohpl_gltex_set_red_from_alpha(mlRs, State(), abX);
 	}
 
 	void cSDLTexture::AutoGenerateMipmaps()
 	{
 		if(UsesMipMaps()==false) return;
 
-		OhplTexIo io;
-		LoadIo(io);
-		ohpl_gltex_auto_mipmaps(mlRs, &io);
+		ohpl_gltex_auto_mipmaps(mlRs, State());
 	}
 	
 	//-----------------------------------------------------------------------
@@ -326,51 +310,20 @@ namespace hpl {
 		return ohpl_gltex_contains_data(mlRs);
 	}
 
-	void cSDLTexture::LoadIo(OhplTexIo &aIo)
-	{
-		aIo.type = GetType(); aIo.usage = GetUsage(); aIo.filter = GetFilter();
-		aIo.wrap[0] = GetWrapS(); aIo.wrap[1] = GetWrapT(); aIo.wrap[2] = GetWrapR();
-		aIo.compareMode = GetCompareMode(); aIo.compareFunc = GetCompareFunc();
-		aIo.animMode = GetAnimMode(); aIo.pixelFormat = GetPixelFormat();
-		aIo.downLevel = GetSizeDownScaleLevel(); aIo.memory = GetMemorySize();
-		aIo.size = GetSize(); aIo.minSize = GetMinLevelSize();
-		aIo.frameTime = GetFrameTime(); aIo.aniso = GetAnisotropy();
-		aIo.useMips = UsesMipMaps(); aIo.srgb = GetsRGB(); aIo.compressed = IsCompressed();
-	}
-
-	void cSDLTexture::StoreIo(const OhplTexIo &aIo)
-	{
-		SetFilterBase((eTextureFilter)aIo.filter);
-		SetWrapBase((eTextureWrap)aIo.wrap[0], (eTextureWrap)aIo.wrap[1], (eTextureWrap)aIo.wrap[2]);
-		SetCompareBase((eTextureCompareMode)aIo.compareMode, (eTextureCompareFunc)aIo.compareFunc);
-		SetPixelFormatBase((ePixelFormat)aIo.pixelFormat);
-		SetMemorySizeBase(aIo.memory); SetSizeBase(aIo.size);
-		SetUseMipMaps(aIo.useMips); SetCompressedBase(aIo.compressed);
-	}
-
 	void cSDLTexture::WrapRs(unsigned alMask, eTextureWrap aMode)
 	{
-		OhplTexIo io;
-		LoadIo(io);
-		ohpl_gltex_set_wrap(mlRs, &io, alMask, aMode);
-		StoreIo(io);
+		ohpl_gltex_set_wrap(mlRs, State(), alMask, aMode);
 	}
 
 	void cSDLTexture::CompareRs(bool abFunc, int alValue)
 	{
-		OhplTexIo io;
-		LoadIo(io);
-		ohpl_gltex_set_compare(mlRs, &io, abFunc, alValue);
-		StoreIo(io);
+		ohpl_gltex_set_compare(mlRs, State(), abFunc, alValue);
 	}
 
 	bool cSDLTexture::CreateFacesRs(int alIdx, OhplTexFace *apFaces, int alNum)
 	{
-		OhplTexIo io;
-		LoadIo(io);
 		OhplTexRes res = {0};
-		bool bRet = ohpl_gltex_create_faces(mlRs, &io, alIdx, apFaces, alNum, &res);
-		StoreIo(io);
+		bool bRet = ohpl_gltex_create_faces(mlRs, State(), alIdx, apFaces, alNum, &res);
 		for(int i=0; i<res.warnPow2; ++i)
 		{
 			Warning("Texture '%s' does not have a pow2 size!\n",msName.c_str());
@@ -381,18 +334,15 @@ namespace hpl {
 
 	void cSDLTexture::SetupPropertiesRs(int alIdx)
 	{
-		OhplTexIo io;
-		LoadIo(io);
-		int lState = ohpl_gltex_props_begin(mlRs, &io, alIdx);
-		StoreIo(io);
+		int lState = ohpl_gltex_props_begin(mlRs, State(), alIdx);
 		if(lState == 0) return;
 		if(lState == 1 &&
 			mpLowLevelGraphics->GetCaps(eGraphicCaps_AnisotropicFiltering) &&
 			ohpl_gl_tex_aniso_fits(mpLowLevelGraphics->GetCaps(eGraphicCaps_MaxAnisotropicFiltering), GetAnisotropy()))
 		{
-			ohpl_gltex_props_aniso(mlRs, &io);
+			ohpl_gltex_props_aniso(mlRs, State());
 		}
-		ohpl_gltex_props_end(mlRs, &io);
+		ohpl_gltex_props_end(mlRs, State());
 	}
 
 	void cSDLTexture::GenerateHandles(int alNumOfHandles)

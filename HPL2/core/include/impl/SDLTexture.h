@@ -84,8 +84,6 @@ namespace hpl {
 
 		size_t HandleCount();
 		bool ContainsData();
-		void LoadIo(OhplTexIo &aIo);
-		void StoreIo(const OhplTexIo &aIo);
 		bool CreateFacesRs(int alIdx, OhplTexFace *apFaces, int alNum);
 		void SetupPropertiesRs(int alIdx);
 		void WrapRs(unsigned alMask, eTextureWrap aMode);
