@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.34
+Version:        1.4.35
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,9 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.35-1
+- Static/plane/decal sub-mesh flag logic moved to Rust (ohpl_map_submesh_flags, rust/src/hplmap/static
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.34-1
 - Applied rest of 4fee264: ohpl_ent_collide_shape in Rust (ffi.rs/parse.rs + tests), RustEntityLoader.
 
