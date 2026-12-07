@@ -187,7 +187,7 @@ namespace hpl {
 
 		////////////////////////////////////
 		// Parse the map and build its contents
-		OhplMapBuilder builder;
+		OhplMapBuilder builder = {};
 		FillBuilder(&builder);
 		tString sFile8 = cString::To8Char(asFile);
 		OhplMapOptions mapOptions;
@@ -283,61 +283,15 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cWorldLoaderHplMap::OnPhase(int alPhase, bool abBegin)
-	{
-		static const char *vTexts[] =
-		{
-			"  Static Objects: %d ms\n",
-			"    MeshEntity Loading: %d ms\n",
-			"    Primitive Loading: %d ms\n",
-			"    Decal Loading: %d ms\n",
-			"    Object Combining: %d ms\n",
-			"  Entities: %d ms\n"
-		};
-
-		if(abBegin)
-		{
-			mlPhaseStart[alPhase] = cPlatform::GetApplicationTime();
-		}
-		else
-		{
-			unsigned long lDeltaTime = cPlatform::GetApplicationTime() - mlPhaseStart[alPhase];
-			if(gbLogTiming) Log(vTexts[alPhase], (int)lDeltaTime);
-		}
-	}
-
 	void cWorldLoaderHplMap::FillBuilder(OhplMapBuilder *apB)
 	{
 		typedef cWorldLoaderHplMap T;
 		apB->ctx = this;
 
-		apB->log = [](void*, OhplStr s) noexcept{ Log("%s", S(s).c_str()); };
-		apB->warning = [](void*, OhplStr s) noexcept{ Warning("%s", S(s).c_str()); };
-		apB->error = [](void*, OhplStr s) noexcept{ Error("%s", S(s).c_str()); };
-		apB->phase = [](void *c, int lPhase, bool bBegin) noexcept{ ((T*)c)->OnPhase(lPhase, bBegin); };
-
-		apB->set_fog = [](void *c, bool bActive, OhplF4 color, float fFalloffExp, float fStart, float fEnd, bool bCulling) noexcept
+		apB->world = mpCurrentWorld->Rs();
+		apB->cube_map = [](void *c, OhplStr texture) noexcept -> void*
 		{
-			cWorld *pWorld = ((T*)c)->mpCurrentWorld;
-			pWorld->SetFogActive(bActive);
-			pWorld->SetFogColor(C4(color));
-			pWorld->SetFogFalloffExp(fFalloffExp);
-			pWorld->SetFogStart(fStart);
-			pWorld->SetFogEnd(fEnd);
-			pWorld->SetFogCulling(bCulling);
-		};
-		apB->set_skybox = [](void *c, bool bActive, OhplF4 color, OhplStr texture) noexcept
-		{
-			T *t = (T*)c;
-			t->mpCurrentWorld->SetSkyBoxActive(bActive);
-			t->mpCurrentWorld->SetSkyBoxColor(C4(color));
-
-			tString sSkyBoxTexture = S(texture);
-			if(sSkyBoxTexture!="")
-			{
-				iTexture *pSkyBoxTexture = t->mpResources->GetTextureManager()->CreateCubeMap(sSkyBoxTexture,false);
-				if(pSkyBoxTexture) t->mpCurrentWorld->SetSkyBox(pSkyBoxTexture, true);
-			}
+			return ((T*)c)->mpResources->GetTextureManager()->CreateCubeMap(S(texture), false);
 		};
 
 		apB->static_begin = [](void *c) noexcept{ ((T*)c)->StaticBegin(); };
@@ -571,7 +525,7 @@ namespace hpl {
 
 		unsigned long lStartTime = cPlatform::GetApplicationTime();
 
-		OhplMapBuilder builder;
+		OhplMapBuilder builder = {};
 		FillBuilder(&builder);
 		tString sFile8 = cString::To8Char(asFile);
 		OhplMapOptions mapOptions;

@@ -12,6 +12,7 @@ use super::{
 use crate::backend::gl_res::vb::{VBS, Vb};
 use crate::binary_buffer::BinaryBuffer;
 use crate::ffi::slice;
+use crate::scene::wd::{World, ohpl_wd_set_skybox, ohpl_wd_set_skybox_color};
 use crate::types::{Color, Matrixf, Vector2f, Vector3f};
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 
@@ -81,12 +82,14 @@ struct RawArray {
 #[repr(C)]
 pub struct MapBuilder {
     ctx: *mut c_void,
-    log: extern "C" fn(*mut c_void, Str),
-    warning: extern "C" fn(*mut c_void, Str),
-    error: extern "C" fn(*mut c_void, Str),
-    phase: extern "C" fn(*mut c_void, c_int, bool),
-    set_fog: extern "C" fn(*mut c_void, bool, Color, f32, f32, f32, bool),
-    set_skybox: extern "C" fn(*mut c_void, bool, Color, Str),
+    log: Option<extern "C" fn(*mut c_void, Str)>,
+    warning: Option<extern "C" fn(*mut c_void, Str)>,
+    error: Option<extern "C" fn(*mut c_void, Str)>,
+    phase: Option<extern "C" fn(*mut c_void, c_int, bool)>,
+    set_fog: Option<extern "C" fn(*mut c_void, bool, Color, f32, f32, f32, bool)>,
+    set_skybox: Option<extern "C" fn(*mut c_void, bool, Color, Str)>,
+    world: *mut World,
+    cube_map: Option<extern "C" fn(*mut c_void, Str) -> *mut c_void>,
     static_begin: extern "C" fn(*mut c_void),
     static_object:
         extern "C" fn(*mut c_void, Str, Str, Vector3f, Vector3f, Vector3f, bool, bool, c_int),
@@ -253,7 +256,81 @@ fn opt(node: Option<Node>) -> Node {
     node.unwrap_or(std::ptr::null())
 }
 
-struct CBuilder<'a>(&'a MapBuilder);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LogKind {
+    Log,
+    Warning,
+    Error,
+}
+
+#[cfg(not(test))]
+fn engine_log(kind: LogKind, msg: &[u8]) {
+    unsafe extern "C" {
+        #[link_name = "_ZN3hpl3LogEPKcz"]
+        fn hpl_log(fmt: *const c_char, ...);
+        #[link_name = "_ZN3hpl7WarningEPKcz"]
+        fn hpl_warning(fmt: *const c_char, ...);
+        #[link_name = "_ZN3hpl5ErrorEPKcz"]
+        fn hpl_error(fmt: *const c_char, ...);
+    }
+    let print: unsafe extern "C" fn(*const c_char, ...) = match kind {
+        LogKind::Log => hpl_log,
+        LogKind::Warning => hpl_warning,
+        LogKind::Error => hpl_error,
+    };
+    let len = c_int::try_from(msg.len()).unwrap_or(c_int::MAX);
+    unsafe { print(c"%.*s".as_ptr(), len, msg.as_ptr()) }
+}
+
+#[cfg(test)]
+thread_local! {
+    static ENGINE_LOG: std::cell::RefCell<Vec<(LogKind, Vec<u8>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+fn engine_log(kind: LogKind, msg: &[u8]) {
+    ENGINE_LOG.with_borrow_mut(|log| log.push((kind, msg.to_vec())));
+}
+
+#[cfg(not(test))]
+fn ticks() -> u32 {
+    crate::backend::sdl::ohpl_l1_ticks()
+}
+
+#[cfg(test)]
+thread_local! {
+    static TICKS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn ticks() -> u32 {
+    TICKS.get()
+}
+
+const PHASE_TEXTS: [&str; 6] = [
+    "  Static Objects",
+    "    MeshEntity Loading",
+    "    Primitive Loading",
+    "    Decal Loading",
+    "    Object Combining",
+    "  Entities",
+];
+
+struct CBuilder<'a>(&'a MapBuilder, [u32; 6]);
+
+impl<'a> CBuilder<'a> {
+    fn new(builder: &'a MapBuilder) -> Self {
+        Self(builder, [0; 6])
+    }
+
+    fn message(&self, hook: Option<extern "C" fn(*mut c_void, Str)>, kind: LogKind, msg: &[u8]) {
+        match hook {
+            Some(hook) => hook(self.0.ctx, Str::new(msg)),
+            None => engine_log(kind, msg),
+        }
+    }
+}
 
 fn billboard_link(code: c_int) -> BillboardLink {
     match code {
@@ -273,35 +350,71 @@ unsafe extern "C" fn push_link(ctx: *mut c_void, id: i32, light: *const u8, len:
 
 impl Builder<Node> for CBuilder<'_> {
     fn log(&mut self, msg: &[u8]) {
-        (self.0.log)(self.0.ctx, Str::new(msg));
+        self.message(self.0.log, LogKind::Log, msg);
     }
 
     fn warning(&mut self, msg: &[u8]) {
-        (self.0.warning)(self.0.ctx, Str::new(msg));
+        self.message(self.0.warning, LogKind::Warning, msg);
     }
 
     fn error(&mut self, msg: &[u8]) {
-        (self.0.error)(self.0.ctx, Str::new(msg));
+        self.message(self.0.error, LogKind::Error, msg);
     }
 
     fn phase(&mut self, phase: Phase, begin: bool) {
-        (self.0.phase)(self.0.ctx, phase as c_int, begin);
+        if let Some(hook) = self.0.phase {
+            return hook(self.0.ctx, phase as c_int, begin);
+        }
+        let now = ticks();
+        let index = phase as usize;
+        let (Some(start), Some(text)) = (self.1.get_mut(index), PHASE_TEXTS.get(index)) else {
+            return;
+        };
+        if begin {
+            *start = now;
+            return;
+        }
+        let ms = now.wrapping_sub(*start).cast_signed();
+        engine_log(LogKind::Log, format!("{text}: {ms} ms\n").as_bytes());
     }
 
     fn set_fog(&mut self, fog: Fog) {
-        (self.0.set_fog)(
-            self.0.ctx,
-            fog.active,
-            fog.color,
-            fog.falloff_exp,
-            fog.start,
-            fog.end,
-            fog.culling,
-        );
+        if let Some(hook) = self.0.set_fog {
+            return hook(
+                self.0.ctx,
+                fog.active,
+                fog.color,
+                fog.falloff_exp,
+                fog.start,
+                fog.end,
+                fog.culling,
+            );
+        }
+        let pod = unsafe { &mut (*self.0.world).pod };
+        pod.fog_active = fog.active;
+        pod.fog_color = fog.color;
+        pod.fog_falloff = fog.falloff_exp;
+        pod.fog_start = fog.start;
+        pod.fog_end = fog.end;
+        pod.fog_culling = fog.culling;
     }
 
     fn set_skybox(&mut self, active: bool, color: Color, texture: &[u8]) {
-        (self.0.set_skybox)(self.0.ctx, active, color, Str::new(texture));
+        if let Some(hook) = self.0.set_skybox {
+            return hook(self.0.ctx, active, color, Str::new(texture));
+        }
+        let world = self.0.world;
+        unsafe {
+            (*world).pod.sky_active = active;
+            ohpl_wd_set_skybox_color(world, &color);
+        }
+        let Some(cube_map) = self.0.cube_map.filter(|_| !texture.is_empty()) else {
+            return;
+        };
+        let texture = cube_map(self.0.ctx, Str::new(texture));
+        if !texture.is_null() {
+            unsafe { ohpl_wd_set_skybox(world, texture, true) }
+        }
     }
 
     fn static_begin(&mut self) {
@@ -627,7 +740,7 @@ pub unsafe extern "C" fn ohpl_map_parse(
     match parse_map(
         &CXml(view),
         doc,
-        &mut CBuilder(builder),
+        &mut CBuilder::new(builder),
         &options,
         cache_loaded,
     ) {
@@ -655,7 +768,7 @@ pub unsafe extern "C" fn ohpl_map_cache_read(
         file: unsafe { options.file.bytes() },
     };
     // SAFETY: caller contract.
-    unsafe { read_cache(buffer, &mut CBuilder(builder), &options) }
+    unsafe { read_cache(buffer, &mut CBuilder::new(builder), &options) }
 }
 
 /// # Safety
@@ -795,5 +908,108 @@ mod tests {
                 BillboardLink::NoBillboard
             ]
         );
+    }
+
+    const CUBE_MAP: usize = 0x5ca1ab1e0;
+
+    extern "C" fn cube_map(_: *mut c_void, texture: Str) -> *mut c_void {
+        assert_eq!(unsafe { texture.bytes() }, b"sky.dds");
+        CUBE_MAP as *mut c_void
+    }
+
+    fn engine_builder(world: *mut World) -> MapBuilder {
+        extern "C" fn unused() {}
+        const WORDS: usize = size_of::<MapBuilder>() / size_of::<usize>();
+        let mut b: MapBuilder =
+            unsafe { std::mem::transmute([unused as *const () as usize; WORDS]) };
+        b.ctx = std::ptr::null_mut();
+        (b.log, b.warning, b.error, b.phase) = (None, None, None, None);
+        (b.set_fog, b.set_skybox) = (None, None);
+        b.world = world;
+        b.cube_map = Some(cube_map);
+        b
+    }
+
+    fn engine_log_taken() -> Vec<(LogKind, Vec<u8>)> {
+        ENGINE_LOG.take()
+    }
+
+    #[test]
+    fn messages_without_hooks_go_to_the_engine_log() {
+        let b = engine_builder(std::ptr::null_mut());
+        let mut c = CBuilder::new(&b);
+        c.log(b"a");
+        c.warning(b"b");
+        c.error(b"c");
+        assert_eq!(
+            engine_log_taken(),
+            [
+                (LogKind::Log, b"a".to_vec()),
+                (LogKind::Warning, b"b".to_vec()),
+                (LogKind::Error, b"c".to_vec())
+            ]
+        );
+    }
+
+    #[test]
+    fn phase_without_hook_logs_its_time_on_end() {
+        let b = engine_builder(std::ptr::null_mut());
+        let mut c = CBuilder::new(&b);
+        TICKS.set(10);
+        c.phase(Phase::Decals, true);
+        TICKS.set(12);
+        c.phase(Phase::Static, true);
+        assert!(engine_log_taken().is_empty());
+        TICKS.set(25);
+        c.phase(Phase::Decals, false);
+        c.phase(Phase::Static, false);
+        assert_eq!(
+            engine_log_taken(),
+            [
+                (LogKind::Log, b"    Decal Loading: 15 ms\n".to_vec()),
+                (LogKind::Log, b"  Static Objects: 13 ms\n".to_vec())
+            ]
+        );
+    }
+
+    #[test]
+    fn fog_and_skybox_without_hooks_write_the_world() {
+        let mut world = std::mem::MaybeUninit::<World>::zeroed();
+        let w = world.as_mut_ptr();
+        unsafe { (*w).pod.fog_brightness = 2.0 };
+        let b = engine_builder(w);
+        let mut c = CBuilder::new(&b);
+        let color = Color {
+            r: 0.1,
+            g: 0.2,
+            b: 0.3,
+            a: 0.4,
+        };
+        c.set_fog(Fog {
+            active: true,
+            color,
+            falloff_exp: 1.5,
+            start: 2.0,
+            end: 30.0,
+            culling: true,
+        });
+        c.set_skybox(true, color, b"");
+        let pod = unsafe { &(*w).pod };
+        assert!(pod.fog_active && pod.fog_culling && pod.sky_active);
+        assert_eq!((pod.fog_color, pod.sky_color), (color, color));
+        assert_eq!(
+            (
+                pod.fog_falloff,
+                pod.fog_start,
+                pod.fog_end,
+                pod.fog_brightness
+            ),
+            (1.5, 2.0, 30.0, 2.0)
+        );
+        assert!(pod.sky_tex.is_null());
+        c.set_skybox(false, color, b"sky.dds");
+        let pod = unsafe { &(*w).pod };
+        assert!(!pod.sky_active && pod.auto_destroy_sky);
+        assert_eq!(pod.sky_tex as usize, CUBE_MAP);
     }
 }

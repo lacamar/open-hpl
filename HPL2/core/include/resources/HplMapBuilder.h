@@ -85,6 +85,9 @@ typedef struct
 	void (*set_fog)(void*, bool active, OhplF4 color, float falloffExp, float start, float end, bool culling) OHPL_NOEXCEPT;
 	void (*set_skybox)(void*, bool active, OhplF4 color, OhplStr texture) OHPL_NOEXCEPT;
 
+	void* world;
+	void* (*cube_map)(void*, OhplStr texture) OHPL_NOEXCEPT;
+
 	void (*static_begin)(void*) OHPL_NOEXCEPT;
 	void (*static_object)(void*, OhplStr name, OhplStr file, OhplF3 pos, OhplF3 rot, OhplF3 scale,
 							bool collides, bool castShadows, int id) OHPL_NOEXCEPT;

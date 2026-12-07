@@ -129,7 +129,6 @@ namespace hpl {
 		void SaveCacheFile(const tWString& asFile);
 
 		void FillBuilder(OhplMapBuilder *apBuilder);
-		void OnPhase(int alPhase, bool abBegin);
 
 		void StaticBegin();
 		void StaticCompile();
@@ -161,8 +160,6 @@ namespace hpl {
 		int mlCombinedBodyNameCount;
 
 		bool mbLoadedCache;
-
-		unsigned long mlPhaseStart[6];
 
 		int mlSortingTimeTotal;
 		int mlCombineMeshTimeTotal;
