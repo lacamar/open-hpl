@@ -156,8 +156,6 @@ namespace hpl {
 		void CreateSubMeshShapeBodies(cSubMeshEntity *apSubEnt, const cMatrixf &a_mtxTransform, const cVector3f& avScale);
 		void CreateShapeBody(cHplMapShapeBody* apShapeBody);
 
-		void LoadEntity(const tString& asName, int alID, bool abActive,const cVector3f& avPos, const cVector3f& avRot, const cVector3f& avScale, const tString& asFilename, cXmlElement* apUserVars);
-		void LoadArea(const tString& asName, int alID, bool abActive,const cVector3f& avPos, const cVector3f& avRot,const cVector3f& avScale, const tString& asType, cXmlElement* apUserVars);
 
 		int mlCombinedMeshNameCount;
 		int mlCombinedBodyNameCount;

@@ -534,9 +534,12 @@ OhplMapBuilder MakeBuilder(Trace *t)
 	b.static_compile = [](void *c) noexcept { T(c)->Line("scompile"); };
 	b.set_fastload_material = [](void*, bool) noexcept {};
 	b.attach_billboard = [](void*, OhplStr, int) noexcept { return 0; };
-	b.entity = [](void *c, OhplStr name, int id, bool act, OhplF3 pos, OhplF3 rot, OhplF3 scale, OhplStr file, OhplXmlNode vars) noexcept
+	b.area_loader = [](void*, OhplStr) noexcept { return 1; };
+	b.entity = [](void *c, OhplStr name, int id, bool act, OhplF3 pos, OhplF3 rot, OhplF3 scale, OhplStr file, OhplXmlNode vars,
+					const OhplMat4*, bool) noexcept
 	{ T(c)->Line("ent " + S(name) + " " + N(id) + " " + N(act) + " " + V3(pos) + " " + V3(rot) + " " + V3(scale) + " " + S(file) + " " + N(vars != NULL)); };
-	b.area = [](void *c, OhplStr name, int id, bool act, OhplF3 pos, OhplF3 rot, OhplF3 scale, OhplStr type, OhplXmlNode vars) noexcept
+	b.area = [](void *c, OhplStr name, int id, bool act, OhplF3 pos, OhplF3 rot, OhplF3 scale, OhplStr type, OhplXmlNode vars,
+				const OhplMat4*) noexcept
 	{ T(c)->Line("area " + S(name) + " " + N(id) + " " + N(act) + " " + V3(pos) + " " + V3(rot) + " " + V3(scale) + " " + S(type) + " " + N(vars != NULL)); };
 	b.fog_area = [](void *c, OhplXmlNode n) noexcept { Node(c, 0, n); };
 	b.particle_system = [](void *c, OhplXmlNode n) noexcept { Node(c, 1, n); };

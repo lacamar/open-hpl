@@ -386,11 +386,14 @@ impl Builder<NodeId> for Trace<'_> {
         self.line(b"scompile");
     }
     fn set_fastload_material(&mut self, _: bool) {}
-    fn entity(&mut self, e: &Entity<NodeId>) {
+    fn entity(&mut self, e: &Entity<NodeId>, _: bool) {
         self.entity_line("ent", e);
     }
     fn area(&mut self, e: &Entity<NodeId>) {
         self.entity_line("area", e);
+    }
+    fn area_creates_static(&mut self, _: &[u8]) -> Option<bool> {
+        Some(true)
     }
     fn node(&mut self, kind: NodeKind, n: NodeId) -> Option<LightBillboard> {
         self.node_line(kind as i32, n);

@@ -2,12 +2,14 @@
 
 use super::{
     BillboardLink, Builder, Decal, Entity, FLAG_FAST_ENTITY_LOAD, FLAG_FAST_STATIC_LOAD,
-    FLAG_NO_ENTITIES, FLAG_NO_GAME_ENTITIES, FLAG_NO_LIGHTS, Fog, LightBillboard, NodeKind,
-    Options, Parsed, Phase, Placement, Plane, StaticObject, Xml,
+    FLAG_NO_DYNAMIC_GAME_ENTITIES, FLAG_NO_ENTITIES, FLAG_NO_GAME_ENTITIES, FLAG_NO_LIGHTS, Fog,
+    LightBillboard, NodeKind, Options, Parsed, Phase, Placement, Plane, StaticObject, Xml,
 };
+use crate::math::matrix_rotate;
 use crate::somascript::cfmt::fmt_f;
 use crate::string;
 use crate::types::{Color, Vector2f, Vector3f};
+use crate::world_hpm::h4_plan::set_translation;
 use crate::xml::AttrRead;
 
 const MAX_FILE_INDICES: i32 = 1 << 20;
@@ -393,6 +395,9 @@ impl<X: Xml, B: Builder<X::Node>> Parser<'_, X, B> {
                 return;
             }
             let user_vars = self.xml.first_child(node, b"UserVariables");
+            let mut transform = matrix_rotate(at.rot, 0);
+            set_translation(&mut transform, at.pos);
+            let skip_dynamic = self.flags & FLAG_NO_DYNAMIC_GAME_ENTITIES != 0;
 
             if kind == b"Entity" {
                 let index = self.read.at(node).int(b"FileIndex", -1);
@@ -410,16 +415,26 @@ impl<X: Xml, B: Builder<X::Node>> Parser<'_, X, B> {
                     ]);
                     return;
                 };
-                self.builder.entity(&Entity {
-                    name: &name,
-                    id,
-                    active,
-                    at,
-                    file: &file,
-                    user_vars,
-                });
+                self.builder.entity(
+                    &Entity {
+                        name: &name,
+                        id,
+                        active,
+                        at,
+                        file: &file,
+                        user_vars,
+                        transform,
+                    },
+                    skip_dynamic,
+                );
             } else {
                 let area_type = self.read.at(node).string(b"AreaType", b"");
+                let Some(creates_static) = self.builder.area_creates_static(&area_type) else {
+                    return;
+                };
+                if skip_dynamic && !creates_static {
+                    return;
+                }
                 self.builder.area(&Entity {
                     name: &name,
                     id,
@@ -427,6 +442,7 @@ impl<X: Xml, B: Builder<X::Node>> Parser<'_, X, B> {
                     at,
                     file: &area_type,
                     user_vars,
+                    transform,
                 });
             }
             return;

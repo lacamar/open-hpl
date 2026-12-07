@@ -20,6 +20,7 @@ use crate::types::{Color, Matrixf, Vector2f, Vector3f};
 pub const FLAG_NO_LIGHTS: u32 = 0x01;
 pub const FLAG_NO_ENTITIES: u32 = 0x02;
 pub const FLAG_NO_GAME_ENTITIES: u32 = 0x04;
+pub const FLAG_NO_DYNAMIC_GAME_ENTITIES: u32 = 0x08;
 pub const FLAG_FAST_STATIC_LOAD: u32 = 0x20;
 pub const FLAG_FAST_ENTITY_LOAD: u32 = 0x40;
 
@@ -108,6 +109,7 @@ pub struct Entity<'a, N> {
     /// The file for an entity, the area type for an area.
     pub file: &'a [u8],
     pub user_vars: Option<N>,
+    pub transform: Matrixf,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -204,7 +206,8 @@ pub trait Builder<N: Copy> {
     fn static_compile(&mut self);
 
     fn set_fastload_material(&mut self, on: bool);
-    fn entity(&mut self, entity: &Entity<N>);
+    fn entity(&mut self, entity: &Entity<N>, skip_non_static: bool);
+    fn area_creates_static(&mut self, area_type: &[u8]) -> Option<bool>;
     fn area(&mut self, area: &Entity<N>);
     fn node(&mut self, kind: NodeKind, node: N) -> Option<LightBillboard>;
     fn attach_billboard(&mut self, link: &LightBillboard) -> BillboardLink;

@@ -109,8 +109,32 @@ pub struct MapBuilder {
     static_combo: extern "C" fn(*mut c_void, c_int, *const c_int, usize),
     static_compile: extern "C" fn(*mut c_void),
     set_fastload_material: extern "C" fn(*mut c_void, bool),
-    entity: extern "C" fn(*mut c_void, Str, c_int, bool, Vector3f, Vector3f, Vector3f, Str, Node),
-    area: extern "C" fn(*mut c_void, Str, c_int, bool, Vector3f, Vector3f, Vector3f, Str, Node),
+    entity: extern "C" fn(
+        *mut c_void,
+        Str,
+        c_int,
+        bool,
+        Vector3f,
+        Vector3f,
+        Vector3f,
+        Str,
+        Node,
+        *const Matrixf,
+        bool,
+    ),
+    area_loader: extern "C" fn(*mut c_void, Str) -> c_int,
+    area: extern "C" fn(
+        *mut c_void,
+        Str,
+        c_int,
+        bool,
+        Vector3f,
+        Vector3f,
+        Vector3f,
+        Str,
+        Node,
+        *const Matrixf,
+    ),
     attach_billboard: extern "C" fn(*mut c_void, Str, c_int) -> c_int,
     fog_area: extern "C" fn(*mut c_void, Node),
     particle_system: extern "C" fn(*mut c_void, Node),
@@ -342,7 +366,7 @@ impl Builder<Node> for CBuilder<'_> {
         (self.0.set_fastload_material)(self.0.ctx, on);
     }
 
-    fn entity(&mut self, e: &Entity<Node>) {
+    fn entity(&mut self, e: &Entity<Node>, skip_non_static: bool) {
         (self.0.entity)(
             self.0.ctx,
             Str::new(e.name),
@@ -353,7 +377,17 @@ impl Builder<Node> for CBuilder<'_> {
             e.at.scale,
             Str::new(e.file),
             opt(e.user_vars),
+            &e.transform,
+            skip_non_static,
         );
+    }
+
+    fn area_creates_static(&mut self, area_type: &[u8]) -> Option<bool> {
+        match (self.0.area_loader)(self.0.ctx, Str::new(area_type)) {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     fn area(&mut self, a: &Entity<Node>) {
@@ -367,6 +401,7 @@ impl Builder<Node> for CBuilder<'_> {
             a.at.scale,
             Str::new(a.file),
             opt(a.user_vars),
+            &a.transform,
         );
     }
 

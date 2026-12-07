@@ -386,13 +386,25 @@ namespace hpl {
 			pLight->AttachBillboard(pBB, pBB->GetColor());
 			return 0;
 		};
-		apB->entity = [](void *c, OhplStr name, int lID, bool bActive, OhplF3 pos, OhplF3 rot, OhplF3 scale, OhplStr file, OhplXmlNode userVars) noexcept
+		apB->entity = [](void *c, OhplStr name, int lID, bool bActive, OhplF3, OhplF3, OhplF3 scale, OhplStr file, OhplXmlNode userVars,
+						const OhplMat4 *pTransform, bool bSkipNonStatic) noexcept
 		{
-			((T*)c)->LoadEntity(S(name), lID, bActive, V3(pos), V3(rot), V3(scale), S(file), (cXmlElement*)userVars);
+			cResourceVarsObject vars;
+			if(userVars) vars.LoadVariables((cXmlElement*)userVars);
+			((T*)c)->mpCurrentWorld->CreateEntity(S(name), M4(*pTransform), S(file), lID, bActive, V3(scale), &vars, bSkipNonStatic);
 		};
-		apB->area = [](void *c, OhplStr name, int lID, bool bActive, OhplF3 pos, OhplF3 rot, OhplF3 scale, OhplStr type, OhplXmlNode userVars) noexcept
+		apB->area_loader = [](void *c, OhplStr type) noexcept -> int
 		{
-			((T*)c)->LoadArea(S(name), lID, bActive, V3(pos), V3(rot), V3(scale), S(type), (cXmlElement*)userVars);
+			iAreaLoader *pLoader = ((T*)c)->mpResources->GetAreaLoader(S(type));
+			return pLoader ? pLoader->GetCreatesStaticArea() : -1;
+		};
+		apB->area = [](void *c, OhplStr name, int lID, bool bActive, OhplF3, OhplF3, OhplF3 scale, OhplStr type, OhplXmlNode userVars,
+						const OhplMat4 *pTransform) noexcept
+		{
+			T *t = (T*)c;
+			iAreaLoader *pLoader = t->mpResources->GetAreaLoader(S(type));
+			if(userVars) pLoader->LoadVariables((cXmlElement*)userVars);
+			pLoader->Load(S(name), lID, bActive, V3(scale), M4(*pTransform), t->mpCurrentWorld);
 		};
 		apB->fog_area = [](void *c, OhplXmlNode n) noexcept
 		{
@@ -1456,41 +1468,5 @@ namespace hpl {
 		}
 	}
 	
-	//-----------------------------------------------------------------------
-
-	void cWorldLoaderHplMap::LoadEntity(const tString& asName, int alID, bool abActive, const cVector3f& avPos, const cVector3f& avRot, const cVector3f& avScale, const tString& sFilename, cXmlElement* pUserVarsElem)
-	{
-		cMatrixf mtxTransform = cMath::MatrixRotate(avRot,eEulerRotationOrder_XYZ);
-		mtxTransform.SetTranslation(avPos);
-
-		//User variables
-		cResourceVarsObject userVars;
-		if(pUserVarsElem) userVars.LoadVariables(pUserVarsElem);
-		
-        //Create in world
-		bool bSkipNonStatic = (mlCurrentFlags & eWorldLoadFlag_NoDynamicGameEntities)!=0;
-		mpCurrentWorld->CreateEntity(asName, mtxTransform, sFilename,alID, abActive, avScale, &userVars, bSkipNonStatic);
-	}
-
-	//-----------------------------------------------------------------------
-
-	void cWorldLoaderHplMap::LoadArea(const tString& asName, int alID, bool abActive,const cVector3f& avPos, const cVector3f& avRot,const cVector3f& avScale, const tString& sType, cXmlElement* pVarRootElem)
-	{
-		cMatrixf mtxTransform = cMath::MatrixRotate(avRot,eEulerRotationOrder_XYZ);
-		mtxTransform.SetTranslation(avPos);
-
-		iAreaLoader *pLoader  = mpResources->GetAreaLoader(sType);
-		if(pLoader==NULL) return;
-
-		//Skip any dynamic area if a flag is set.
-		if( (mlCurrentFlags & eWorldLoadFlag_NoDynamicGameEntities)!=0 && pLoader->GetCreatesStaticArea()==false) return;
-
-		//Load variables
-		if(pVarRootElem) pLoader->LoadVariables(pVarRootElem);
-
-		//Create the area
-		pLoader->Load(asName,alID, abActive,avScale,mtxTransform,mpCurrentWorld);
-	}
-
 	//-----------------------------------------------------------------------
 }

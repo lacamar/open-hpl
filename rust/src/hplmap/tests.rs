@@ -112,15 +112,19 @@ impl Builder<NodeId> for Recorder {
     fn set_fastload_material(&mut self, on: bool) {
         self.events.push(format!("fastload {on}"));
     }
-    fn entity(&mut self, e: &Entity<NodeId>) {
+    fn entity(&mut self, e: &Entity<NodeId>, skip_non_static: bool) {
         self.events.push(format!(
-            "entity {} {} {} {} {:?}",
+            "entity {} {} {} {} {:?} {skip_non_static} {:?}",
             text(e.name),
             e.id,
             e.active,
             text(e.file),
-            e.user_vars
+            e.user_vars,
+            e.transform.m[1]
         ));
+    }
+    fn area_creates_static(&mut self, area_type: &[u8]) -> Option<bool> {
+        (area_type != b"Unknown").then_some(area_type == b"Static")
     }
     fn area(&mut self, a: &Entity<NodeId>) {
         self.events.push(format!(
@@ -583,5 +587,38 @@ fn cache_rejects_compressed_non_float_arrays() {
             .any(|e| e.contains("Compressed vertex array is not float")),
         "{:?}",
         rec.events
+    );
+}
+
+#[test]
+fn entities_get_transforms_and_skip_dynamic_areas() {
+    let xml = r#"<MapData><MapContents><Entities>
+<Entity Name="e" Filename="e.ent" WorldPos="1 2 3" Rotation="0.5 0 0"/>
+<Area Name="u" AreaType="Unknown"/><Area Name="s" AreaType="Static"/><Area Name="d" AreaType="Script"/>
+</Entities></MapContents></MapData>"#;
+    let rot = crate::math::matrix_rotate(crate::math::v3(0.5, 0.0, 0.0), 0).m[1];
+    let entity = |skip: bool| {
+        format!(
+            "entity e 0 true e.ent None {skip} {:?}",
+            [rot[0], rot[1], rot[2], 2.0]
+        )
+    };
+    let entities = |events: Vec<String>| -> Vec<String> {
+        events
+            .into_iter()
+            .filter(|e| e.starts_with("entity") || e.starts_with("area"))
+            .collect()
+    };
+    assert_eq!(
+        entities(parse(xml, 0, true).1),
+        [
+            entity(false),
+            "area s Static false".into(),
+            "area d Script false".into()
+        ]
+    );
+    assert_eq!(
+        entities(parse(xml, FLAG_NO_DYNAMIC_GAME_ENTITIES, true).1),
+        [entity(true), "area s Static false".into()]
     );
 }

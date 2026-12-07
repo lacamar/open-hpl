@@ -98,9 +98,10 @@ typedef struct
 
 	void (*set_fastload_material)(void*, bool on) OHPL_NOEXCEPT;
 	void (*entity)(void*, OhplStr name, int id, bool active, OhplF3 pos, OhplF3 rot, OhplF3 scale,
-					OhplStr file, OhplXmlNode userVars) OHPL_NOEXCEPT;
+					OhplStr file, OhplXmlNode userVars, const OhplMat4* transform, bool skipNonStatic) OHPL_NOEXCEPT;
+	int (*area_loader)(void*, OhplStr areaType) OHPL_NOEXCEPT;
 	void (*area)(void*, OhplStr name, int id, bool active, OhplF3 pos, OhplF3 rot, OhplF3 scale,
-					OhplStr areaType, OhplXmlNode userVars) OHPL_NOEXCEPT;
+					OhplStr areaType, OhplXmlNode userVars, const OhplMat4* transform) OHPL_NOEXCEPT;
 	int (*attach_billboard)(void*, OhplStr light, int billboardId) OHPL_NOEXCEPT;
 	void (*fog_area)(void*, OhplXmlNode) OHPL_NOEXCEPT;
 	void (*particle_system)(void*, OhplXmlNode) OHPL_NOEXCEPT;
