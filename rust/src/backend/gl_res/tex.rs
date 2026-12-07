@@ -14,7 +14,6 @@ const WRAP_CLAMP_TO_EDGE: i32 = 2;
 
 pub(crate) static TEXS: Store<Tex> = Store::new(1);
 
-/// `iTexture` members the GL code reads or writes, copied in and out around each call.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Io {
