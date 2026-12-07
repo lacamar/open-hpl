@@ -1,13 +1,14 @@
 //! C ABI of `HPL2/core/include/resources/HplMapBuilder.h`: mirrors of its structs, the builder and
 //! element-tree adapters over its callback tables, and the exported entry points.
 
-use super::cache::{read_cache, write_cache};
+use super::cache::{ELEMENT_KINDS, FORMAT_BYTE, compression_of, read_cache, write_cache};
 use super::parse::parse_map;
 use super::{
     BodyOut, Builder, CacheArray, CacheBody, CacheMesh, CacheShape, CacheSource, CacheSummary,
     Decal, Entity, Fog, MeshOut, NodeKind, Options, Parsed, Phase, Plane, ShapeBody, StaticObject,
     Xml,
 };
+use crate::backend::gl_res::vb::{VBS, Vb};
 use crate::binary_buffer::BinaryBuffer;
 use crate::ffi::slice;
 use crate::types::{Color, Matrixf, Vector2f, Vector3f};
@@ -145,7 +146,6 @@ struct RawShapeBodyOut {
     transform: Matrixf,
     char_collider: bool,
     blocks_light: bool,
-    colliders: *const RawShape,
     n_colliders: usize,
 }
 
@@ -154,22 +154,26 @@ struct RawMeshOut {
     name: Str,
     material: Str,
     cast_shadows: bool,
-    vertex_num: c_int,
-    arrays: *const RawArray,
-    n_arrays: usize,
-    indices: *const u32,
-    n_indices: usize,
+    vertex_buffer: u64,
 }
+
+type Object = *mut c_void;
 
 #[repr(C)]
 pub struct MapCacheSource {
     ctx: *mut c_void,
     error: extern "C" fn(*mut c_void, Str),
-    counts: extern "C" fn(*mut c_void, *mut c_int, *mut c_int, *mut c_int),
-    next_body: extern "C" fn(*mut c_void, *mut RawBodyOut),
-    write_body_shape: extern "C" fn(*mut c_void),
-    next_shape_body: extern "C" fn(*mut c_void, *mut RawShapeBodyOut),
-    next_mesh: extern "C" fn(*mut c_void, *mut RawMeshOut),
+    body: extern "C" fn(*mut c_void, Object, *mut RawBodyOut),
+    write_body_shape: extern "C" fn(*mut c_void, Object),
+    shape_body: extern "C" fn(*mut c_void, Object, *mut RawShapeBodyOut),
+    collider: extern "C" fn(*mut c_void, Object, usize, *mut RawShape),
+    mesh: extern "C" fn(*mut c_void, Object, *mut RawMeshOut),
+    bodies: *const Object,
+    n_bodies: usize,
+    shape_bodies: *const Object,
+    n_shape_bodies: usize,
+    meshes: *const Object,
+    n_meshes: usize,
 }
 
 const _: () = {
@@ -179,8 +183,8 @@ const _: () = {
     assert!(size_of::<RawShape>() == 80);
     assert!(size_of::<RawArray>() == 40 && offset_of!(RawArray, data) == 24);
     assert!(size_of::<RawBodyOut>() == 40);
-    assert!(size_of::<RawShapeBodyOut>() == 16 + 64 + 8 + 16);
-    assert!(size_of::<RawMeshOut>() == 16 + 16 + 8 + 8 + 8 + 8 + 8);
+    assert!(size_of::<RawShapeBodyOut>() == 16 + 64 + 8 + 8);
+    assert!(size_of::<RawMeshOut>() == 16 + 16 + 8 + 8);
 };
 
 struct CXml<'a>(&'a XmlView);
@@ -428,16 +432,48 @@ impl Builder<Node> for CBuilder<'_> {
 
 struct CSource<'a> {
     raw: &'a MapCacheSource,
+    bodies: std::slice::Iter<'a, Object>,
+    shape_bodies: std::slice::Iter<'a, Object>,
+    meshes: std::slice::Iter<'a, Object>,
+    body: Object,
     shapes: Vec<CacheShape>,
     arrays: Vec<CacheArray<'static>>,
 }
 
-fn data_width(array: &RawArray) -> usize {
-    if super::cache::compression_of(array.kind) != 0 || array.format != 2 {
-        4
-    } else {
-        1
-    }
+fn take(list: &mut std::slice::Iter<Object>) -> Object {
+    list.next().copied().unwrap_or(std::ptr::null_mut())
+}
+
+fn fill<T>(f: impl FnOnce(*mut T)) -> T {
+    let mut out = std::mem::MaybeUninit::uninit();
+    f(out.as_mut_ptr());
+    unsafe { out.assume_init() }
+}
+
+fn vertex_arrays(vb: &mut Vb) -> (i32, Vec<CacheArray<'static>>, &'static [u32]) {
+    let vertex_num = vb.vertex_count();
+    let arrays = (0..ELEMENT_KINDS)
+        .filter_map(|kind| {
+            let (elem_num, format, prog_var) = vb.element_desc(kind);
+            let count = vertex_num.wrapping_mul(elem_num) as usize;
+            let width = match (compression_of(kind), format) {
+                (0, FORMAT_BYTE) => 1,
+                (0, 0 | 1) | (1.., _) => 4,
+                _ => 0,
+            };
+            (elem_num > 0).then(|| CacheArray {
+                kind,
+                format,
+                prog_var,
+                elem_num,
+                compression: 0,
+                count,
+                data: unsafe { slice(vb.array_ptr(kind).cast::<u8>(), count * width) },
+            })
+        })
+        .collect();
+    let indices = unsafe { slice(vb.index_ptr(), vb.index_num().max(0) as usize) };
+    (vertex_num, arrays, indices)
 }
 
 impl CacheSource for CSource<'_> {
@@ -446,24 +482,18 @@ impl CacheSource for CSource<'_> {
     }
 
     fn counts(&mut self) -> CacheSummary {
-        let (mut bodies, mut shapes, mut meshes) = (0, 0, 0);
-        (self.raw.counts)(self.raw.ctx, &mut bodies, &mut shapes, &mut meshes);
         CacheSummary {
-            mesh_bodies: bodies,
-            shape_bodies: shapes,
-            mesh_entities: meshes,
+            mesh_bodies: self.bodies.len() as i32,
+            shape_bodies: self.shape_bodies.len() as i32,
+            mesh_entities: self.meshes.len() as i32,
         }
     }
 
     fn next_body(&mut self) -> BodyOut<'_> {
-        let mut out = std::mem::MaybeUninit::<RawBodyOut>::uninit();
-        (self.raw.next_body)(self.raw.ctx, out.as_mut_ptr());
-        // SAFETY: the callback fills every field; strings stay valid until the next call.
-        let out = unsafe { out.assume_init() };
+        self.body = take(&mut self.bodies);
+        let out = fill(|out| (self.raw.body)(self.raw.ctx, self.body, out));
         BodyOut {
-            // SAFETY: as above.
             name: unsafe { out.name.bytes() },
-            // SAFETY: as above.
             material: unsafe { out.material.bytes() },
             blocks_light: out.blocks_light,
             char_collider: out.char_collider,
@@ -471,26 +501,23 @@ impl CacheSource for CSource<'_> {
     }
 
     fn write_body_shape(&mut self) {
-        (self.raw.write_body_shape)(self.raw.ctx);
+        (self.raw.write_body_shape)(self.raw.ctx, self.body);
     }
 
     fn next_shape_body(&mut self) -> ShapeBody<'_> {
-        let mut out = std::mem::MaybeUninit::<RawShapeBodyOut>::uninit();
-        (self.raw.next_shape_body)(self.raw.ctx, out.as_mut_ptr());
-        // SAFETY: the callback fills every field; pointers stay valid until the next call.
-        let out = unsafe { out.assume_init() };
-        // SAFETY: as above.
-        let raw = unsafe { slice(out.colliders, out.n_colliders) };
-        self.shapes = raw
-            .iter()
-            .map(|s| CacheShape {
-                kind: s.kind,
-                size: s.size,
-                offset: s.offset,
+        let body = take(&mut self.shape_bodies);
+        let out = fill(|out| (self.raw.shape_body)(self.raw.ctx, body, out));
+        self.shapes = (0..out.n_colliders)
+            .map(|i| {
+                let shape = fill(|out| (self.raw.collider)(self.raw.ctx, body, i, out));
+                CacheShape {
+                    kind: shape.kind,
+                    size: shape.size,
+                    offset: shape.offset,
+                }
             })
             .collect();
         ShapeBody {
-            // SAFETY: as above.
             material: unsafe { out.material.bytes() },
             transform: out.transform,
             char_collider: out.char_collider,
@@ -500,35 +527,18 @@ impl CacheSource for CSource<'_> {
     }
 
     fn next_mesh(&mut self) -> MeshOut<'_> {
-        let mut out = std::mem::MaybeUninit::<RawMeshOut>::uninit();
-        (self.raw.next_mesh)(self.raw.ctx, out.as_mut_ptr());
-        // SAFETY: the callback fills every field; pointers stay valid until the next call.
-        let out = unsafe { out.assume_init() };
-        // SAFETY: as above.
-        let raw = unsafe { slice(out.arrays, out.n_arrays) };
-        self.arrays = raw
-            .iter()
-            .map(|a| CacheArray {
-                kind: a.kind,
-                format: a.format,
-                prog_var: a.prog_var,
-                elem_num: a.elem_num,
-                compression: a.compression,
-                count: a.count,
-                // SAFETY: the source sizes `data` to `count` elements of the width the writer reads.
-                data: unsafe { slice(a.data.cast::<u8>(), a.count.saturating_mul(data_width(a))) },
-            })
-            .collect();
+        let out = fill(|out| (self.raw.mesh)(self.raw.ctx, take(&mut self.meshes), out));
+        let (vertex_num, arrays, indices) = VBS
+            .with(out.vertex_buffer, vertex_arrays)
+            .unwrap_or_default();
+        self.arrays = arrays;
         MeshOut {
-            // SAFETY: as above.
             name: unsafe { out.name.bytes() },
-            // SAFETY: as above.
             material: unsafe { out.material.bytes() },
             cast_shadows: out.cast_shadows,
-            vertex_num: out.vertex_num,
+            vertex_num,
             arrays: &self.arrays,
-            // SAFETY: as above.
-            indices: unsafe { slice(out.indices, out.n_indices) },
+            indices,
         }
     }
 }
@@ -597,9 +607,64 @@ pub unsafe extern "C" fn ohpl_map_cache_write(
     let raw = unsafe { &*source };
     let mut source = CSource {
         raw,
+        bodies: unsafe { slice(raw.bodies, raw.n_bodies) }.iter(),
+        shape_bodies: unsafe { slice(raw.shape_bodies, raw.n_shape_bodies) }.iter(),
+        meshes: unsafe { slice(raw.meshes, raw.n_meshes) }.iter(),
+        body: std::ptr::null_mut(),
         shapes: Vec::new(),
         arrays: Vec::new(),
     };
     // SAFETY: caller contract.
     unsafe { write_cache(buffer, &mut source) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vertex_arrays_follow_element_order_and_width() {
+        let mut vb = Vb::with_reserve(false, 0, 0);
+        vb.create_array(1, 0, 4, -1);
+        vb.create_array(0, 0, 3, 2);
+        vb.create_array(5, 3, 2, -1);
+        for i in 0..2u8 {
+            let f = f32::from(i);
+            vb.add_vec4(1, [f, 1.0, 2.0, 3.0]);
+            vb.add_vec3(
+                0,
+                Vector3f {
+                    x: f,
+                    y: 0.5,
+                    z: -1.0,
+                },
+            );
+            vb.add_index(u32::from(i));
+        }
+        let (vertex_num, arrays, indices) = vertex_arrays(&mut vb);
+        let summary: Vec<_> = arrays
+            .iter()
+            .map(|a| {
+                (
+                    a.kind,
+                    a.format,
+                    a.prog_var,
+                    a.elem_num,
+                    a.count,
+                    a.data.len(),
+                )
+            })
+            .collect();
+        assert_eq!(vertex_num, 2);
+        assert_eq!(
+            summary,
+            [
+                (0, 0, 2, 3, 6, 24),
+                (1, 0, -1, 4, 8, 32),
+                (5, 3, -1, 2, 4, 0)
+            ]
+        );
+        assert_eq!(arrays[0].data[12..16], 1.0f32.to_ne_bytes());
+        assert_eq!(indices, [0, 1]);
+    }
 }

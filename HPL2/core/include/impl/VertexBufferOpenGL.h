@@ -94,6 +94,7 @@ namespace hpl {
 			return bv;
 		}
 
+		uint64_t GetRsHandle(){ return mlRs; }
 		int GetVertexNum(){ return ohpl_vb_vertex_num(mlRs); }
 		int GetIndexNum(){ return ohpl_vb_index_num(mlRs); }
 		int GetElementNum(eVertexBufferElement aElement){ int v[3]; ohpl_vb_element_desc(mlRs, aElement, v); return v[0]; }

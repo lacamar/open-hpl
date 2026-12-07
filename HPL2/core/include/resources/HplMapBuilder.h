@@ -123,7 +123,6 @@ typedef struct
 	OhplMat4 transform;
 	bool charCollider;
 	bool blocksLight;
-	const OhplCacheShape* colliders;
 	size_t nColliders;
 } OhplCacheShapeBodyOut;
 typedef struct
@@ -131,24 +130,21 @@ typedef struct
 	OhplStr name;
 	OhplStr material;
 	bool castShadows;
-	int vertexNum;
-	const OhplCacheArray* arrays;
-	size_t nArrays;
-	const unsigned* indices;
-	size_t nIndices;
+	unsigned long long vertexBuffer;
 } OhplCacheMeshOut;
 
-// Supplies the static data of a world for writing its map cache; next_* are called in order.
 typedef struct
 {
 	void* ctx;
 	void (*error)(void*, OhplStr) OHPL_NOEXCEPT;
-	void (*counts)(void*, int* meshBodies, int* shapeBodies, int* meshEntities) OHPL_NOEXCEPT;
-	void (*next_body)(void*, OhplCacheBodyOut*) OHPL_NOEXCEPT;
-	// Appends the mesh shape of the body just returned to the cache buffer.
-	void (*write_body_shape)(void*) OHPL_NOEXCEPT;
-	void (*next_shape_body)(void*, OhplCacheShapeBodyOut*) OHPL_NOEXCEPT;
-	void (*next_mesh)(void*, OhplCacheMeshOut*) OHPL_NOEXCEPT;
+	void (*body)(void*, void* body, OhplCacheBodyOut*) OHPL_NOEXCEPT;
+	void (*write_body_shape)(void*, void* body) OHPL_NOEXCEPT;
+	void (*shape_body)(void*, void* shapeBody, OhplCacheShapeBodyOut*) OHPL_NOEXCEPT;
+	void (*collider)(void*, void* shapeBody, size_t i, OhplCacheShape*) OHPL_NOEXCEPT;
+	void (*mesh)(void*, void* meshEntity, OhplCacheMeshOut*) OHPL_NOEXCEPT;
+	void* const* bodies; size_t nBodies;
+	void* const* shapeBodies; size_t nShapeBodies;
+	void* const* meshes; size_t nMeshes;
 } OhplMapCacheSource;
 
 typedef struct { int vtxNum, idxNum; float matrix[16]; const float *arrays[5]; const unsigned *indices; } OhplMapCombineSrc;

@@ -10,10 +10,10 @@ use crate::types::{Matrixf, Vector3f};
 
 const MAGIC: u32 = 0xF441_451F;
 const VERSION: i32 = 14;
-const ELEMENT_KINDS: i32 = 14;
+pub(super) const ELEMENT_KINDS: i32 = 14;
 const FORMAT_KINDS: i32 = 3;
 const FORMAT_FLOAT: i32 = 0;
-const FORMAT_BYTE: i32 = 2;
+pub(super) const FORMAT_BYTE: i32 = 2;
 const KIND_NORMAL: i32 = 0;
 const KIND_COLOR0: i32 = 2;
 const KIND_TANGENT: i32 = 4;

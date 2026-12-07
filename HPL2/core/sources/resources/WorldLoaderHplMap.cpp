@@ -18,6 +18,7 @@
  */
 
 #include "resources/WorldLoaderHplMap.h"
+#include "impl/VertexBufferOpenGL.h"
 
 #include "system/String.h"
 #include "system/LowLevelSystem.h"
@@ -652,135 +653,52 @@ namespace hpl {
 		tWString sCacheFile = cString::SetFileExtW(asFile, msCacheFileExt);
 #endif
 		cBinaryBuffer binBuff(sCacheFile);
-
-		struct cSource
-		{
-			cWorldLoaderHplMap *mpLoader;
-			cBinaryBuffer *mpBuffer;
-			std::list<iPhysicsBody*>::iterator mBodyIt;
-			tHplMapShapeBodyListIt mShapeBodyIt;
-			tMeshEntityListIt mMeshIt;
-
-			iPhysicsBody *mpBody;
-			tString msName, msMaterial;
-			std::vector<OhplCacheShape> mvShapes;
-			std::vector<OhplCacheArray> mvArrays;
-
-			static void Counts(void *c, int *apBodies, int *apShapes, int *apMeshes) noexcept
-			{
-				cSource *s = (cSource*)c;
-				*apBodies = (int)s->mpLoader->mlstStaticMeshBodies.size();
-				*apShapes = (int)s->mpLoader->mlstStaticShapeBodies.size();
-				*apMeshes = (int)s->mpLoader->mlstStaticMeshEntities.size();
-			}
-
-			static void NextBody(void *c, OhplCacheBodyOut *apOut) noexcept
-			{
-				cSource *s = (cSource*)c;
-				s->mpBody = *s->mBodyIt++;
-				s->msName = s->mpBody->GetName();
-				s->msMaterial = s->mpBody->GetMaterial() ? s->mpBody->GetMaterial()->GetName() : "";
-				apOut->name = Str(s->msName);
-				apOut->material = Str(s->msMaterial);
-				apOut->blocksLight = s->mpBody->GetBlocksLight();
-				apOut->charCollider = s->mpBody->GetCollide()==false;
-			}
-
-			static void WriteBodyShape(void *c) noexcept
-			{
-				cSource *s = (cSource*)c;
-				s->mpLoader->mpCurrentPhysicsWorld->SaveMeshShapeToBuffer(s->mpBody->GetShape(), s->mpBuffer);
-			}
-
-			static void NextShapeBody(void *c, OhplCacheShapeBodyOut *apOut) noexcept
-			{
-				cSource *s = (cSource*)c;
-				cHplMapShapeBody *pShapeBody = *s->mShapeBodyIt++;
-
-				s->msMaterial = pShapeBody->msMaterial;
-				apOut->material = Str(s->msMaterial);
-				for(int i=0; i<16; ++i) apOut->transform.v[i] = pShapeBody->m_mtxTransform.v[i];
-				apOut->charCollider = pShapeBody->mbCharCollider;
-				apOut->blocksLight = pShapeBody->mbBlocksLight;
-
-				s->mvShapes.resize(pShapeBody->mvColliders.size());
-				for(size_t i=0; i<s->mvShapes.size(); ++i)
-				{
-					cHplMapShape *pShape = pShapeBody->mvColliders[i];
-					s->mvShapes[i].type = pShape->mType;
-					s->mvShapes[i].size.x = pShape->mvSize.x;
-					s->mvShapes[i].size.y = pShape->mvSize.y;
-					s->mvShapes[i].size.z = pShape->mvSize.z;
-					for(int j=0; j<16; ++j) s->mvShapes[i].offset.v[j] = pShape->m_mtxOffset.v[j];
-				}
-				apOut->colliders = s->mvShapes.data();
-				apOut->nColliders = s->mvShapes.size();
-			}
-
-			static void NextMesh(void *c, OhplCacheMeshOut *apOut) noexcept
-			{
-				cSource *s = (cSource*)c;
-				cMeshEntity *pEntity = *s->mMeshIt++;
-				cSubMeshEntity *pSubEnt = pEntity->GetSubMeshEntity(0);
-				cSubMesh *pSubMesh = pSubEnt->GetSubMesh();
-				iVertexBuffer *pVtxBuff = pSubMesh->GetVertexBuffer();
-
-				s->msName = pEntity->GetName();
-				s->msMaterial = pSubMesh->GetMaterialName();
-				apOut->name = Str(s->msName);
-				apOut->material = Str(s->msMaterial);
-				apOut->castShadows = pSubEnt->GetRenderFlagBit(eRenderableFlag_ShadowCaster);
-				apOut->vertexNum = pVtxBuff->GetVertexNum();
-
-				s->mvArrays.clear();
-				for(int i=0; i < eVertexBufferElement_LastEnum;i++)
-				{
-					eVertexBufferElement arrayType = (eVertexBufferElement)i;
-					if(pVtxBuff->GetElementNum(arrayType) <= 0) continue;
-
-					eVertexBufferElementFormat elementFormat = pVtxBuff->GetElementFormat(arrayType);
-
-					OhplCacheArray arr;
-					arr.type = i;
-					arr.format = elementFormat;
-					arr.progVar = pVtxBuff->GetElementProgramVarIndex(arrayType);
-					arr.elemNum = pVtxBuff->GetElementNum(arrayType);
-					arr.compression = 0;
-					arr.count = (size_t)(pVtxBuff->GetVertexNum() * arr.elemNum);
-
-					if(arrayType == eVertexBufferElement_Color0 || arrayType == eVertexBufferElement_Normal ||
-						arrayType == eVertexBufferElement_Texture1Tangent)
-						arr.data = pVtxBuff->GetFloatArray(arrayType);
-					else
-						arr.data = GetVertexBufferWithFormat(pVtxBuff, arrayType, elementFormat);
-
-					s->mvArrays.push_back(arr);
-				}
-				apOut->arrays = s->mvArrays.data();
-				apOut->nArrays = s->mvArrays.size();
-				apOut->indices = pVtxBuff->GetIndices();
-				apOut->nIndices = pVtxBuff->GetIndexNum();
-			}
-		};
-
-		cSource source;
-		source.mpLoader = this;
-		source.mpBuffer = &binBuff;
-		source.mBodyIt = mlstStaticMeshBodies.begin();
-		source.mShapeBodyIt = mlstStaticShapeBodies.begin();
-		source.mMeshIt = mlstStaticMeshEntities.begin();
-		source.mpBody = NULL;
+		std::vector<void*> vBodies(mlstStaticMeshBodies.begin(), mlstStaticMeshBodies.end());
+		std::vector<void*> vShapeBodies(mlstStaticShapeBodies.begin(), mlstStaticShapeBodies.end());
+		std::vector<void*> vMeshes(mlstStaticMeshEntities.begin(), mlstStaticMeshEntities.end());
 
 		OhplMapCacheSource src;
-		src.ctx = &source;
+		src.ctx = this;
 		src.error = [](void*, OhplStr s) noexcept{ Error("%s", S(s).c_str()); };
-		src.counts = cSource::Counts;
-		src.next_body = cSource::NextBody;
-		src.write_body_shape = cSource::WriteBodyShape;
-		src.next_shape_body = cSource::NextShapeBody;
-		src.next_mesh = cSource::NextMesh;
+		src.body = [](void*, void *b, OhplCacheBodyOut *apOut) noexcept {
+			iPhysicsBody *pBody = (iPhysicsBody*)b;
+			apOut->name = Str(pBody->GetName());
+			apOut->material = pBody->GetMaterial() ? Str(pBody->GetMaterial()->GetName()) : OhplStr{ "", 0 };
+			apOut->blocksLight = pBody->GetBlocksLight();
+			apOut->charCollider = pBody->GetCollide()==false;
+		};
+		src.write_body_shape = [](void *c, void *b) noexcept {
+			cWorldLoaderHplMap *pLoader = (cWorldLoaderHplMap*)c;
+			pLoader->mpCurrentPhysicsWorld->SaveMeshShapeToBuffer(((iPhysicsBody*)b)->GetShape(), pLoader->mpCacheBuffer);
+		};
+		src.shape_body = [](void*, void *b, OhplCacheShapeBodyOut *apOut) noexcept {
+			cHplMapShapeBody *pShapeBody = (cHplMapShapeBody*)b;
+			apOut->material = Str(pShapeBody->msMaterial);
+			for(int i=0; i<16; ++i) apOut->transform.v[i] = pShapeBody->m_mtxTransform.v[i];
+			apOut->charCollider = pShapeBody->mbCharCollider;
+			apOut->blocksLight = pShapeBody->mbBlocksLight;
+			apOut->nColliders = pShapeBody->mvColliders.size();
+		};
+		src.collider = [](void*, void *b, size_t alIdx, OhplCacheShape *apOut) noexcept {
+			cHplMapShape *pShape = ((cHplMapShapeBody*)b)->mvColliders[alIdx];
+			apOut->type = pShape->mType;
+			apOut->size = { pShape->mvSize.x, pShape->mvSize.y, pShape->mvSize.z };
+			for(int i=0; i<16; ++i) apOut->offset.v[i] = pShape->m_mtxOffset.v[i];
+		};
+		src.mesh = [](void*, void *e, OhplCacheMeshOut *apOut) noexcept {
+			cSubMeshEntity *pSubEnt = ((cMeshEntity*)e)->GetSubMeshEntity(0);
+			apOut->name = Str(((cMeshEntity*)e)->GetName());
+			apOut->material = Str(pSubEnt->GetSubMesh()->GetMaterialName());
+			apOut->castShadows = pSubEnt->GetRenderFlagBit(eRenderableFlag_ShadowCaster);
+			apOut->vertexBuffer = static_cast<iVertexBufferOpenGL*>(pSubEnt->GetSubMesh()->GetVertexBuffer())->GetRsHandle();
+		};
+		src.bodies = vBodies.data(); src.nBodies = vBodies.size();
+		src.shapeBodies = vShapeBodies.data(); src.nShapeBodies = vShapeBodies.size();
+		src.meshes = vMeshes.data(); src.nMeshes = vMeshes.size();
 
+		mpCacheBuffer = &binBuff;
 		HplMapCacheWrite(binBuff, &src);
+		mpCacheBuffer = NULL;
 
 		bool bRet = binBuff.Save();
 		if(bRet==false) 	Error("Couldn't save map cache to '%s'", cString::To8Char(sCacheFile).c_str());
