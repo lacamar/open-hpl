@@ -45,19 +45,10 @@ namespace hpl {
 		cSurfaceData *pS = reinterpret_cast<cSurfaceData*>(a->p[0]);
 		tString sArg;
 		if(alOp == 206 || alOp == 207 || alOp == 210 || alOp == 211) sArg = tString(reinterpret_cast<const char*>(a->p[alOp >= 210 ? 2 : 1]), a->p[alOp >= 210 ? 3 : 2]);
-		cSurfaceImpactData *pI = reinterpret_cast<cSurfaceImpactData*>(a->p[1]);
-		const tString *ps = NULL;
 		switch(alOp)
 		{
-		case 201: hplDelete(pI); return 0;
-		case 202: { cSurfaceImpactData *pNew = hplNew( cSurfaceImpactData, () ); pNew->mfMinSpeed = a->f[0]; return reinterpret_cast<size_t>(pNew); }
-		case 203: pI->msSoundName = tString(reinterpret_cast<const char*>(a->p[2]), a->p[3]); return 0;
-		case 204: pI->msPSName = tString(reinterpret_cast<const char*>(a->p[2]), a->p[3]); return 0;
-		case 205: pI->mlPSPrio = a->i[0]; return 0;
 		case 206: pS->mpResources->GetSoundEntityManager()->Preload(sArg); return 0;
 		case 207: pS->mpResources->GetParticleManager()->Preload(sArg); return 0;
-		case 208: ps = a->i[0] == 0 ? &pS->msUserVar : a->i[0] == 1 ? &pS->msStepType : a->i[0] == 2 ? &pS->msScrapeSoundName : &pS->msRollSoundName; break;
-		case 209: ps = a->i[0] == 0 ? &pI->msSoundName : &pI->msPSName; break;
 		case 210: return reinterpret_cast<size_t>(reinterpret_cast<iPhysicsWorld*>(a->p[1])->GetMaterialFromName(sArg));
 		case 211: return reinterpret_cast<size_t>(reinterpret_cast<iPhysicsWorld*>(a->p[1])->CreateMaterial(sArg));
 		case 212:
@@ -75,18 +66,17 @@ namespace hpl {
 		}
 		case 214: reinterpret_cast<iPhysicsMaterial*>(a->p[1])->SetSurfaceData(pS); return 0;
 		}
-		if(ps){ a->s = ps->c_str(); a->n = ps->size(); }
 		return 0;
 	}
 
 	cSurfaceData::cSurfaceData(const tString &asName, cPhysics *apPhysics,cResources *apResources)
 	{
-		msName = asName;
 		mpPhysics = apPhysics;
 		mpResources = apResources;
 
-		static_assert(offsetof(cSurfaceData, mS) == 80, "rust/src/physics/cxx_surface.rs MS_OFFSET");
+		static_assert(offsetof(cSurfaceData, mS) == 16, "rust/src/physics/cxx_surface.rs MS_OFFSET");
 		mS = ohpl_h15s_new(HostOp, reinterpret_cast<size_t>(this));
+		SetStr(4, asName);
 	}
 
 	cSurfaceData::~cSurfaceData()
@@ -98,7 +88,7 @@ namespace hpl {
 
 	void cSurfaceData::RustParams(OhplSurfaceParams &aParams) const
 	{
-		ohpl_h15s_params(mS, reinterpret_cast<size_t>(this), reinterpret_cast<size_t>(mpPhysics), OhplS(msScrapeSoundName), OhplS(msRollSoundName), &aParams);
+		ohpl_h15s_params(mS, reinterpret_cast<size_t>(this), reinterpret_cast<size_t>(mpPhysics), &aParams);
 	}
 
 	void cSurfaceData::OnImpact(float afSpeed,const cVector3f &avPos,int alContacts, iPhysicsBody *apBody)
@@ -135,7 +125,7 @@ namespace hpl {
 
 	iPhysicsMaterial* cSurfaceData::ToMaterial(iPhysicsWorld *apWorld)
 	{
-		return reinterpret_cast<iPhysicsMaterial*>(ohpl_h15s_to_material(mS->rs, mS, msName.c_str(), msName.size(), reinterpret_cast<size_t>(apWorld)));
+		return reinterpret_cast<iPhysicsMaterial*>(ohpl_h15s_to_material(mS->rs, mS, reinterpret_cast<size_t>(apWorld)));
 	}
 
 	// PRIVATE METHODS

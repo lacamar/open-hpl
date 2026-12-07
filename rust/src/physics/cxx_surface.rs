@@ -1,5 +1,3 @@
-//! `cSurfaceData` accessors defined in Rust under their Itanium symbols (`mS` at offset 80, asserted in SurfaceData.cpp).
-
 use super::surf::{self, SurfaceState};
 
 /// # Safety
@@ -9,7 +7,7 @@ unsafe fn state<'a>(this: *const u8) -> &'a mut SurfaceState {
     unsafe { super::cxx::ptr_member(this, MS_OFFSET) }
 }
 
-const MS_OFFSET: usize = 80;
+const MS_OFFSET: usize = 16;
 
 /// `GetPriority` for Rust callers: a weak reference to the Rust-defined symbol breaks single-unit builds.
 ///

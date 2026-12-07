@@ -1,7 +1,7 @@
 //! `cPhysics` module state (`OHPL_IMPL=rust`): world list, surface-data map, impact throttle, surface
 //! file loading. Objects stay C++ behind one host op; the registry lock is never held across an op.
 
-use super::surf::{self, SurfaceState};
+use super::surf::{self, Impact, SurfaceState};
 use super::surface_xml::{self, SurfaceDef};
 use super::world::ImpactCounts;
 use super::wreg::{Wa, WorldOp};
@@ -16,7 +16,6 @@ pub const PO_DELETE_SURFACE: i32 = 104;
 pub const PO_TO_MATERIAL: i32 = 105;
 pub const PO_LOG_LOAD_ERROR: i32 = 106;
 pub const PO_SURFACE_STATE: i32 = 107;
-pub const PO_SURFACE_SET_STR: i32 = 108;
 
 /// `cPhysics` scalars shared with the C++ accessors; layout mirrored by `OhplPhysState`.
 #[repr(C)]
@@ -181,15 +180,6 @@ pub fn update_impacts(book: u64, dt: f32, duration: f32) {
     with(book, |b| b.impacts.update(dt, duration));
 }
 
-fn set_str(book: u64, surface: usize, which: i32, s: &[u8]) {
-    op(
-        book,
-        PO_SURFACE_SET_STR,
-        [0, surface, s.as_ptr() as usize, s.len(), 0, 0],
-        which,
-    );
-}
-
 fn apply_def(book: u64, def: &SurfaceDef) {
     // SAFETY: the parser hands out strings that live for the call.
     let name = unsafe { def.name.bytes() };
@@ -220,19 +210,11 @@ fn apply_def(book: u64, def: &SurfaceDef) {
         st.max_roll_volume = def.max_roll_volume;
         st.roll_axis_flags = def.roll_axis_flags;
     }
-    // SAFETY: as above.
-    unsafe {
-        set_str(book, s, 0, def.user_var.bytes());
-        set_str(book, s, 1, def.step_type.bytes());
-        set_str(book, s, 2, def.scrape_sound.bytes());
-        set_str(book, s, 3, def.roll_sound.bytes());
+    let rs = unsafe { st.as_ref() }.map_or(0, |st| st.rs);
+    let strs = [def.user_var, def.step_type];
+    for (which, v) in (0..).zip(strs.into_iter().chain([def.scrape_sound, def.roll_sound])) {
+        surf::set_str(rs, which, unsafe { v.bytes() });
     }
-    let rs = if st.is_null() {
-        0
-    } else {
-        // SAFETY: as above.
-        unsafe { (*st).rs }
-    };
     for (list, n, hit) in [
         (def.impacts, def.n_impacts, false),
         (def.hits, def.n_hits, true),
@@ -240,9 +222,11 @@ fn apply_def(book: u64, def: &SurfaceDef) {
         for i in 0..n {
             // SAFETY: the parser's arrays hold `n` entries.
             let d = unsafe { *list.add(i) };
-            let imp = surf::create_impact(rs, d.min_speed, hit);
-            // SAFETY: as above.
-            unsafe { surf::set_impact_strings(rs, imp, d.sound.bytes(), d.ps.bytes(), d.ps_prio) };
+            let imp = surf::create_impact(rs, d.min_speed, hit) as *mut Impact;
+            if let Some(imp) = unsafe { imp.as_mut() } {
+                imp.strs = unsafe { [d.sound.bytes().to_vec(), d.ps.bytes().to_vec()] };
+                imp.ps_prio = d.ps_prio;
+            }
         }
     }
 }

@@ -38,24 +38,22 @@ namespace hpl {
 
 	class cSurfaceImpactData
 	{
-	friend class cSurfaceData;
 	public:
-
 		float GetMinSpeed(){ return mfMinSpeed;}
 
-		const tString& GetSoundName(){ return msSoundName;}
-		void SetSoundName(const tString& asName){ msSoundName =asName;}
+		tString GetSoundName(){ return Str(0);}
+		void SetSoundName(const tString& asName){ ohpl_h15s_impact_set_str(this, 0, asName.data(), asName.size());}
 
-		const tString& GetPSName(){ return msPSName;}
-		void SetPSName(const tString& asName){ msPSName =asName;}
+		tString GetPSName(){ return Str(1);}
+		void SetPSName(const tString& asName){ ohpl_h15s_impact_set_str(this, 1, asName.data(), asName.size());}
 
 		int GetPSPrio(){ return mlPSPrio;}
 		void SetPSPrio(int alPrio){ mlPSPrio = alPrio;}
 
 	private:
+		tString Str(int32_t alWhich){ size_t n; const char *p = ohpl_h15s_impact_str(this, alWhich, &n); return tString(p, n);}
+
 		float mfMinSpeed;
-		tString msSoundName;
-		tString msPSName;
 		int mlPSPrio;
 	};
 
@@ -65,9 +63,9 @@ namespace hpl {
 		cSurfaceData(const tString &asName, cPhysics *apPhysics,cResources *apResources);
 		~cSurfaceData();
 
-		const tString& GetName() const{ return msName;}
-		const tString& GetUserVar() const{ return msUserVar;}
-		void SetUserVar(const tString& asX){ msUserVar = asX;}
+		tString GetName() const{ return Str(4);}
+		tString GetUserVar() const{ return Str(0);}
+		void SetUserVar(const tString& asX){ SetStr(0, asX);}
 
 		void OnImpact(float afSpeed,const cVector3f &avPos,int alContacts,  iPhysicsBody *apBody);
 		void OnSlide(float afSpeed,const cVector3f &avPos,int alContacts, iPhysicsBody *apBody,
@@ -92,8 +90,8 @@ namespace hpl {
 		void SetElasticityCombMode(ePhysicsMaterialCombMode aMode);
 		ePhysicsMaterialCombMode GetElasticityCombMode() const;
 
-		const tString& GetStepType(){ return msStepType;}
-		void GetStepType(const tString& asX){ msStepType = asX;}
+		tString GetStepType(){ return Str(1);}
+		void GetStepType(const tString& asX){ SetStr(1, asX);}
 
 		void SetMinScrapeSpeed(float afX){mS->minScrapeSpeed = afX;}
 		void SetMinScrapeFreq(float afX){mS->minScrapeFreq = afX;}
@@ -102,7 +100,8 @@ namespace hpl {
 		void SetMaxScrapeFreqSpeed(float afX){mS->maxScrapeFreqSpeed = afX;}
 		void SetMiddleScrapeSpeed(float afX){mS->middleScrapeSpeed = afX;}
 		void SetMinScrapeContacts(int alX){mS->minScrapeContacts = alX;}
-		void SetScrapeSoundName(const tString &asName){msScrapeSoundName = asName;}
+		void SetScrapeSoundName(const tString &asName){ SetStr(2, asName);}
+		tString GetScrapeSoundName() const{ return Str(2);}
 
 		void SetMinRollSpeed(float afX){mS->minRollSpeed = afX;}
 		void SetMinRollFreq(float afX){mS->minRollFreq = afX;}
@@ -112,7 +111,8 @@ namespace hpl {
 		void SetMaxRollVolume(float afX){mS->maxRollVolume = afX;}
 		void SetMaxRollFreqSpeed(float afX){mS->maxRollFreqSpeed = afX;}
 		void SetMiddleRollSpeed(float afX){mS->middleRollSpeed = afX;}
-		void SetRollSoundName(const tString &asName){msRollSoundName = asName;}
+		void SetRollSoundName(const tString &asName){ SetStr(3, asName);}
+		tString GetRollSoundName() const{ return Str(3);}
 		void SetRollAxisFlags(tFlag aAxisFlags){mS->rollAxisFlags = aAxisFlags;}
 
         void PreloadData();
@@ -149,20 +149,13 @@ namespace hpl {
 
 	protected:
 		void RustParams(OhplSurfaceParams &aParams) const;
+		tString Str(int32_t alWhich) const{ size_t n; const char *p = ohpl_h15s_str(mS, alWhich, &n); return tString(p, n);}
+		void SetStr(int32_t alWhich, const tString &asX){ ohpl_h15s_set_str(mS, alWhich, asX.data(), asX.size());}
 
 		cResources *mpResources;
 		cPhysics *mpPhysics;
 
-		tString msName;
-		tString msUserVar;
-
 		OhplSurfaceState *mS;
-
-		//Properties (references into mS, owned by rust/src/physics/surf.rs)
-		tString msScrapeSoundName;
-		tString msRollSoundName;
-
-        tString msStepType;
 	};
 };
 #endif // HPL_SURFACE_DATA_H

@@ -51,7 +51,7 @@ struct Peek : cSurfaceData
 	static void Hash(cSurfaceData& d, Hasher& h)
 	{
 		Peek& p = static_cast<Peek&>(d);
-		h.S(p.msName); h.S(p.msUserVar); h.S(p.msStepType); h.S(p.msScrapeSoundName); h.S(p.msRollSoundName);
+		h.S(p.GetName()); h.S(p.GetUserVar()); h.S(p.GetStepType()); h.S(p.GetScrapeSoundName()); h.S(p.GetRollSoundName());
 		h.F(p.GetElasticity()); h.F(p.GetKineticFriction()); h.F(p.GetStaticFriction());
 		h.U32(p.GetPriority()); h.U32(p.GetElasticityCombMode()); h.U32(p.GetFrictionCombMode());
 		h.F(p.mS->minScrapeSpeed); h.F(p.mS->minScrapeFreq); h.F(p.mS->minScrapeFreqSpeed); h.F(p.mS->middleScrapeSpeed);

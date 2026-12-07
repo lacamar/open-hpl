@@ -97,7 +97,11 @@ bool ohpl_h15p_surface_at(uint64_t, size_t, void*, size_t*);
 
 hpl::OhplSurfaceState* ohpl_h15s_new(size_t (*)(int32_t, hpl::OhplH15Wa*), size_t);
 void ohpl_h15s_free(const hpl::OhplSurfaceState*);
-size_t ohpl_h15s_to_material(uint64_t, const hpl::OhplSurfaceState*, const char*, size_t, size_t);
+size_t ohpl_h15s_to_material(uint64_t, const hpl::OhplSurfaceState*, size_t);
+const char* ohpl_h15s_str(const hpl::OhplSurfaceState*, int32_t, size_t*);
+void ohpl_h15s_set_str(const hpl::OhplSurfaceState*, int32_t, const char*, size_t);
+const char* ohpl_h15s_impact_str(void*, int32_t, size_t*);
+void ohpl_h15s_impact_set_str(void*, int32_t, const char*, size_t);
 }
 
 namespace hpl {

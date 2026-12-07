@@ -127,7 +127,7 @@ static_assert(sizeof(OhplJointState) == 216 && sizeof(OhplMoveParams) == 56 && s
 static_assert(sizeof(OhplBodyFilter) == 24, "filter layout");
 
 extern "C" {
-void ohpl_h15s_params(const OhplSurfaceState*, size_t, size_t, OhplStr, OhplStr, OhplSurfaceParams*);
+void ohpl_h15s_params(const OhplSurfaceState*, size_t, size_t, OhplSurfaceParams*);
 
 void ohpl_phys_surface_on_impact(const OhplPhysVt*, const OhplSurfaceParams*, float, const cVector3f*, size_t);
 void ohpl_phys_surface_on_slide(const OhplPhysVt*, const OhplSurfaceParams*, float, const cVector3f*, int32_t, size_t, size_t);

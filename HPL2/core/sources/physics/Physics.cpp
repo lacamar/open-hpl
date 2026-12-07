@@ -45,15 +45,6 @@ namespace hpl {
 		case 105: reinterpret_cast<cSurfaceData*>(a->p[0])->ToMaterial(reinterpret_cast<iPhysicsWorld*>(a->p[1])); return 0;
 		case 106: Error("Couldn't load XML file '%s'!\n", sArg.c_str()); return 0;
 		case 107: return reinterpret_cast<size_t>(pSurface->RustState());
-		case 108:
-		{
-			tString sVal(reinterpret_cast<const char*>(a->p[2]), a->p[3]);
-			if(a->i[0] == 0) pSurface->SetUserVar(sVal);
-			else if(a->i[0] == 1) pSurface->GetStepType(sVal);
-			else if(a->i[0] == 2) pSurface->SetScrapeSoundName(sVal);
-			else pSurface->SetRollSoundName(sVal);
-			return 0;
-		}
 		}
 		return 0;
 	}

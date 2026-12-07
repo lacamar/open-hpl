@@ -1,6 +1,6 @@
 use super::host::Str;
 use super::preg::{self, PhysState};
-use super::surf::{self, SurfaceState};
+use super::surf::{self, Impact, SurfaceState};
 use super::surface::SurfaceParams;
 use super::wreg::WorldOp;
 
@@ -64,14 +64,9 @@ pub unsafe extern "C" fn ohpl_h15s_free(state: *const SurfaceState) {
 pub unsafe extern "C" fn ohpl_h15s_to_material(
     rs: u64,
     state: *const SurfaceState,
-    name: *const u8,
-    n: usize,
     world: usize,
 ) -> usize {
-    let (Some(st), name) = (unsafe { state.as_ref() }, unsafe { bytes(name, n) }) else {
-        return 0;
-    };
-    surf::to_material(rs, st, name, world)
+    unsafe { state.as_ref() }.map_or(0, |st| surf::to_material(rs, st, world))
 }
 
 #[unsafe(no_mangle)]
@@ -79,11 +74,60 @@ pub unsafe extern "C" fn ohpl_h15s_params(
     state: *const SurfaceState,
     me: usize,
     physics: usize,
-    scrape: Str,
-    roll: Str,
     out: *mut SurfaceParams,
 ) {
     if let (Some(st), Some(out)) = unsafe { (state.as_ref(), out.as_mut()) } {
-        *out = surf::params(st, me, physics, scrape, roll);
+        *out = surf::params(st, me, physics);
+    }
+}
+
+unsafe fn out_str(s: Str, n: *mut usize) -> *const u8 {
+    if let Some(n) = unsafe { n.as_mut() } {
+        *n = s.n;
+    }
+    s.p
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h15s_str(
+    st: *const SurfaceState,
+    w: i32,
+    n: *mut usize,
+) -> *const u8 {
+    let s = unsafe { st.as_ref() }.map_or(Str::new(&[]), |st| surf::str(st.rs, w));
+    unsafe { out_str(s, n) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h15s_set_str(
+    st: *const SurfaceState,
+    w: i32,
+    p: *const u8,
+    n: usize,
+) {
+    if let Some(st) = unsafe { st.as_ref() } {
+        surf::set_str(st.rs, w, unsafe { bytes(p, n) });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h15s_impact_str(
+    imp: *mut Impact,
+    w: i32,
+    n: *mut usize,
+) -> *const u8 {
+    let v = unsafe { imp.as_mut() }.and_then(|i| surf::slot(&mut i.strs, w));
+    unsafe { out_str(v.map_or(Str::new(&[]), |v| Str::new(v)), n) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h15s_impact_set_str(
+    imp: *mut Impact,
+    w: i32,
+    p: *const u8,
+    n: usize,
+) {
+    if let Some(v) = unsafe { imp.as_mut() }.and_then(|i| surf::slot(&mut i.strs, w)) {
+        *v = unsafe { bytes(p, n) }.to_vec();
     }
 }

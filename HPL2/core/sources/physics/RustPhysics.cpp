@@ -66,8 +66,8 @@ namespace hpl {
 
 			vt.surf_impact_count = [](size_t s) { return (int32_t)S(s)->GetImpactDataNum(); };
 			vt.surf_impact_min_speed = [](size_t s, int32_t i) { return S(s)->GetImpactData(i)->GetMinSpeed(); };
-			vt.surf_impact_sound = [](size_t s, int32_t i) { return S_(S(s)->GetImpactData(i)->GetSoundName()); };
-			vt.surf_impact_ps = [](size_t s, int32_t i) { return S_(S(s)->GetImpactData(i)->GetPSName()); };
+			vt.surf_impact_sound = [](size_t s, int32_t i) { OhplStr r; r.p = ohpl_h15s_impact_str(S(s)->GetImpactData(i), 0, &r.n); return r; };
+			vt.surf_impact_ps = [](size_t s, int32_t i) { OhplStr r; r.p = ohpl_h15s_impact_str(S(s)->GetImpactData(i), 1, &r.n); return r; };
 			vt.surf_impact_ps_prio = [](size_t s, int32_t i) { return (int32_t)S(s)->GetImpactData(i)->GetPSPrio(); };
 
 			vt.body_world_position = [](size_t b) { return V(B(b)->GetWorldPosition()); };
