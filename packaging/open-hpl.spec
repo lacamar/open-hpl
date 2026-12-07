@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.31
+Version:        1.4.32
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.32-1
+- gate.sh same(): five dump-diff subprocess blocks folded into one dump_diff_tools dispatch table
+- old/new output identical under stub tools
+- lint and test pass
+- Amnesia pitch lock: the mouse delta is cleared on each read, and the X/Y split from 0658f9c read it 
+
 * Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.31-1
 - Vulkan CopyFrameBufferToTexure now binds the copy target to texture unit 0 like GL, so Amnesia edge 
 - uncommitted change that let a missing result pass was discarded
