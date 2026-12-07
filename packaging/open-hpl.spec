@@ -14,6 +14,7 @@ BuildRequires:  gcc-c++
 BuildRequires:  cargo
 BuildRequires:  rust
 BuildRequires:  perl-interpreter
+BuildRequires:  python3
 BuildRequires:  ImageMagick
 BuildRequires:  desktop-file-utils
 BuildRequires:  pkgconfig(sdl2)
