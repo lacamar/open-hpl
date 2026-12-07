@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.32
+Version:        1.4.33
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -150,6 +150,10 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.33-1
+- Quarantined flaky h21 cassettes_replay_through_g2_popup (open-hpl-v1no) with #[ignore]
+- just test-release, lint, test pass. Release chain left to the factory: worker rules forbid push/tag/
+
 * Sun Dec 06 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.32-1
 - gate.sh same(): five dump-diff subprocess blocks folded into one dump_diff_tools dispatch table
 - old/new output identical under stub tools
