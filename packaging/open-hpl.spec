@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.38
+Version:        1.4.39
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.39-1
+- Ported LoadEntity/LoadArea to rust/src/hplmap/parse.rs: rotate-XYZ+translation transform in Entity.t
+- C++ LoadEntity/LoadArea deleted
+- new Rust test
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.38-1
 - Ported HplMap EntitiesBegin/End to Rust: FLAG_FAST_ENTITY_LOAD toggles set_fastload_material, billbo
 - deleted C++ EntitiesBegin/End and mlstLightBillboardConnections
