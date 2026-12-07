@@ -1,6 +1,3 @@
-//! The engine side of the `.ent` parse: every object the parser creates or inspects goes through
-//! [`Builder`]. Mirrors `iEntityObjectBuilder` (`EntityObjectBuilder.h`).
-
 use crate::types::{Matrixf, Vector3f};
 use std::num::NonZeroUsize;
 

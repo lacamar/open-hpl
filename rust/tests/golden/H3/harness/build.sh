@@ -13,5 +13,3 @@ cc() { g++ $FLAGS "$@"; }
 cc $INC -c "$H/../../H2/harness/stubs.cpp" -o "$OUT/stubs.o"
 cc $INC -I$H -I$H/../../H2/harness -c "$H/mgr_probe.cpp" -o "$OUT/mgr_probe.o"
 g++ "$OUT/mgr_probe.o" "$OUT/stubs.o" $LIBS -o "$OUT/mgr_probe"
-cc $INC -I$H -I$H/../../H2/harness -c "$H/ent_probe.cpp" -o "$OUT/ent.o"
-g++ "$OUT/ent.o" "$OUT/stubs.o" $LIBS -o "$OUT/ent_new"

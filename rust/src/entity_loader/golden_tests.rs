@@ -1,7 +1,3 @@
-//! Replays `rust/tests/golden/H3/ent.txt`: call-stream digests of the pre-port C++ `.ent` parser
-//! (`harness/ent_probe.cpp`) over every `.ent` of the Steam game data; skipped where the data is absent.
-//! The recorder mirrors the probe's builder: same answers, same text.
-
 use super::*;
 use crate::types::{Matrixf, Vector3f};
 use crate::xml::{DOC, Doc};
@@ -508,7 +504,6 @@ fn game_root(key: &str) -> Option<PathBuf> {
     root.is_dir().then_some(root)
 }
 
-/// `(calls, digest)` of one configuration, as `ent_probe` prints it.
 fn digest(doc: &Doc, root: u32, path: &str, full: bool) -> (usize, u64) {
     let slash = path.rfind('/').map_or(0, |i| i + 1);
     let base = path.get(slash..).unwrap_or(path);
