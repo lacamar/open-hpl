@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.40
+Version:        1.4.41
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.41-1
+- HplMap log/warning/error/phase/set_fog/set_skybox callbacks in Rust with optional hooks
+- OnPhase deleted
+- cube_map optional, world via cWorld::Rs()
+- tests for engine default paths. 324 changed lines
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.40-1
 - iTexture state Rust-owned (OhplTexIo allocated by ohpl_texstate_new, cSDLTexture passes the pointer,
 - no .cpp deleted
