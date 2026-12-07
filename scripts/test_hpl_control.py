@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 import json
 import os
 import socket
@@ -9,7 +8,7 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hpl_control import HplControl, HplControlError  # noqa: E402
+from hpl_control import HplControl, HplControlError
 
 
 def serve(path, replies, delay=0.0):
