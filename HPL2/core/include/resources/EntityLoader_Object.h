@@ -96,7 +96,6 @@ namespace hpl {
 		iLight* GetLightFromName(const tString& asName);
 
 
-		eAnimationEventType GetAnimationEventType(const char* apString);
 
 		void LoadUserVariables(cXmlElement *apRootElem);
 		
