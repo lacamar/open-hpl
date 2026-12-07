@@ -375,8 +375,17 @@ namespace hpl {
 		};
 		apB->static_compile = [](void *c) noexcept{ ((T*)c)->StaticCompile(); };
 
-		apB->entities_begin = [](void *c) noexcept{ ((T*)c)->EntitiesBegin(); };
-		apB->entities_end = [](void *c) noexcept{ ((T*)c)->EntitiesEnd(); };
+		apB->set_fastload_material = [](void *c, bool bOn) noexcept{ ((T*)c)->mpResources->GetMeshManager()->SetUseFastloadMaterial(bOn); };
+		apB->attach_billboard = [](void *c, OhplStr light, int lBillboardID) noexcept -> int
+		{
+			cWorld *pWorld = ((T*)c)->mpCurrentWorld;
+			iLight *pLight = pWorld->GetLight(S(light));
+			if(pLight==NULL) return 1;
+			cBillboard *pBB = pWorld->GetBillboardFromUniqueID(lBillboardID);
+			if(pBB==NULL) return 2;
+			pLight->AttachBillboard(pBB, pBB->GetColor());
+			return 0;
+		};
 		apB->entity = [](void *c, OhplStr name, int lID, bool bActive, OhplF3 pos, OhplF3 rot, OhplF3 scale, OhplStr file, OhplXmlNode userVars) noexcept
 		{
 			((T*)c)->LoadEntity(S(name), lID, bActive, V3(pos), V3(rot), V3(scale), S(file), (cXmlElement*)userVars);
@@ -397,10 +406,9 @@ namespace hpl {
 		{
 			cEngineFileLoading::LoadSound((cXmlElement*)n,"", ((T*)c)->mpCurrentWorld);
 		};
-		apB->billboard = [](void *c, OhplXmlNode n) noexcept
+		apB->billboard = [](void *c, OhplXmlNode n, void (*sink)(void*, int32_t, const uint8_t*, size_t), void *sinkCtx) noexcept
 		{
-			T *t = (T*)c;
-			cEngineFileLoading::LoadBillboard((cXmlElement*)n,"", t->mpCurrentWorld, t->mpResources, true, &t->mlstLightBillboardConnections);
+			ohpl_efl_load_billboard((void*)n, (const uint8_t*)"", 0, ((T*)c)->mpCurrentWorld->Rs(), true, sink, sinkCtx);
 		};
 		apB->light = [](void *c, OhplXmlNode n) noexcept
 		{
@@ -1448,50 +1456,6 @@ namespace hpl {
 		}
 	}
 	
-	//-----------------------------------------------------------------------
-
-	void cWorldLoaderHplMap::EntitiesBegin()
-	{
-		if(mlCurrentFlags & eWorldLoadFlag_FastEntityLoad)
-			mpResources->GetMeshManager()->SetUseFastloadMaterial(true);
-
-		mlstLightBillboardConnections.clear();
-	}
-
-	//-----------------------------------------------------------------------
-
-	void cWorldLoaderHplMap::EntitiesEnd()
-	{
-		/////////////////////////////////////
-		//Set up light and billboard connections
-		tEFL_LightBillboardConnectionListIt connIt = mlstLightBillboardConnections.begin();
-		for(; connIt != mlstLightBillboardConnections.end(); ++connIt)
-		{
-			cEFL_LightBillboardConnection& lightConnect = *connIt;
-
-			cBillboard *pBB = mpCurrentWorld->GetBillboardFromUniqueID(lightConnect.msBillboardID);
-			iLight *pLight = mpCurrentWorld->GetLight(lightConnect.msLightName);
-
-			if(pLight==NULL)
-			{
-				Warning("Light with name '%s' does not exist!",lightConnect.msLightName.c_str());
-				continue;
-			}
-			if(pBB==NULL)
-			{
-				Warning("Billboard with id '%d' does not exist!",lightConnect.msBillboardID);
-				continue;
-			}
-
-			pLight->AttachBillboard(pBB, pBB->GetColor());
-		}
-		
-		
-		//Set fast entity load
-		if(mlCurrentFlags & eWorldLoadFlag_FastEntityLoad)
-			mpResources->GetMeshManager()->SetUseFastloadMaterial(false);
-	}
-
 	//-----------------------------------------------------------------------
 
 	void cWorldLoaderHplMap::LoadEntity(const tString& asName, int alID, bool abActive, const cVector3f& avPos, const cVector3f& avRot, const cVector3f& avScale, const tString& sFilename, cXmlElement* pUserVarsElem)

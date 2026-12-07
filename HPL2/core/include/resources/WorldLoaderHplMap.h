@@ -153,8 +153,6 @@ namespace hpl {
 		void CombineObjectsAndCreateMeshEntity(tRenderableVec &avObjects, int alFirstIdx, int alLastIdx);
 		void CombineObjectsAndCreatePhysics(std::vector<cHplMapPhysicsObject> &avObjects, int alFirstIdx, int alLastIdx);
 
-		void EntitiesBegin();
-		void EntitiesEnd();
 		void CreateSubMeshShapeBodies(cSubMeshEntity *apSubEnt, const cMatrixf &a_mtxTransform, const cVector3f& avScale);
 		void CreateShapeBody(cHplMapShapeBody* apShapeBody);
 
@@ -178,7 +176,6 @@ namespace hpl {
 
 		cRenderableContainer_BoxTree *mpStaticContainer;
 		tMeshEntityList mlstStaticTempEntities;
-		tEFL_LightBillboardConnectionList mlstLightBillboardConnections;
 
 		std::list<iPhysicsBody*> mlstStaticMeshBodies;
 		tHplMapShapeBodyList mlstStaticShapeBodies;

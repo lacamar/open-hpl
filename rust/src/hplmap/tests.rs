@@ -40,6 +40,7 @@ type MeshRecord = (Vec<u8>, Vec<(i32, Vec<u8>)>, Vec<u32>);
 #[derive(Default)]
 struct Recorder {
     events: Vec<String>,
+    links: Vec<LightBillboard>,
     cache_meshes: Vec<MeshRecord>,
 }
 
@@ -108,11 +109,8 @@ impl Builder<NodeId> for Recorder {
     fn static_compile(&mut self) {
         self.events.push("compile".into());
     }
-    fn entities_begin(&mut self) {
-        self.events.push("entities_begin".into());
-    }
-    fn entities_end(&mut self) {
-        self.events.push("entities_end".into());
+    fn set_fastload_material(&mut self, on: bool) {
+        self.events.push(format!("fastload {on}"));
     }
     fn entity(&mut self, e: &Entity<NodeId>) {
         self.events.push(format!(
@@ -132,8 +130,22 @@ impl Builder<NodeId> for Recorder {
             a.user_vars.is_some()
         ));
     }
-    fn node(&mut self, kind: NodeKind, _node: NodeId) {
+    fn node(&mut self, kind: NodeKind, _node: NodeId) -> Option<LightBillboard> {
         self.events.push(format!("node {kind:?}"));
+        if kind == NodeKind::Billboard {
+            self.links.pop()
+        } else {
+            None
+        }
+    }
+    fn attach_billboard(&mut self, l: &LightBillboard) -> BillboardLink {
+        self.events
+            .push(format!("attach {} {}", text(&l.light), l.billboard_id));
+        match (l.light.as_slice(), l.billboard_id) {
+            (b"gone", _) => BillboardLink::NoLight,
+            (_, 99) => BillboardLink::NoBillboard,
+            _ => BillboardLink::Attached,
+        }
     }
     fn cache_header(&mut self, s: CacheSummary) {
         self.events.push(format!("header {s:?}"));
@@ -166,8 +178,16 @@ impl Builder<NodeId> for Recorder {
 }
 
 fn parse(xml: &str, flags: u32, cache_loaded: bool) -> (Parsed, Vec<String>) {
+    parse_into(xml, flags, cache_loaded, Recorder::default())
+}
+
+fn parse_into(
+    xml: &str,
+    flags: u32,
+    cache_loaded: bool,
+    mut rec: Recorder,
+) -> (Parsed, Vec<String>) {
     let dom = Dom::new(xml);
-    let mut rec = Recorder::default();
     let options = Options {
         flags,
         log_cache: false,
@@ -243,14 +263,12 @@ fn parses_a_whole_map_in_original_order() {
             "compile",
             "phase",
             "phase",
-            "entities_begin",
             "entity",
             "area",
             "node",
             "error",
             "node",
             "error",
-            "entities_end",
             "phase"
         ]
     );
@@ -304,6 +322,56 @@ fn missing_nodes_are_reported() {
     assert_eq!(parse(negative, 0, false).0, Parsed::Abort);
     let ok = "<MapData><MapContents><StaticObjects/><Entities/></MapContents></MapData>";
     assert_eq!(parse(ok, 0, false).0, Parsed::Ok);
+}
+
+#[test]
+fn entities_link_billboards_inside_fastload() {
+    let xml = r#"<MapData><MapContents><Entities>
+<Billboard/><PointLight Name="lamp"/><Billboard/><Billboard/>
+</Entities></MapContents></MapData>"#;
+    let run = |flags| {
+        let links = [("lamp", 99), ("gone", 2), ("lamp", 1)].map(|(l, id)| LightBillboard {
+            billboard_id: id,
+            light: l.into(),
+        });
+        let rec = Recorder {
+            links: links.into(),
+            ..Recorder::default()
+        };
+        parse_into(xml, flags, true, rec)
+    };
+    let (parsed, events) = run(FLAG_FAST_ENTITY_LOAD);
+    assert_eq!(parsed, Parsed::Ok);
+    let start = events.iter().position(|e| e == "fastload true").unwrap();
+    assert_eq!(
+        events[start..],
+        [
+            "fastload true",
+            "node Billboard",
+            "node Light",
+            "node Billboard",
+            "node Billboard",
+            "attach lamp 1",
+            "attach gone 2",
+            "warning Light with name 'gone' does not exist!",
+            "attach lamp 99",
+            "warning Billboard with id '99' does not exist!",
+            "fastload false",
+            "phase Entities false",
+        ]
+    );
+
+    let (_, events) = run(0);
+    assert!(events.iter().all(|e| !e.starts_with("fastload")));
+    assert_eq!(events.iter().filter(|e| e.starts_with("attach")).count(), 3);
+
+    let (parsed, events) = parse(
+        "<MapData><MapContents/></MapData>",
+        FLAG_FAST_ENTITY_LOAD,
+        true,
+    );
+    assert_eq!(parsed, Parsed::Abort);
+    assert_eq!(events.last().map(String::as_str), Some("fastload true"));
 }
 
 #[test]

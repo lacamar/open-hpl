@@ -5,9 +5,9 @@ use super::cache::{ELEMENT_KINDS, FORMAT_BYTE, compression_of, read_cache, write
 use super::document::{Document, load_document};
 use super::parse::parse_map;
 use super::{
-    BodyOut, Builder, CacheArray, CacheBody, CacheMesh, CacheShape, CacheSource, CacheSummary,
-    Decal, Entity, Fog, MeshOut, NodeKind, Options, Parsed, Phase, Plane, ShapeBody, StaticObject,
-    Xml,
+    BillboardLink, BodyOut, Builder, CacheArray, CacheBody, CacheMesh, CacheShape, CacheSource,
+    CacheSummary, Decal, Entity, Fog, LightBillboard, MeshOut, NodeKind, Options, Parsed, Phase,
+    Plane, ShapeBody, StaticObject, Xml,
 };
 use crate::backend::gl_res::vb::{VBS, Vb};
 use crate::binary_buffer::BinaryBuffer;
@@ -17,6 +17,7 @@ use std::ffi::{CStr, CString, c_char, c_int, c_void};
 
 type Node = *const c_void;
 type NodeSink = extern "C" fn(*mut c_void, Node);
+type LinkSink = unsafe extern "C" fn(*mut c_void, i32, *const u8, usize);
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -107,14 +108,14 @@ pub struct MapBuilder {
     static_loading_done: extern "C" fn(*mut c_void),
     static_combo: extern "C" fn(*mut c_void, c_int, *const c_int, usize),
     static_compile: extern "C" fn(*mut c_void),
-    entities_begin: extern "C" fn(*mut c_void),
-    entities_end: extern "C" fn(*mut c_void),
+    set_fastload_material: extern "C" fn(*mut c_void, bool),
     entity: extern "C" fn(*mut c_void, Str, c_int, bool, Vector3f, Vector3f, Vector3f, Str, Node),
     area: extern "C" fn(*mut c_void, Str, c_int, bool, Vector3f, Vector3f, Vector3f, Str, Node),
+    attach_billboard: extern "C" fn(*mut c_void, Str, c_int) -> c_int,
     fog_area: extern "C" fn(*mut c_void, Node),
     particle_system: extern "C" fn(*mut c_void, Node),
     sound: extern "C" fn(*mut c_void, Node),
-    billboard: extern "C" fn(*mut c_void, Node),
+    billboard: extern "C" fn(*mut c_void, Node, LinkSink, *mut c_void),
     light: extern "C" fn(*mut c_void, Node),
     cache_header: extern "C" fn(*mut c_void, c_int, c_int, c_int),
     cache_mesh_body: extern "C" fn(*mut c_void, Str, Str, bool, bool),
@@ -230,6 +231,22 @@ fn opt(node: Option<Node>) -> Node {
 
 struct CBuilder<'a>(&'a MapBuilder);
 
+fn billboard_link(code: c_int) -> BillboardLink {
+    match code {
+        0 => BillboardLink::Attached,
+        1 => BillboardLink::NoLight,
+        _ => BillboardLink::NoBillboard,
+    }
+}
+
+unsafe extern "C" fn push_link(ctx: *mut c_void, id: i32, light: *const u8, len: usize) {
+    let link = unsafe { &mut *ctx.cast::<Option<LightBillboard>>() };
+    *link = Some(LightBillboard {
+        billboard_id: id,
+        light: unsafe { slice(light, len) }.to_vec(),
+    });
+}
+
 impl Builder<Node> for CBuilder<'_> {
     fn log(&mut self, msg: &[u8]) {
         (self.0.log)(self.0.ctx, Str::new(msg));
@@ -321,12 +338,8 @@ impl Builder<Node> for CBuilder<'_> {
         (self.0.static_compile)(self.0.ctx);
     }
 
-    fn entities_begin(&mut self) {
-        (self.0.entities_begin)(self.0.ctx);
-    }
-
-    fn entities_end(&mut self) {
-        (self.0.entities_end)(self.0.ctx);
+    fn set_fastload_material(&mut self, on: bool) {
+        (self.0.set_fastload_material)(self.0.ctx, on);
     }
 
     fn entity(&mut self, e: &Entity<Node>) {
@@ -357,15 +370,28 @@ impl Builder<Node> for CBuilder<'_> {
         );
     }
 
-    fn node(&mut self, kind: NodeKind, node: Node) {
-        let f = match kind {
+    fn attach_billboard(&mut self, link: &LightBillboard) -> BillboardLink {
+        billboard_link((self.0.attach_billboard)(
+            self.0.ctx,
+            Str::new(&link.light),
+            link.billboard_id,
+        ))
+    }
+
+    fn node(&mut self, kind: NodeKind, node: Node) -> Option<LightBillboard> {
+        let load = match kind {
             NodeKind::FogArea => self.0.fog_area,
             NodeKind::ParticleSystem => self.0.particle_system,
             NodeKind::Sound => self.0.sound,
-            NodeKind::Billboard => self.0.billboard,
             NodeKind::Light => self.0.light,
+            NodeKind::Billboard => {
+                let mut link = None;
+                (self.0.billboard)(self.0.ctx, node, push_link, (&raw mut link).cast());
+                return link;
+            }
         };
-        f(self.0.ctx, node);
+        load(self.0.ctx, node);
+        None
     }
 
     fn cache_header(&mut self, s: CacheSummary) {
@@ -712,5 +738,27 @@ mod tests {
         );
         assert_eq!(arrays[0].data[12..16], 1.0f32.to_ne_bytes());
         assert_eq!(indices, [0, 1]);
+    }
+
+    #[test]
+    fn billboard_sink_and_attach_codes() {
+        let mut link = None;
+        let light = b"lamp";
+        unsafe { push_link((&raw mut link).cast(), 7, light.as_ptr(), light.len()) };
+        assert_eq!(
+            link,
+            Some(LightBillboard {
+                billboard_id: 7,
+                light: light.to_vec(),
+            })
+        );
+        assert_eq!(
+            [0, 1, 2].map(billboard_link),
+            [
+                BillboardLink::Attached,
+                BillboardLink::NoLight,
+                BillboardLink::NoBillboard
+            ]
+        );
     }
 }

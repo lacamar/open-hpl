@@ -1,8 +1,9 @@
 //! The MapData walk of `cWorldLoaderHplMap`.
 
 use super::{
-    Builder, Decal, Entity, FLAG_FAST_STATIC_LOAD, FLAG_NO_ENTITIES, FLAG_NO_GAME_ENTITIES,
-    FLAG_NO_LIGHTS, Fog, NodeKind, Options, Parsed, Phase, Placement, Plane, StaticObject, Xml,
+    BillboardLink, Builder, Decal, Entity, FLAG_FAST_ENTITY_LOAD, FLAG_FAST_STATIC_LOAD,
+    FLAG_NO_ENTITIES, FLAG_NO_GAME_ENTITIES, FLAG_NO_LIGHTS, Fog, LightBillboard, NodeKind,
+    Options, Parsed, Phase, Placement, Plane, StaticObject, Xml,
 };
 use crate::somascript::cfmt::fmt_f;
 use crate::string;
@@ -81,6 +82,7 @@ struct Parser<'a, X: Xml, B: Builder<X::Node>> {
     static_objects: Vec<Vec<u8>>,
     entities: Vec<Vec<u8>>,
     decals: Vec<Vec<u8>>,
+    billboard_links: Vec<LightBillboard>,
 }
 
 /// Walks `doc` (the document node) and builds through `builder`.
@@ -100,6 +102,7 @@ pub fn parse_map<X: Xml, B: Builder<X::Node>>(
         static_objects: Vec::new(),
         entities: Vec::new(),
         decals: Vec::new(),
+        billboard_links: Vec::new(),
     }
     .parse(doc, cache_loaded)
 }
@@ -346,7 +349,10 @@ impl<X: Xml, B: Builder<X::Node>> Parser<'_, X, B> {
     }
 
     fn load_entities(&mut self, contents: X::Node) {
-        self.builder.entities_begin();
+        let fast = self.flags & FLAG_FAST_ENTITY_LOAD != 0;
+        if fast {
+            self.builder.set_fastload_material(true);
+        }
 
         let Some(entities) = self.xml.first_child(contents, b"Entities") else {
             self.abort = true;
@@ -356,7 +362,22 @@ impl<X: Xml, B: Builder<X::Node>> Parser<'_, X, B> {
             self.loaded_entity(node);
         }
 
-        self.builder.entities_end();
+        for link in std::mem::take(&mut self.billboard_links) {
+            let msg = match self.builder.attach_billboard(&link) {
+                BillboardLink::Attached => continue,
+                BillboardLink::NoLight => {
+                    [b"Light with name '", &link.light[..], b"' does not exist!"].concat()
+                }
+                BillboardLink::NoBillboard => {
+                    format!("Billboard with id '{}' does not exist!", link.billboard_id)
+                        .into_bytes()
+                }
+            };
+            self.builder.warning(&msg);
+        }
+        if fast {
+            self.builder.set_fastload_material(false);
+        }
     }
 
     fn loaded_entity(&mut self, node: X::Node) {
@@ -419,7 +440,7 @@ impl<X: Xml, B: Builder<X::Node>> Parser<'_, X, B> {
             _ => None,
         };
         if let Some(simple) = simple {
-            self.builder.node(simple, node);
+            self.billboard_links.extend(self.builder.node(simple, node));
         } else if string::last_pos(&kind, &b"Light"[..]) > 0 {
             if self.flags & FLAG_NO_LIGHTS == 0 {
                 self.builder.node(NodeKind::Light, node);

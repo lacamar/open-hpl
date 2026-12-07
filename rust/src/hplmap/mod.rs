@@ -21,6 +21,7 @@ pub const FLAG_NO_LIGHTS: u32 = 0x01;
 pub const FLAG_NO_ENTITIES: u32 = 0x02;
 pub const FLAG_NO_GAME_ENTITIES: u32 = 0x04;
 pub const FLAG_FAST_STATIC_LOAD: u32 = 0x20;
+pub const FLAG_FAST_ENTITY_LOAD: u32 = 0x40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -109,6 +110,19 @@ pub struct Entity<'a, N> {
     pub user_vars: Option<N>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LightBillboard {
+    pub billboard_id: i32,
+    pub light: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BillboardLink {
+    Attached,
+    NoLight,
+    NoBillboard,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CacheShape {
     pub kind: i32,
@@ -189,11 +203,11 @@ pub trait Builder<N: Copy> {
     fn static_combo(&mut self, group_id: i32, ids: &[i32]);
     fn static_compile(&mut self);
 
-    fn entities_begin(&mut self);
-    fn entities_end(&mut self);
+    fn set_fastload_material(&mut self, on: bool);
     fn entity(&mut self, entity: &Entity<N>);
     fn area(&mut self, area: &Entity<N>);
-    fn node(&mut self, kind: NodeKind, node: N);
+    fn node(&mut self, kind: NodeKind, node: N) -> Option<LightBillboard>;
+    fn attach_billboard(&mut self, link: &LightBillboard) -> BillboardLink;
 
     fn cache_header(&mut self, summary: CacheSummary);
     /// The mesh shape follows in `buffer`; the builder consumes it.

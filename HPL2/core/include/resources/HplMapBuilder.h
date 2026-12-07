@@ -6,6 +6,7 @@
 
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 #define OHPL_NOEXCEPT noexcept
@@ -95,16 +96,16 @@ typedef struct
 	void (*static_combo)(void*, int groupId, const int* ids, size_t n) OHPL_NOEXCEPT;
 	void (*static_compile)(void*) OHPL_NOEXCEPT;
 
-	void (*entities_begin)(void*) OHPL_NOEXCEPT;
-	void (*entities_end)(void*) OHPL_NOEXCEPT;
+	void (*set_fastload_material)(void*, bool on) OHPL_NOEXCEPT;
 	void (*entity)(void*, OhplStr name, int id, bool active, OhplF3 pos, OhplF3 rot, OhplF3 scale,
 					OhplStr file, OhplXmlNode userVars) OHPL_NOEXCEPT;
 	void (*area)(void*, OhplStr name, int id, bool active, OhplF3 pos, OhplF3 rot, OhplF3 scale,
 					OhplStr areaType, OhplXmlNode userVars) OHPL_NOEXCEPT;
+	int (*attach_billboard)(void*, OhplStr light, int billboardId) OHPL_NOEXCEPT;
 	void (*fog_area)(void*, OhplXmlNode) OHPL_NOEXCEPT;
 	void (*particle_system)(void*, OhplXmlNode) OHPL_NOEXCEPT;
 	void (*sound)(void*, OhplXmlNode) OHPL_NOEXCEPT;
-	void (*billboard)(void*, OhplXmlNode) OHPL_NOEXCEPT;
+	void (*billboard)(void*, OhplXmlNode, void (*sink)(void*, int32_t, const uint8_t*, size_t), void* sinkCtx) OHPL_NOEXCEPT;
 	void (*light)(void*, OhplXmlNode) OHPL_NOEXCEPT;
 
 	void (*cache_header)(void*, int meshBodies, int shapeBodies, int meshEntities) OHPL_NOEXCEPT;

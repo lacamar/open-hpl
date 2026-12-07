@@ -6,8 +6,8 @@ use super::h13_world::{BodyItem, DYNAMIC_MESH, EntityRef, MeshItem, Reg, STATIC_
 use super::h13_world::{plan_bodies, plan_meshes};
 use crate::binary_buffer::BinaryBuffer;
 use crate::hplmap::{
-    Builder, CacheBody, CacheMesh, CacheSummary, Decal, Entity, Fog, NodeKind, Options, Parsed,
-    Phase, Plane, ShapeBody, StaticObject, Xml, parse_map,
+    BillboardLink, Builder, CacheBody, CacheMesh, CacheSummary, Decal, Entity, Fog, LightBillboard,
+    NodeKind, Options, Parsed, Phase, Plane, ShapeBody, StaticObject, Xml, parse_map,
 };
 use crate::types::{Color, Vector3f};
 use crate::xml::{DOC, Doc, Kind, NodeId};
@@ -303,7 +303,13 @@ impl Builder<NodeId> for Trace<'_> {
         self.text("err", m);
     }
     fn phase(&mut self, p: Phase, begin: bool) {
+        if p == Phase::Entities && !begin {
+            self.line(b"eend");
+        }
         self.line(format!("phase {} {}", p as i32, i(begin)).as_bytes());
+        if p == Phase::Entities && begin {
+            self.line(b"ebegin");
+        }
     }
     fn set_fog(&mut self, f: Fog) {
         let s = format!(
@@ -379,20 +385,19 @@ impl Builder<NodeId> for Trace<'_> {
     fn static_compile(&mut self) {
         self.line(b"scompile");
     }
-    fn entities_begin(&mut self) {
-        self.line(b"ebegin");
-    }
-    fn entities_end(&mut self) {
-        self.line(b"eend");
-    }
+    fn set_fastload_material(&mut self, _: bool) {}
     fn entity(&mut self, e: &Entity<NodeId>) {
         self.entity_line("ent", e);
     }
     fn area(&mut self, e: &Entity<NodeId>) {
         self.entity_line("area", e);
     }
-    fn node(&mut self, kind: NodeKind, n: NodeId) {
+    fn node(&mut self, kind: NodeKind, n: NodeId) -> Option<LightBillboard> {
         self.node_line(kind as i32, n);
+        None
+    }
+    fn attach_billboard(&mut self, _: &LightBillboard) -> BillboardLink {
+        BillboardLink::Attached
     }
     fn cache_header(&mut self, _: CacheSummary) {}
     fn cache_mesh_body(&mut self, _: &CacheBody, _: *mut BinaryBuffer) {}

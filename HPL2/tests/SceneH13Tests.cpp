@@ -502,7 +502,12 @@ OhplMapBuilder MakeBuilder(Trace *t)
 	b.log = [](void *c, OhplStr s) noexcept { T(c)->Line("log " + S(s)); };
 	b.warning = [](void *c, OhplStr s) noexcept { T(c)->Line("warn " + S(s)); };
 	b.error = [](void *c, OhplStr s) noexcept { T(c)->Line("err " + S(s)); };
-	b.phase = [](void *c, int p, bool begin) noexcept { T(c)->Line("phase " + N(p) + " " + N(begin)); };
+	b.phase = [](void *c, int p, bool begin) noexcept
+	{
+		if(p == 5 && !begin) T(c)->Line("eend");
+		T(c)->Line("phase " + N(p) + " " + N(begin));
+		if(p == 5 && begin) T(c)->Line("ebegin");
+	};
 	b.set_fog = [](void *c, bool a, OhplF4 col, float fe, float st, float en, bool cull) noexcept
 	{ T(c)->Line("fog " + N(a) + " " + V4(col) + " " + B(fe) + " " + B(st) + " " + B(en) + " " + N(cull)); };
 	b.set_skybox = [](void *c, bool a, OhplF4 col, OhplStr tex) noexcept { T(c)->Line("sky " + N(a) + " " + V4(col) + " " + S(tex)); };
@@ -527,8 +532,8 @@ OhplMapBuilder MakeBuilder(Trace *t)
 		T(c)->Line(s);
 	};
 	b.static_compile = [](void *c) noexcept { T(c)->Line("scompile"); };
-	b.entities_begin = [](void *c) noexcept { T(c)->Line("ebegin"); };
-	b.entities_end = [](void *c) noexcept { T(c)->Line("eend"); };
+	b.set_fastload_material = [](void*, bool) noexcept {};
+	b.attach_billboard = [](void*, OhplStr, int) noexcept { return 0; };
 	b.entity = [](void *c, OhplStr name, int id, bool act, OhplF3 pos, OhplF3 rot, OhplF3 scale, OhplStr file, OhplXmlNode vars) noexcept
 	{ T(c)->Line("ent " + S(name) + " " + N(id) + " " + N(act) + " " + V3(pos) + " " + V3(rot) + " " + V3(scale) + " " + S(file) + " " + N(vars != NULL)); };
 	b.area = [](void *c, OhplStr name, int id, bool act, OhplF3 pos, OhplF3 rot, OhplF3 scale, OhplStr type, OhplXmlNode vars) noexcept
@@ -536,7 +541,7 @@ OhplMapBuilder MakeBuilder(Trace *t)
 	b.fog_area = [](void *c, OhplXmlNode n) noexcept { Node(c, 0, n); };
 	b.particle_system = [](void *c, OhplXmlNode n) noexcept { Node(c, 1, n); };
 	b.sound = [](void *c, OhplXmlNode n) noexcept { Node(c, 2, n); };
-	b.billboard = [](void *c, OhplXmlNode n) noexcept { Node(c, 3, n); };
+	b.billboard = [](void *c, OhplXmlNode n, void (*)(void*, int32_t, const uint8_t*, size_t), void*) noexcept { Node(c, 3, n); };
 	b.light = [](void *c, OhplXmlNode n) noexcept { Node(c, 4, n); };
 	return b;
 }
