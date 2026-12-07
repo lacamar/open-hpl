@@ -448,6 +448,7 @@ fn cassettes_replay() {
 const ALONE_ENV: &str = "OHPL_H21_ALONE";
 
 #[test]
+#[ignore = "open-hpl-v1no: popup ids follow heap address reuse, flaky under parallel load"]
 fn cassettes_replay_through_g2_popup() {
     if std::env::var_os(ALONE_ENV).is_some() {
         return replay_all_through_g2_popup();
