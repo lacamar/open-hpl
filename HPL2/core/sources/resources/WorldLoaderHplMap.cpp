@@ -1251,6 +1251,40 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
+	static void AddStaticSubMeshes(cMeshEntity *apMeshEntity, unsigned alSource, bool abCollides, const cVector3f& avScale,
+									tHplMapStaticUserDataList& alstUserData, cRenderableContainer_BoxTree *apContainer)
+	{
+		const int lNum = apMeshEntity->GetSubMeshEntityNum();
+		std::vector<OhplMapSubMeshIn> vIn(lNum);
+		for(int i=0; i<lNum; ++i)
+		{
+			cSubMeshEntity *pSubEnt = apMeshEntity->GetSubMeshEntity(i);
+			cSubMesh *pSubMesh = pSubEnt->GetSubMesh();
+			cMaterial *pMaterial = pSubEnt->GetMaterial();
+			vIn[i].name = Str(pSubMesh->GetName());
+			vIn[i].hasSolidCollider = false;
+			for(int j=0; j<pSubMesh->GetColliderNum(); ++j)
+				if(pSubMesh->GetCollider(j)->IsCharCollider()==false) vIn[i].hasSolidCollider = true;
+			vIn[i].oneSidedReflector = pSubMesh->GetIsOneSided() && pMaterial && pMaterial->HasWorldReflection();
+		}
+		std::vector<OhplMapSubMeshFlags> vFlags(lNum);
+		ohpl_map_submesh_flags(alSource, abCollides, vIn.data(), vIn.size(), vFlags.data());
+		for(int i=0; i<lNum; ++i)
+		{
+			if(vFlags[i].keep==false) continue;
+			cSubMeshEntity *pSubEnt = apMeshEntity->GetSubMeshEntity(i);
+			cHplMapStaticUserData *pUserData = hplNew(cHplMapStaticUserData, ());
+			pUserData->mvScale = avScale;
+			pUserData->mbCollides = vFlags[i].collides;
+			pUserData->mbVisible = vFlags[i].visible;
+			pUserData->mbCharCollider = vFlags[i].charCollider;
+			pUserData->mbCombine = vFlags[i].combine;
+			pSubEnt->SetUserData(pUserData);
+			alstUserData.push_back(pUserData);
+			apContainer->Add(pSubEnt);
+		}
+	}
+
 	void cWorldLoaderHplMap::CreateStaticObjectEntity(	const tString& sName, const tString& sFileName, const cVector3f& vPosition,
 														const cVector3f& vRotation, const cVector3f& vScale, bool bCollides,
 														bool bCastsShadows, int lID,
@@ -1282,94 +1316,7 @@ namespace hpl {
 		alstMeshEntities.push_back(pMeshEntity);
 
 
-		///////////////////////
-		// Check if there is a collider (non character collider!)
-		// NOTE: Even though cache is loaded, we still want to add all of these to keep the tree the same!
-		bool bHasNormalColliderShapeMesh = false;
-		if(bCollides)
-		{
-			for(int i=0; i<pMeshEntity->GetSubMeshEntityNum(); ++i)
-			{
-				cSubMeshEntity *pSubEnt = pMeshEntity->GetSubMeshEntity(i);
-				cSubMesh *pSubMesh = pSubEnt->GetSubMesh();
-				if( cString::Sub(pSubMesh->GetName(),0,1)== "_")
-				{
-					if( cString::Sub(pSubMesh->GetName(),0,9)== "_collider")
-					{
-						bHasNormalColliderShapeMesh = true;
-						break;
-					}
-				}
-			}
-		}
-
-		///////////////////////
-		// Add all sub meshes to a new vector
-		for(int i=0; i<pMeshEntity->GetSubMeshEntityNum(); ++i)
-		{
-			cSubMeshEntity *pSubEnt = pMeshEntity->GetSubMeshEntity(i);
-			cSubMesh *pSubMesh = pSubEnt->GetSubMesh();
-			cMaterial *pMaterial = pSubEnt->GetMaterial();
-
-            ////////////////////////////////
-			//If there are (non-char) collide shapes, do not create body from mesh! 
-			bool bCreateMeshCollider = bCollides; 
-			if(bCreateMeshCollider)
-			{
-				for(int j=0; j<pSubMesh->GetColliderNum(); ++j)
-				{
-					if(pSubMesh->GetCollider(j)->IsCharCollider()==false)
-						bCreateMeshCollider = false;
-				}
-			}
-
-			////////////////////////////////
-			//Is this a collider shape mesh?
-			bool bIsColliderMeshShape = false;
-			bool bIsCharCollider = false;
-			{
-				//All non mesh shapes shall skip creating a collider if there is a normal collider shape.
-				if(bHasNormalColliderShapeMesh)	bCreateMeshCollider = false; 
-
-				if( cString::Sub(pSubMesh->GetName(),0,1)== "_")
-				{
-					if(cString::Sub(pSubMesh->GetName(),0,9)== "_collider")
-					{
-						bCreateMeshCollider = true;
-						bIsColliderMeshShape = true;
-					}
-					else if(cString::Sub(pSubMesh->GetName(),0,13)== "_charcollider")
-					{
-						bCreateMeshCollider = true;
-						bIsColliderMeshShape = true;
-						bIsCharCollider = true;
-					}
-				}
-			}
-
-			//No need to create mesh since it would be non-colliding and invisible!
-			if(bCollides == false && bIsColliderMeshShape) continue;
-			
-			////////////////////////////////
-			//Create user data
-			cHplMapStaticUserData *pUserData = hplNew(cHplMapStaticUserData, ());
-			pUserData->mvScale = vScale;
-			pUserData->mbCollides = bCreateMeshCollider;
-			pUserData->mbVisible = !bIsColliderMeshShape;
-			pUserData->mbCharCollider = bIsCharCollider;
-
-			//If one sided and world reflector, do not combine!
-			if(pSubMesh->GetIsOneSided() && pMaterial && pMaterial->HasWorldReflection())
-				pUserData->mbCombine = false;
-			else
-				pUserData->mbCombine = true;
-
-			
-			pSubEnt->SetUserData(pUserData);
-			mlstTempStaticUserData.push_back(pUserData);
-
-			apContainer->Add(pSubEnt);
-		}
+		AddStaticSubMeshes(pMeshEntity, kOhplMapSubMeshStatic, bCollides, vScale, mlstTempStaticUserData, apContainer);
 		
 		////////////////////////////////
 		//Create shape bodies
@@ -1542,31 +1489,7 @@ namespace hpl {
 			//Add the mesh entity.
 			alstMeshEntities.push_back(pMeshEntity);
 
-			// Add all sub meshes to a new vector
-			for(int i=0; i<pMeshEntity->GetSubMeshEntityNum(); ++i)
-			{
-				cSubMeshEntity *pSubEnt = pMeshEntity->GetSubMeshEntity(i);
-				cSubMesh *pSubMesh = pSubEnt->GetSubMesh();
-				cMaterial *pMaterial = pSubEnt->GetMaterial();
-
-				cHplMapStaticUserData *pUserData = hplNew(cHplMapStaticUserData, ());
-				pUserData->mvScale = 1;
-				pUserData->mbCollides = bCollides;
-				pUserData->mbVisible = true;
-				pUserData->mbCharCollider = false;
-				
-				//If one sided and world reflector, do not combine!
-				if(pSubMesh->GetIsOneSided() && pMaterial->HasWorldReflection())
-					pUserData->mbCombine = false;
-				else
-					pUserData->mbCombine = true;
-				
-
-				pSubEnt->SetUserData(pUserData);
-				mlstTempStaticUserData.push_back(pUserData);
-				
-				apContainer->Add(pSubEnt);
-			}
+			AddStaticSubMeshes(pMeshEntity, kOhplMapSubMeshPlane, bCollides, 1, mlstTempStaticUserData, apContainer);
 		}
 
 	}
@@ -1601,22 +1524,7 @@ namespace hpl {
 			//Id
 			pMeshEntity->SetUniqueID(lID);
             
-			// Add all sub meshes to a new vector
-			for(int i=0; i<pMeshEntity->GetSubMeshEntityNum(); ++i)
-			{
-				cSubMeshEntity *pSubEnt = pMeshEntity->GetSubMeshEntity(i);
-
-				cHplMapStaticUserData *pUserData = hplNew(cHplMapStaticUserData, ());
-				pUserData->mvScale = 1;
-				pUserData->mbCollides = false;
-				pUserData->mbVisible = true;
-				pUserData->mbCharCollider = false;
-
-				pSubEnt->SetUserData(pUserData);
-				mlstTempStaticUserData.push_back(pUserData);
-
-				apDecalContainer->Add(pSubEnt);
-			}
+			AddStaticSubMeshes(pMeshEntity, kOhplMapSubMeshDecal, false, 1, mlstTempStaticUserData, apDecalContainer);
 		}
 
 	}

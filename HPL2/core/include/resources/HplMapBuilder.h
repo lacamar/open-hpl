@@ -155,6 +155,11 @@ typedef struct { int vtxNum, idxNum; float matrix[16]; const float *arrays[5]; c
 typedef struct { float *arrays[5]; unsigned *indices; size_t vtxTotal, idxTotal; } OhplMapCombineDst;
 bool ohpl_map_combine(const OhplMapCombineSrc *srcs, size_t n, bool all, const OhplMapCombineDst *dst);
 
+enum { kOhplMapSubMeshStatic, kOhplMapSubMeshPlane, kOhplMapSubMeshDecal };
+typedef struct { OhplStr name; bool hasSolidCollider, oneSidedReflector; } OhplMapSubMeshIn;
+typedef struct { bool keep, collides, charCollider, combine, visible; } OhplMapSubMeshFlags;
+void ohpl_map_submesh_flags(unsigned source, bool collides, const OhplMapSubMeshIn *subs, size_t n, OhplMapSubMeshFlags *out);
+
 #ifdef __cplusplus
 }
 #endif

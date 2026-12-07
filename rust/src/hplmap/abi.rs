@@ -24,7 +24,7 @@ pub struct Str {
 }
 
 impl Str {
-    fn new(s: &[u8]) -> Self {
+    pub(super) fn new(s: &[u8]) -> Self {
         Self {
             p: s.as_ptr(),
             n: s.len(),
@@ -33,7 +33,7 @@ impl Str {
 
     /// # Safety
     /// `p` is valid for `n` bytes (or `n` is 0) for the returned lifetime.
-    unsafe fn bytes<'a>(self) -> &'a [u8] {
+    pub(super) unsafe fn bytes<'a>(self) -> &'a [u8] {
         // SAFETY: caller contract.
         unsafe { slice(self.p, self.n) }
     }

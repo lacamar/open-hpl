@@ -58,4 +58,6 @@ namespace hpl {
 	static_assert(sizeof(OhplCacheBodyOut) == 40, "OhplCacheBodyOut");
 	static_assert(sizeof(OhplCacheShapeBodyOut) == 104, "OhplCacheShapeBodyOut");
 	static_assert(sizeof(OhplCacheMeshOut) == 72, "OhplCacheMeshOut");
+	static_assert(sizeof(OhplMapSubMeshIn) == 24, "OhplMapSubMeshIn");
+	static_assert(sizeof(OhplMapSubMeshFlags) == 5, "OhplMapSubMeshFlags");
 }
