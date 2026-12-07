@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.39
+Version:        1.4.40
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.40-1
+- iTexture state Rust-owned (OhplTexIo allocated by ohpl_texstate_new, cSDLTexture passes the pointer,
+- no .cpp deleted
+- framebuffer/depth-stencil/GPU program state split to open-hpl-smj.22.157, GL .cpp deletion to open-h
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.39-1
 - Ported LoadEntity/LoadArea to rust/src/hplmap/parse.rs: rotate-XYZ+translation transform in Entity.t
 - C++ LoadEntity/LoadArea deleted
