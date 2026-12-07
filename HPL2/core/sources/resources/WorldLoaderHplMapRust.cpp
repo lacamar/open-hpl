@@ -2,6 +2,8 @@
 
 #include "resources/BinaryBuffer.h"
 #include "resources/XmlDocument.h"
+#include "system/LowLevelSystem.h"
+#include "system/String.h"
 
 // C ABI of rust/src/hplmap/abi.rs.
 extern "C" {
@@ -33,6 +35,42 @@ namespace hpl {
 	static const char* ViewValue(void*, OhplXmlNode apNode) noexcept
 	{
 		return ((iXmlNode*)apNode)->GetValue().c_str();
+	}
+
+	struct cMapDocumentCtx
+	{
+		iXmlDocument *mpDoc;
+		const tWString *mpFile;
+	};
+
+	static bool DocLoadFile(void *apCtx) noexcept
+	{
+		return ((cMapDocumentCtx*)apCtx)->mpDoc->CreateFromFile(*((cMapDocumentCtx*)apCtx)->mpFile);
+	}
+
+	static bool DocLoadText(void *apCtx, const char *asText) noexcept
+	{
+		return ((cMapDocumentCtx*)apCtx)->mpDoc->CreateFromString(asText);
+	}
+
+	static void DocSaveText(void *apCtx, OhplStrSink apSink, void *apSinkCtx) noexcept
+	{
+		tString sData;
+		((cMapDocumentCtx*)apCtx)->mpDoc->SaveToString(&sData);
+		apSink(apSinkCtx, OhplStr{ sData.data(), sData.size() });
+	}
+
+	static void DocError(void*, OhplStr aMsg) noexcept
+	{
+		Error("%s", tString(aMsg.p, aMsg.n).c_str());
+	}
+
+	bool HplMapLoadDocument(iXmlDocument *apDoc, const tWString& asFile, bool abCompressedMaps)
+	{
+		cMapDocumentCtx ctx = { apDoc, &asFile };
+		OhplMapDocument doc = { &ctx, DocLoadFile, DocLoadText, DocSaveText, DocError };
+		tString sFile8 = cString::To8Char(asFile);
+		return ohpl_map_load_document(&doc, OhplStr{ sFile8.data(), sFile8.size() }, abCompressedMaps);
 	}
 
 	int HplMapParse(iXmlNode *apDoc, const OhplMapBuilder *apBuilder, const OhplMapOptions *apOptions, bool abCacheLoaded)

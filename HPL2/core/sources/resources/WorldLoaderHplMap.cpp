@@ -77,8 +77,6 @@ namespace hpl {
 	static bool gbLog = false;
 	static bool gbLogTiming = true;
 
-	#define kEncryptKey 0x4E5F16F0
-
 	//-----------------------------------------------------------------------
 
 	//////////////////////////////////////////////////////////////////////////
@@ -134,75 +132,12 @@ namespace hpl {
 	{
 		unsigned long lLoadStartTime = cPlatform::GetApplicationTime();
 		mlCurrentFlags = aFlags;
-		bool bLoadedFromNormalFile=false;
 
-		///////////////////////
-		//Load the map file
 		iXmlDocument* pDoc = mpResources->GetLowLevel()->CreateXmlDocument();
-		tWString sExt = cString::ToLowerCaseW(cString::GetFileExtW(asFile));
-		if(sExt != _W("cmap"))
+		if(HplMapLoadDocument(pDoc, asFile, cResources::GetCreateAndLoadCompressedMaps())==false)
 		{
-			if(pDoc->CreateFromFile(asFile)==false)
-			{
-				hplDelete(pDoc);
-
-				return NULL;
-			}
-			bLoadedFromNormalFile = true;
-		}
-		///////////////////////
-		//Load compressed
-		else if(cResources::GetCreateAndLoadCompressedMaps())
-		{
-			cBinaryBuffer compBuffer;
-			if(compBuffer.Load(asFile)==false)
-			{
-				//Log("Could not load compressed map!\n");
-				return NULL;
-			}
-
-			int lKey = kEncryptKey;
-			compBuffer.XorTransform((char*)&lKey, sizeof(lKey));
-
-			cBinaryBuffer textBuff;
-			if(textBuff.DecompressAndAddFromBuffer(&compBuffer, false)==false)
-			{
-				//Log("Could not decompress map!\n");
-				return NULL;
-			}
-
-			if(pDoc->CreateFromString(textBuff.GetDataPointer())==false)
-			{
-				hplDelete(pDoc);
-				//Log("Could not parse map!\n");
-				return NULL;
-			}
-		}
-
-		///////////////////////
-		//Save to compressed
-		if(cResources::GetCreateAndLoadCompressedMaps() && bLoadedFromNormalFile)
-		{
-			tWString sCompFile = cString::SetFileExtW(asFile,_W("cmap"));
-
-			//Only recreate if file does not exist or if out of date.
-			if(	cPlatform::FileExists(sCompFile)==false || 
-				cPlatform::FileModifiedDate(sCompFile) < cPlatform::FileModifiedDate(asFile))
-			{
-				tString sData;
-				pDoc->SaveToString(&sData);
-				
-				cBinaryBuffer textBuff;
-				textBuff.AddCharArray(sData.c_str(), sData.size()+1);
-
-				cBinaryBuffer compBuff;
-				compBuff.CompressAndAdd(textBuff.GetDataPointer(), textBuff.GetSize());
-				
-				int lKey = kEncryptKey;
-				compBuff.XorTransform((char*)&lKey, sizeof(lKey));
-
-				compBuff.Save(sCompFile);
-			}
+			hplDelete(pDoc);
+			return NULL;
 		}
 
 		////////////////////////////////

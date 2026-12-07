@@ -5,6 +5,7 @@
 pub mod abi;
 mod cache;
 mod combine;
+mod document;
 mod parse;
 mod statics;
 #[cfg(test)]

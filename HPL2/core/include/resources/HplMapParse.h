@@ -2,11 +2,14 @@
 #define HPL_MAP_PARSE_H
 
 #include "resources/HplMapBuilder.h"
+#include "system/SystemTypes.h"
 
 namespace hpl {
 
 	class cBinaryBuffer;
 	class iXmlNode;
+	class iXmlDocument;
+	bool HplMapLoadDocument(iXmlDocument *apDoc, const tWString& asFile, bool abCompressedMaps);
 
 	// Reads a whole map cache from the buffer, driving the builder. False if the cache was rejected
 	// before anything was built.

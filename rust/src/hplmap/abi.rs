@@ -2,6 +2,7 @@
 //! element-tree adapters over its callback tables, and the exported entry points.
 
 use super::cache::{ELEMENT_KINDS, FORMAT_BYTE, compression_of, read_cache, write_cache};
+use super::document::{Document, load_document};
 use super::parse::parse_map;
 use super::{
     BodyOut, Builder, CacheArray, CacheBody, CacheMesh, CacheShape, CacheSource, CacheSummary,
@@ -12,7 +13,7 @@ use crate::backend::gl_res::vb::{VBS, Vb};
 use crate::binary_buffer::BinaryBuffer;
 use crate::ffi::slice;
 use crate::types::{Color, Matrixf, Vector2f, Vector3f};
-use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 
 type Node = *const c_void;
 type NodeSink = extern "C" fn(*mut c_void, Node);
@@ -616,6 +617,51 @@ pub unsafe extern "C" fn ohpl_map_cache_write(
     };
     // SAFETY: caller contract.
     unsafe { write_cache(buffer, &mut source) };
+}
+
+type StrSink = extern "C" fn(*mut c_void, Str);
+
+#[repr(C)]
+pub struct MapDocument {
+    ctx: *mut c_void,
+    load_file: extern "C" fn(*mut c_void) -> bool,
+    load_text: extern "C" fn(*mut c_void, *const c_char) -> bool,
+    save_text: extern "C" fn(*mut c_void, StrSink, *mut c_void),
+    error: extern "C" fn(*mut c_void, Str),
+}
+
+impl Document for &MapDocument {
+    fn load_file(&mut self) -> bool {
+        (self.load_file)(self.ctx)
+    }
+
+    fn load_text(&mut self, text: &CString) -> bool {
+        (self.load_text)(self.ctx, text.as_ptr())
+    }
+
+    fn save_text(&mut self) -> Vec<u8> {
+        extern "C" fn push(ctx: *mut c_void, text: Str) {
+            unsafe { &mut *ctx.cast::<Vec<u8>>() }.extend_from_slice(unsafe { text.bytes() });
+        }
+        let mut out = Vec::new();
+        (self.save_text)(self.ctx, push, (&raw mut out).cast());
+        out
+    }
+
+    fn error(&mut self, msg: &[u8]) {
+        (self.error)(self.ctx, Str::new(msg));
+    }
+}
+
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_map_load_document(
+    doc: *const MapDocument,
+    file: Str,
+    compressed_maps: bool,
+) -> bool {
+    let (mut doc, file) = unsafe { (&*doc, file.bytes()) };
+    load_document(file, compressed_maps, &mut doc)
 }
 
 #[cfg(test)]
