@@ -102,6 +102,7 @@ Launch with `OPENHPL_HEADLESS_SOCKET=<sock>` (hidden window). Useful env:
 Bug reports: F9 in any game pauses it and opens a text box (Enter save, Shift+Enter newline, Esc cancel).
 Each report lands in `$XDG_DATA_HOME/open-hpl/bugs/<time>/` (`report.json`, `screenshot.png`, `hpl.log`),
 one line per report in `bugs/index.jsonl`.
+`scripts/f9-beads.py` files each new report as a child bead of `open-hpl-aem`; the user unit `open-hpl-f9-beads.path` runs it on every new report.
 
 When a test run produces a good-looking frame (new feature rendering right, a nice vista), save it:
 `scripts/ohpl-album.sh <shot> <map>-<desc>` (alpha stripped, into `~/Pictures/Screenshots/openhpl-screenshots`).
