@@ -279,3 +279,54 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         }
     }
 }
+
+#[test]
+fn add_bone_builds_the_rust_skeleton_like_the_cpp_builder() {
+    use super::abi::{Bone, add_bone, mat};
+    use crate::graphics::ffi_h6::*;
+    use crate::graphics::skel::Skeleton;
+    let mut m = [0.0f32; 16];
+    m[0] = 2.0;
+    let mut inv = [0.0f32; 16];
+    inv[5] = 3.0;
+    let bone = |name: &'static [u8], parent, has_unit_scale, value, has_inv_bind| Bone {
+        name: Str::new(name),
+        sid: Str::new(b"sid"),
+        m,
+        inv_bind: inv,
+        unit_scale: 0.5,
+        parent,
+        value,
+        has_unit_scale,
+        has_inv_bind,
+    };
+    let mut sk = Skeleton::new();
+    add_bone(Some(&mut sk), &bone(b"a", -1, 1, 7, 1));
+    add_bone(Some(&mut sk), &bone(b"b", 0, 0, 0, 0));
+    add_bone(None, &bone(b"c", 0, 0, 0, 0));
+    assert_eq!(sk.num(), 2);
+    let (a, b) = (sk.by_index(0).unwrap(), sk.by_index(1).unwrap());
+    assert_eq!((sk.parent(a), sk.parent(b)), (Some(0), Some(a)));
+    assert_eq!(sk.local(b), Some(&mat(&m)));
+    assert_eq!(sk.inv_bind(a), Some(&mat(&inv)));
+    sk.set_owner(a, 42);
+    let rs = &raw mut sk;
+    unsafe {
+        assert_eq!(ohpl_h6_skel_id_at(rs, 1), b as i32);
+        assert_eq!(ohpl_h6_skel_id_at(rs, 2), -1);
+        assert_eq!(ohpl_h6_bone_parent_owner(rs, b as i32) as usize, 42);
+        assert_eq!(ohpl_h6_bone_unit_scale(rs, a as i32), 0.5);
+        assert_eq!(ohpl_h6_bone_unit_scale(rs, b as i32), 1.0);
+        assert_eq!(ohpl_h6_bone_value(rs, a as i32), 7);
+        assert_eq!(ohpl_h6_bone_value(rs, b as i32), 0);
+        ohpl_h6_bone_set_unit_scale(rs, b as i32, 0.25);
+        ohpl_h6_bone_set_value(rs, b as i32, 3);
+        assert_eq!(ohpl_h6_bone_unit_scale(rs, b as i32), 0.25);
+        assert_eq!(ohpl_h6_bone_value(rs, b as i32), 3);
+        let mut n = 0;
+        let p = ohpl_h6_bone_name(rs, b as i32, &mut n);
+        assert_eq!(std::slice::from_raw_parts(p, n), b"b");
+        let p = ohpl_h6_bone_sid(rs, b as i32, &mut n);
+        assert_eq!(std::slice::from_raw_parts(p, n), b"sid");
+    }
+}

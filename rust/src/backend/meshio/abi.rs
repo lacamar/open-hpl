@@ -1,7 +1,9 @@
 //! C ABI of `HPL2/core/include/impl/RustL6.h`: the config, the builder callback table and the
 //! wrapper the loaders drive.
 
+use crate::graphics::skel::Skeleton;
 use crate::meshload::Key;
+use crate::types::Matrixf;
 use std::ffi::c_void;
 
 #[cfg(test)]
@@ -55,7 +57,6 @@ pub struct Cfg {
     pub fastload_material: Str,
 }
 
-#[repr(C)]
 pub struct Bone {
     pub name: Str,
     pub sid: Str,
@@ -124,8 +125,7 @@ pub struct Builder {
     mesh_set_path: extern "C" fn(Ctx, Str),
     mesh_drop: extern "C" fn(Ctx),
     mesh_compile: extern "C" fn(Ctx),
-    skeleton_begin: extern "C" fn(Ctx),
-    bone: extern "C" fn(Ctx, *const Bone),
+    skeleton_begin: extern "C" fn(Ctx) -> *mut Skeleton,
     skeleton_end: extern "C" fn(Ctx, i32),
     node: extern "C" fn(Ctx, i32, Str, *const f32, i32),
     sub_select: extern "C" fn(Ctx, i32),
@@ -148,11 +148,46 @@ pub struct Builder {
     anim_end: extern "C" fn(Ctx, i32),
 }
 
+pub fn mat(a: &[f32; 16]) -> Matrixf {
+    let mut m = Matrixf::default();
+    for (d, s) in m.m.iter_mut().flatten().zip(a) {
+        *d = *s;
+    }
+    m
+}
+
+pub fn add_bone(sk: Option<&mut Skeleton>, b: &Bone) {
+    let Some(sk) = sk else {
+        return;
+    };
+    let parent = if b.parent < 0 {
+        Some(0)
+    } else {
+        sk.by_index(b.parent)
+    };
+    let (name, sid) = unsafe { (b.name.bytes(), b.sid.bytes()) };
+    let Some(id) = parent.and_then(|p| sk.create_child(p, name, sid)) else {
+        return;
+    };
+    sk.set_transform(id, &mat(&b.m));
+    if b.has_inv_bind != 0 {
+        sk.set_inv_bind(id, &mat(&b.inv_bind));
+    }
+    if let Some(bone) = sk.bone_mut(id) {
+        if b.has_unit_scale != 0 {
+            bone.unit_scale = b.unit_scale;
+        }
+        if b.value != 0 {
+            bone.value = b.value;
+        }
+    }
+}
+
 /// The builder callbacks with Rust types.
 #[derive(Clone, Copy)]
 pub struct Sink<'a>(pub &'a Builder);
 
-impl Sink<'_> {
+impl<'a> Sink<'a> {
     pub fn log(&self, level: i32, msg: &[u8]) {
         (self.0.log)(self.0.ctx, level, Str::new(msg));
     }
@@ -210,12 +245,8 @@ impl Sink<'_> {
         (self.0.mesh_compile)(self.0.ctx);
     }
 
-    pub fn skeleton_begin(&self) {
-        (self.0.skeleton_begin)(self.0.ctx);
-    }
-
-    pub fn bone(&self, b: &Bone) {
-        (self.0.bone)(self.0.ctx, b);
+    pub fn skeleton_begin(&self) -> Option<&'a mut Skeleton> {
+        unsafe { (self.0.skeleton_begin)(self.0.ctx).as_mut() }
     }
 
     pub fn skeleton_end(&self, file_units: bool) {

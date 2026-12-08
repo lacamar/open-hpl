@@ -356,12 +356,12 @@ struct Skeleton<'a> {
     bind: BTreeMap<Vec<u8>, Mat>,
     count: i32,
     by_name: HashMap<Vec<u8>, i32>,
+    rs: Option<&'a mut crate::graphics::skel::Skeleton>,
 }
 
 impl Skeleton<'_> {
     fn create_bones(
         &mut self,
-        sink: Sink,
         at: usize,
         parent_node_world: &Mat,
         parent_bone_world: &Mat,
@@ -380,7 +380,7 @@ impl Skeleton<'_> {
         let me = self.count;
         self.count += 1;
         self.by_name.entry(node.name.clone()).or_insert(me);
-        sink.bone(&Bone {
+        let bone = Bone {
             name: abi::Str::new(&node.name),
             sid: abi::Str::new(&node.name),
             m: local,
@@ -390,9 +390,10 @@ impl Skeleton<'_> {
             value: 0,
             has_unit_scale: 1,
             has_inv_bind: bind.is_some().into(),
-        });
+        };
+        abi::add_bone(self.rs.as_deref_mut(), &bone);
         for &c in &node.children {
-            self.create_bones(sink, c, &world, &bone_world, me);
+            self.create_bones(c, &world, &bone_world, me);
         }
     }
 }
@@ -588,11 +589,11 @@ pub fn load_mesh(_cfg: &Cfg, sink: Sink, path: &[u8]) -> i32 {
             bind,
             count: 0,
             by_name: HashMap::new(),
+            rs: sink.skeleton_begin(),
         };
-        sink.skeleton_begin();
         let root_world = scene.nodes.first().map_or(IDENTITY, |n| n.m);
         for &c in scene.nodes.first().map_or(&[][..], |n| &n.children) {
-            sk.create_bones(sink, c, &root_world, &IDENTITY, -1);
+            sk.create_bones(c, &root_world, &IDENTITY, -1);
         }
         sink.skeleton_end(false);
         skeleton = Some(sk);

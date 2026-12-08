@@ -15,6 +15,7 @@ namespace hpl {
 
 	class cMesh;
 	class cAnimation;
+	struct OhplH6Skel;
 
 	struct OhplL6Str { const uint8_t* p; size_t n; };
 
@@ -32,17 +33,6 @@ namespace hpl {
 
 	enum { eOhplL6Log = 0, eOhplL6Warning = 1, eOhplL6Error = 2 };
 
-	struct OhplL6Bone
-	{
-		OhplL6Str name, sid;
-		float m[16];
-		float invBind[16];
-		float unitScale;
-		int32_t parent;
-		int32_t value;
-		int32_t hasUnitScale, hasInvBind;
-	};
-
 	struct OhplL6Collider
 	{
 		float m[16];
@@ -58,7 +48,7 @@ namespace hpl {
 	};
 
 	static_assert(sizeof(OhplL6Str) == 16 && sizeof(OhplL6Cfg) == 64, "OhplL6Cfg layout");
-	static_assert(sizeof(OhplL6Bone) == 184 && sizeof(OhplL6Collider) == 84 && sizeof(OhplL6Pair) == 12 && sizeof(OhplL6VbCfg) == 16, "L6 record layout");
+	static_assert(sizeof(OhplL6Collider) == 84 && sizeof(OhplL6Pair) == 12 && sizeof(OhplL6VbCfg) == 16, "L6 record layout");
 
 	struct OhplL6Builder
 	{
@@ -78,8 +68,7 @@ namespace hpl {
 		void (*mesh_drop)(void*);
 		void (*mesh_compile)(void*);
 
-		void (*skeleton_begin)(void*);
-		void (*bone)(void*, const OhplL6Bone*);
+		OhplH6Skel* (*skeleton_begin)(void*);
 		void (*skeleton_end)(void*, int fileUnits);
 
 		void (*node)(void*, int parent, OhplL6Str name, const float* m, int flags);

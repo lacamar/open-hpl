@@ -42,9 +42,11 @@ namespace hpl {
 	{
 	friend class cSkeleton;
 	public:
-		cBone(const tString &asName,const tString &asSid, OhplH6Skel *apRs, cBone *apParent) : msName(asName), msSid(asSid), mpRs(apRs), mpParent(apParent)
+		cBone(const tString &asName,const tString &asSid, OhplH6Skel *apRs, cBone *apParent)
+			: cBone(apRs, apParent ? ohpl_h6_skel_create_child(apRs, apParent->mlRsId, asName.data(), asName.size(), asSid.data(), asSid.size()) : 0, apParent) {}
+		cBone(OhplH6Skel *apRs, int alRsId, cBone *apParent)
+			: msName(RsStr(ohpl_h6_bone_name, apRs, alRsId)), msSid(RsStr(ohpl_h6_bone_sid, apRs, alRsId)), mpRs(apRs), mpParent(apParent), mlRsId(alRsId)
 		{
-			mlRsId = apParent ? ohpl_h6_skel_create_child(apRs, apParent->mlRsId, asName.data(), asName.size(), asSid.data(), asSid.size()) : 0;
 			ohpl_h6_bone_set_owner(apRs, mlRsId, this);
 		}
 		~cBone(){ for(cBone *pBone : mlstChildren) hplDelete(pBone); }
@@ -64,8 +66,8 @@ namespace hpl {
 		void SetInvBindTransform(const cMatrixf &a_mtxInvBind){ ohpl_h6_bone_set_inv_bind(mpRs, mlRsId, &a_mtxInvBind);}
 		const cMatrixf& GetInvBindTransform(){ return *ohpl_h6_bone_inv_bind(mpRs, mlRsId);}
 
-		void SetLocalUnitScale(float afX){ mfLocalUnitScale = afX; }
-		float GetLocalUnitScale(){ return mfLocalUnitScale; }
+		void SetLocalUnitScale(float afX){ ohpl_h6_bone_set_unit_scale(mpRs, mlRsId, afX); }
+		float GetLocalUnitScale(){ return ohpl_h6_bone_unit_scale(mpRs, mlRsId); }
 
 		void SetTransformUnscaled(const cMatrixf &a_mtxTransform){ ohpl_h6_bone_set_unscaled(mpRs, mlRsId, &a_mtxTransform);}
 		const cMatrixf& GetWorldTransformUnscaled(){ return *ohpl_h6_bone_world_unscaled(mpRs, mlRsId);}
@@ -87,17 +89,22 @@ namespace hpl {
 
 		cBone* GetParent(){ return mpParent;}
 
-		int GetValue(){ return mlValue;}
-		void SetValue(int alVal){ mlValue = alVal;}
+		int GetValue(){ return ohpl_h6_bone_value(mpRs, mlRsId);}
+		void SetValue(int alVal){ ohpl_h6_bone_set_value(mpRs, mlRsId, alVal);}
 
 	private:
+		static tString RsStr(const char* (*apGet)(const OhplH6Skel*, int, size_t*), OhplH6Skel *apRs, int alRsId)
+		{
+			size_t lLen = 0;
+			const char *pStr = apGet(apRs, alRsId, &lLen);
+			return tString(pStr, lLen);
+		}
+
 		tString msName;
 		tString msSid;
-		float mfLocalUnitScale = 1;
 		OhplH6Skel *mpRs;
 		cBone *mpParent;
 		tBoneList mlstChildren;
-		int mlValue = 0;
 		int mlRsId;
 	};
 };

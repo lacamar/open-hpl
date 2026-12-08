@@ -1,6 +1,7 @@
 //! A builder that records every call as a line of text, for the tests.
 
-use super::{Array, Bone, Builder, Collider, Ctx, Pair, Str, VbCfg};
+use super::{Array, Builder, Collider, Ctx, Pair, Str, VbCfg};
+use crate::graphics::skel::Skeleton;
 use crate::meshload::Key;
 use std::fmt::Write;
 
@@ -8,6 +9,7 @@ use std::fmt::Write;
 pub struct Recorder {
     pub lines: Vec<String>,
     pub existing: Vec<String>,
+    pub skel: Skeleton,
 }
 
 fn rec<'a>(ctx: Ctx) -> &'a mut Recorder {
@@ -77,25 +79,31 @@ extern "C" fn mesh_drop(ctx: Ctx) {
 extern "C" fn mesh_compile(ctx: Ctx) {
     line!(ctx, "mesh_compile");
 }
-extern "C" fn skeleton_begin(ctx: Ctx) {
+extern "C" fn skeleton_begin(ctx: Ctx) -> *mut Skeleton {
     line!(ctx, "skeleton_begin");
-}
-extern "C" fn bone(ctx: Ctx, b: *const Bone) {
-    // SAFETY: the loader passes a live bone.
-    let b = unsafe { &*b };
-    line!(
-        ctx,
-        "bone {} {} parent={} m={} unit={:?} inv={:?} value={}",
-        s(b.name),
-        s(b.sid),
-        b.parent,
-        floats(b.m.as_ptr(), 16),
-        (b.has_unit_scale != 0).then_some(b.unit_scale.to_bits()),
-        (b.has_inv_bind != 0).then(|| floats(b.inv_bind.as_ptr(), 16)),
-        b.value
-    );
+    let r = rec(ctx);
+    r.skel = Skeleton::new();
+    &raw mut r.skel
 }
 extern "C" fn skeleton_end(ctx: Ctx, f: i32) {
+    let r = rec(ctx);
+    for i in 0..r.skel.num() {
+        let Some(id) = r.skel.by_index(i) else {
+            continue;
+        };
+        let inv = r.skel.inv_bind(id).map(|m| m.m);
+        let Some(b) = r.skel.bone(id) else { continue };
+        let line = format!(
+            "bone {} {} parent={:?} m={:?} inv={inv:?} unit={:08x} value={}",
+            String::from_utf8_lossy(r.skel.name(id)),
+            String::from_utf8_lossy(r.skel.sid(id)),
+            r.skel.parent(id),
+            r.skel.local(id).map(|m| m.m),
+            b.unit_scale.to_bits(),
+            b.value
+        );
+        r.lines.push(line);
+    }
     line!(ctx, "skeleton_end {f}");
 }
 extern "C" fn node(ctx: Ctx, parent: i32, n: Str, m: *const f32, flags: i32) {
@@ -245,7 +253,6 @@ pub fn builder(r: &mut Recorder) -> Builder {
         mesh_drop,
         mesh_compile,
         skeleton_begin,
-        bone,
         skeleton_end,
         node,
         sub_select,

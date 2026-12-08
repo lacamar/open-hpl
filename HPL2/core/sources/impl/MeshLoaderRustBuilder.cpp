@@ -33,7 +33,6 @@ namespace hpl {
 		tString file8;
 		cMesh* mesh = NULL;
 		cSkeleton* skel = NULL;
-		std::vector<cBone*> bones;
 		std::vector<cNode3D*> nodes;
 		cSubMesh* sub = NULL;
 		iVertexBuffer* vb = NULL;
@@ -114,7 +113,6 @@ namespace hpl {
 		Ctx& c = C(p);
 		c.mesh = hplNew( cMesh, (S(aName), Wide(c, aPath), c.env.materials, c.env.animations) );
 		c.skel = NULL;
-		c.bones.clear();
 		c.nodes.clear();
 	}
 
@@ -133,35 +131,17 @@ namespace hpl {
 
 	void BMeshCompile(void* p) { C(p).mesh->CompileBonesAndSubMeshes(); }
 
-	void BSkeletonBegin(void* p)
+	OhplH6Skel* BSkeletonBegin(void* p)
 	{
 		Ctx& c = C(p);
 		c.skel = hplNew( cSkeleton, () );
-		c.bones.clear();
-	}
-
-	void BBone(void* p, const OhplL6Bone* apBone)
-	{
-		Ctx& c = C(p);
-		cBone *pParent = apBone->parent < 0 ? c.skel->GetRootBone() : c.bones[apBone->parent];
-		cBone *pBone = pParent->CreateChildBone(S(apBone->name), S(apBone->sid));
-		cMatrixf mtx;
-		Mtx(mtx, apBone->m);
-		pBone->SetTransform(mtx);
-		if(apBone->hasInvBind)
-		{
-			cMatrixf mtxInv;
-			Mtx(mtxInv, apBone->invBind);
-			pBone->SetInvBindTransform(mtxInv);
-		}
-		if(apBone->hasUnitScale) pBone->SetLocalUnitScale(apBone->unitScale);
-		if(apBone->value) pBone->SetValue(apBone->value);
-		c.bones.push_back(pBone);
+		return c.skel->Rs();
 	}
 
 	void BSkeletonEnd(void* p, int aFileUnits)
 	{
 		Ctx& c = C(p);
+		c.skel->AdoptRsBones();
 		c.skel->SetFileUnits(aFileUnits != 0);
 		c.mesh->SetSkeleton(c.skel);
 	}
@@ -330,7 +310,6 @@ namespace hpl {
 		b.mesh_drop = BMeshDrop;
 		b.mesh_compile = BMeshCompile;
 		b.skeleton_begin = BSkeletonBegin;
-		b.bone = BBone;
 		b.skeleton_end = BSkeletonEnd;
 		b.node = BNode;
 		b.sub_new = BSubNew;

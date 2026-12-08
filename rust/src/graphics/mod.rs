@@ -14,7 +14,7 @@ pub mod decal;
 mod ffi;
 mod ffi_decal;
 mod ffi_h5;
-mod ffi_h6;
+pub(crate) mod ffi_h6;
 mod ffi_mesh;
 pub mod font;
 pub mod formats;

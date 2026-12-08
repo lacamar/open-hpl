@@ -108,9 +108,9 @@ pub fn emit_anim(sink: Sink, anim: &Anim, path: &[u8], add_to_mesh: bool) {
 
 fn emit_bones(sink: Sink, mesh: &Mesh) {
     let Some(bones) = &mesh.bones else { return };
-    sink.skeleton_begin();
+    let mut rs = sink.skeleton_begin();
     for b in bones {
-        sink.bone(&Bone {
+        let bone = Bone {
             name: abi::Str::new(&b.name),
             sid: abi::Str::new(&b.sid),
             m: b.matrix,
@@ -120,7 +120,8 @@ fn emit_bones(sink: Sink, mesh: &Mesh) {
             value: 0,
             has_unit_scale: 1,
             has_inv_bind: 0,
-        });
+        };
+        abi::add_bone(rs.as_deref_mut(), &bone);
     }
     sink.skeleton_end(mesh.hpl3);
 }

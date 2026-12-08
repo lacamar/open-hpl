@@ -165,6 +165,67 @@ pub unsafe extern "C" fn ohpl_h6_skel_owner_at(s: *const Skeleton, idx: i32) -> 
     unsafe { s.as_ref() }.map_or(0, |s| s.owner_at(idx)) as *mut c_void
 }
 
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h6_skel_id_at(s: *const Skeleton, idx: i32) -> i32 {
+    unsafe { s.as_ref() }
+        .and_then(|s| s.by_index(idx))
+        .map_or(-1, |b| b as i32)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h6_bone_parent_owner(s: *const Skeleton, b: i32) -> *mut c_void {
+    unsafe { s.as_ref() }
+        .and_then(|s| s.parent(id(b)).map(|p| s.owner(p)))
+        .unwrap_or(0) as *mut c_void
+}
+
+unsafe fn out_bytes(v: &[u8], n: *mut usize) -> *const u8 {
+    if let Some(n) = unsafe { n.as_mut() } {
+        *n = v.len();
+    }
+    v.as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h6_bone_name(s: *const Skeleton, b: i32, n: *mut usize) -> *const u8 {
+    let s = unsafe { s.as_ref() }.map_or(&[][..], |s| s.name(id(b)));
+    unsafe { out_bytes(s, n) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h6_bone_sid(s: *const Skeleton, b: i32, n: *mut usize) -> *const u8 {
+    let s = unsafe { s.as_ref() }.map_or(&[][..], |s| s.sid(id(b)));
+    unsafe { out_bytes(s, n) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h6_bone_unit_scale(s: *const Skeleton, b: i32) -> f32 {
+    unsafe { s.as_ref() }
+        .and_then(|s| s.bone(id(b)))
+        .map_or(1.0, |b| b.unit_scale)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h6_bone_set_unit_scale(s: *mut Skeleton, b: i32, v: f32) {
+    if let Some(b) = unsafe { s.as_mut() }.and_then(|s| s.bone_mut(id(b))) {
+        b.unit_scale = v;
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h6_bone_value(s: *const Skeleton, b: i32) -> i32 {
+    unsafe { s.as_ref() }
+        .and_then(|s| s.bone(id(b)))
+        .map_or(0, |b| b.value)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_h6_bone_set_value(s: *mut Skeleton, b: i32, v: i32) {
+    if let Some(b) = unsafe { s.as_mut() }.and_then(|s| s.bone_mut(id(b))) {
+        b.value = v;
+    }
+}
+
 macro_rules! bone_getter {
     ($name:ident, $method:ident) => {
         /// Matrix owned by the skeleton, valid until it is freed.

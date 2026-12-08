@@ -1,7 +1,7 @@
 //! `cMeshLoaderCollada::LoadMesh` / `LoadAnimation`: cache lookup, parse (`crate::meshload`), then
 //! the skeleton, sub mesh, node and animation decisions; the builder creates the engine objects.
 
-use super::abi::{self, Array, Bone, Cfg, Collider, Sink, VbCfg};
+use super::abi::{self, Array, Bone, Cfg, Collider, Sink, VbCfg, mat};
 use super::assimp::read_hpl3_anm;
 use super::msh::{self, text};
 use crate::math::{
@@ -50,14 +50,6 @@ fn flat(m: &Matrixf) -> [f32; 16] {
         *d = *s;
     }
     out
-}
-
-fn mat(a: &[f32; 16]) -> Matrixf {
-    let mut m = Matrixf::default();
-    for (d, s) in m.m.iter_mut().flatten().zip(a) {
-        *d = *s;
-    }
-    m
 }
 
 fn rotation(m: &Matrixf) -> Matrixf {
@@ -391,9 +383,9 @@ fn build_skeleton(
 }
 
 fn emit_skeleton(sink: Sink, sk: &Skel) {
-    sink.skeleton_begin();
+    let mut rs = sink.skeleton_begin();
     for b in &sk.bones {
-        sink.bone(&Bone {
+        let bone = Bone {
             name: abi::Str::new(&b.name),
             sid: abi::Str::new(&b.sid),
             m: flat(&b.m),
@@ -403,7 +395,8 @@ fn emit_skeleton(sink: Sink, sk: &Skel) {
             value: b.value,
             has_unit_scale: b.unit_scale.is_some().into(),
             has_inv_bind: 0,
-        });
+        };
+        abi::add_bone(rs.as_deref_mut(), &bone);
     }
     sink.skeleton_end(false);
 }

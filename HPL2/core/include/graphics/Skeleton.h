@@ -59,6 +59,16 @@ namespace hpl {
 
 		OhplH6Skel* Rs(){ return mpRs;}
 
+		void AdoptRsBones()
+		{
+			for(int i=0; i<GetBoneNum(); ++i)
+			{
+				int lId = ohpl_h6_skel_id_at(mpRs, i);
+				cBone *pParent = (cBone*)ohpl_h6_bone_parent_owner(mpRs, lId);
+				pParent->mlstChildren.push_back(hplNew(cBone,(mpRs, lId, pParent)));
+			}
+		}
+
 		bool GetFileUnits(){ return mbFileUnits;}
 		void SetFileUnits(bool abX){ mbFileUnits = abX;}
 		bool* FileUnitsPtr(){ return &mbFileUnits;}
