@@ -18,12 +18,6 @@ template <class T> struct OhplGs4Slice
 	size_t n;
 };
 
-struct OhplGs4W
-{
-	const uint32_t *p;
-	size_t n;
-};
-
 struct OhplGs4Player
 {
 	uint8_t present;
@@ -337,13 +331,6 @@ struct OhplGs4NamesHost
 	void (*local_mtime)(void *, const uint32_t *, size_t, int32_t *);
 };
 
-struct OhplGs4SaveFile
-{
-	const uint32_t *file;
-	size_t file_n;
-	OhplGs4Date date;
-};
-
 struct OhplGs4ScriptHost
 {
 	void *ctx;
@@ -473,10 +460,11 @@ extern "C" {
 	void ohpl_gs4_save_name(OhplGs4NameState *, const uint32_t *prefix, size_t prefix_n, const unsigned char *map, size_t map_n,
 							const OhplGs4Date *, const uint32_t *suffix, size_t suffix_n, void (*sink)(void *, const uint32_t *, size_t),
 							void *ctx);
-	void ohpl_gs4_list_saves(const OhplGs4NamesHost *, const OhplGs4SaveFile *files, size_t n,
-							 void (*sink)(void *, size_t, const uint32_t *, size_t, const unsigned char *, size_t, const uint32_t *, size_t),
+	void ohpl_gs4_list_saves(const OhplGs4NamesHost *, const uint32_t *dir, size_t dir_n,
+							 void (*sink)(void *, const uint32_t *, size_t, const uint32_t *, size_t, const unsigned char *, size_t, const uint32_t *,
+										  size_t),
 							 void *ctx);
-	void ohpl_gs4_rotation(const OhplGs4W *suffixes, size_t n, const uint32_t *suffix, size_t suffix_n, int32_t max, unsigned char *out);
+	void ohpl_gs4_delete_oldest(const OhplGs4NamesHost *, const uint32_t *dir, size_t dir_n, const uint32_t *suffix, size_t suffix_n, int32_t max);
 	void ohpl_gs4_write_script(OhplGs4Out *, const OhplGs4ScriptHost *, size_t obj);
 	void ohpl_gs4_encode_save(const OhplGs4HeaderOut *, const OhplGs4World *, const OhplGs4WriteHost *,
 							  void (*sink)(void *, const unsigned char *, size_t), void *ctx);

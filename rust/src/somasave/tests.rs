@@ -516,6 +516,42 @@ fn list_order_and_rotation() {
     assert_eq!(names::rotation_victims(&sufs, &[], 1), vec![0, 2, 3]);
 }
 
+#[test]
+fn delete_oldest_keeps_newest_per_suffix() {
+    let dir = std::env::temp_dir().join(format!("ohpl-s6-rot-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let saves = [
+        ("A_m_2026_1_1_0_0_0_0.sav", 1000),
+        ("A_m_2026_1_1_0_0_0_1.sav", 3000),
+        ("A_m_2026_1_1_0_0_0_2.sav", 2000),
+        ("A_m_2026_1_1_0_0_0_3_hard.sav", 4000),
+        ("notes.txt", 5000),
+    ];
+    for (name, secs) in saves {
+        std::fs::File::create(dir.join(name))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+            .unwrap();
+    }
+    let root = w(&format!("{}/", dir.display()));
+    assert_eq!(names::save_files(&root).len(), 4);
+    names::delete_oldest(&mut Names, &root, &[], 2);
+    let mut left: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(
+        left,
+        [
+            "A_m_2026_1_1_0_0_0_1.sav",
+            "A_m_2026_1_1_0_0_0_3_hard.sav",
+            "notes.txt"
+        ]
+    );
+}
+
 struct Cfg;
 
 impl CfgHost for Cfg {

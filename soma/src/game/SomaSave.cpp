@@ -142,46 +142,30 @@ namespace
 
 	std::vector<cSaveInfo> ListSaves()
 	{
-		tWStringList lstFiles;
-		cPlatform::FindFilesInDir(lstFiles, cSomaSaveHandler::GetSaveDir(), _W("*.sav"));
-		std::vector<tWString> vFiles(lstFiles.begin(), lstFiles.end());
-		std::vector<OhplGs4SaveFile> vRecs;
-		for (const tWString &sFile : vFiles)
-			vRecs.push_back(OhplGs4SaveFile{(const uint32_t *)sFile.data(), sFile.size(),
-											ToRustDate(cPlatform::FileModifiedDate(cSomaSaveHandler::GetSaveDir() + sFile))});
-		struct cList
-		{
-			std::vector<tWString> *mpFiles;
-			std::vector<cSaveInfo> mvOut;
-		} list = {&vFiles, {}};
+		tWString sDir = cSomaSaveHandler::GetSaveDir();
+		std::vector<cSaveInfo> vOut;
 		cNamesCtx names;
 		OhplGs4NamesHost host = {&names, NamesTranslate, NamesMTime};
-		ohpl_gs4_list_saves(&host, vRecs.data(), vRecs.size(),
-							[](void *c, size_t alSrc, const uint32_t *apName, size_t alName, const unsigned char *apDate, size_t alDate,
-							   const uint32_t *apSuffix, size_t alSuffix) {
-								cList *l = (cList *)c;
+		ohpl_gs4_list_saves(&host, (const uint32_t *)sDir.data(), sDir.size(),
+							[](void *c, const uint32_t *apFile, size_t alFile, const uint32_t *apName, size_t alName, const unsigned char *apDate,
+							   size_t alDate, const uint32_t *apSuffix, size_t alSuffix) {
 								cSaveInfo i;
-								i.msFile = (*l->mpFiles)[alSrc];
+								i.msFile.assign((const wchar_t *)apFile, alFile);
 								i.msName.assign((const wchar_t *)apName, alName);
 								i.msDate.assign((const char *)apDate, alDate);
 								i.msSuffix.assign((const wchar_t *)apSuffix, alSuffix);
-								l->mvOut.push_back(i);
+								((std::vector<cSaveInfo> *)c)->push_back(i);
 							},
-							&list);
-		return list.mvOut;
+							&vOut);
+		return vOut;
 	}
 
 	void DeleteOldestSaveFiles(int alMax)
 	{
-		std::vector<cSaveInfo> vSaves = ListSaves();
-		std::vector<OhplGs4W> vSuffixes;
-		for (const cSaveInfo &i : vSaves)
-			vSuffixes.push_back(OhplGs4W{(const uint32_t *)i.msSuffix.data(), i.msSuffix.size()});
-		std::vector<unsigned char> vRemove(vSaves.size());
-		ohpl_gs4_rotation(vSuffixes.data(), vSuffixes.size(), (const uint32_t *)gsSaveSuffix.data(), gsSaveSuffix.size(), alMax, vRemove.data());
-		for (size_t i = 0; i < vSaves.size(); ++i)
-			if (vRemove[i])
-				cPlatform::RemoveFile(cSomaSaveHandler::GetSaveDir() + vSaves[i].msFile);
+		tWString sDir = cSomaSaveHandler::GetSaveDir();
+		cNamesCtx names;
+		OhplGs4NamesHost host = {&names, NamesTranslate, NamesMTime};
+		ohpl_gs4_delete_oldest(&host, (const uint32_t *)sDir.data(), sDir.size(), (const uint32_t *)gsSaveSuffix.data(), gsSaveSuffix.size(), alMax);
 	}
 
 	// Script objects: the walker is Rust; these answer for the AngelScript engine

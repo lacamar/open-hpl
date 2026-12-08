@@ -1,7 +1,9 @@
 //! Save-slot naming, listing, sorting and autosave rotation (`SomaSave.cpp`).
 
+use crate::backend::sdl::fs;
 use crate::graphics::stdsort;
 use crate::string;
+use crate::system::ser_file::narrow;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -177,4 +179,37 @@ pub fn rotation_victims(sorted_suffixes: &[&[u32]], suffix: &[u32], max: i32) ->
         }
     }
     out
+}
+
+fn in_dir(dir: &[u32], file: &[u32]) -> Vec<u8> {
+    narrow(&[dir, file].concat())
+}
+
+pub fn save_files(dir: &[u32]) -> Vec<(Vec<u32>, Date)> {
+    fs::find_files(&narrow(dir), &w("*.sav"))
+        .into_iter()
+        .map(|file| {
+            let d = fs::file_date(&in_dir(dir, &file), false);
+            let date = Date {
+                seconds: d.seconds,
+                minutes: d.minutes,
+                hours: d.hours,
+                month_day: d.month_day,
+                month: d.month,
+                year: d.year,
+            };
+            (file, date)
+        })
+        .collect()
+}
+
+pub fn delete_oldest(h: &mut dyn NamesHost, dir: &[u32], suffix: &[u32], max: i32) {
+    let saves = list_saves(h, &save_files(dir));
+    let suffixes: Vec<&[u32]> = saves.iter().map(|s| s.suffix.as_slice()).collect();
+    for s in rotation_victims(&suffixes, suffix, max)
+        .into_iter()
+        .filter_map(|i| saves.get(i))
+    {
+        fs::remove_file(&in_dir(dir, &s.file));
+    }
 }

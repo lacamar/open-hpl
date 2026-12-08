@@ -434,45 +434,37 @@ pub unsafe extern "C" fn ohpl_gs4_save_name(
     push32(sink, ctx, &n);
 }
 
-#[repr(C)]
-pub struct OhplGs4SaveFile {
-    pub file: *const u32,
-    pub file_n: usize,
-    pub date: Date,
-}
-
-/// Sorted newest first: `sink(ctx, source index, name, date, suffix)`.
-///
 /// # Safety
-/// `files` is `n` records with live buffers; the tables accept their `ctx`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_gs4_list_saves(
     host: *const OhplGs4NamesHost,
-    files: *const OhplGs4SaveFile,
-    n: usize,
-    sink: unsafe extern "C" fn(Ctx, usize, *const u32, usize, *const u8, usize, *const u32, usize),
+    dir: *const u32,
+    dir_n: usize,
+    sink: unsafe extern "C" fn(
+        Ctx,
+        *const u32,
+        usize,
+        *const u32,
+        usize,
+        *const u8,
+        usize,
+        *const u32,
+        usize,
+    ),
     ctx: Ctx,
 ) {
     // SAFETY: valid per the contract.
     let Some(host) = (unsafe { host.as_ref() }) else {
         return;
     };
-    let recs: &[OhplGs4SaveFile] = if n == 0 || files.is_null() {
-        &[]
-    } else {
-        // SAFETY: `n` records per the contract.
-        unsafe { std::slice::from_raw_parts(files, n) }
-    };
-    let list: Vec<(Vec<u32>, Date)> = recs
-        .iter()
-        .map(|r| (units(r.file, r.file_n).to_vec(), r.date))
-        .collect();
-    for s in names::list_saves(&mut CNames(host), &list) {
+    let files = names::save_files(units(dir, dir_n));
+    for s in names::list_saves(&mut CNames(host), &files) {
         // SAFETY: `sink` accepts `ctx`.
         unsafe {
             sink(
                 ctx,
-                s.src,
+                s.file.as_ptr(),
+                s.file.len(),
                 s.name.as_ptr(),
                 s.name.len(),
                 s.date_str.as_ptr(),
@@ -484,42 +476,23 @@ pub unsafe extern "C" fn ohpl_gs4_list_saves(
     }
 }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct OhplGs4W {
-    pub p: *const u32,
-    pub n: usize,
-}
-
-/// `out[i]` is set for each list entry the rotation removes (max 1: the first match).
-///
 /// # Safety
-/// `suffixes` is `n` records, `out` is `n` bytes.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs4_rotation(
-    suffixes: *const OhplGs4W,
-    n: usize,
+pub unsafe extern "C" fn ohpl_gs4_delete_oldest(
+    host: *const OhplGs4NamesHost,
+    dir: *const u32,
+    dir_n: usize,
     suffix: *const u32,
     suffix_n: usize,
     max: i32,
-    out: *mut u8,
 ) {
-    if n == 0 || suffixes.is_null() || out.is_null() {
-        return;
-    }
-    // SAFETY: `n` records and `n` bytes per the contract.
-    let (recs, out) = unsafe {
-        (
-            std::slice::from_raw_parts(suffixes, n),
-            std::slice::from_raw_parts_mut(out, n),
-        )
-    };
-    let sufs: Vec<&[u32]> = recs.iter().map(|r| units(r.p, r.n)).collect();
-    out.fill(0);
-    for i in names::rotation_victims(&sufs, units(suffix, suffix_n), max) {
-        if let Some(o) = out.get_mut(i) {
-            *o = 1;
-        }
+    if let Some(host) = unsafe { host.as_ref() } {
+        names::delete_oldest(
+            &mut CNames(host),
+            units(dir, dir_n),
+            units(suffix, suffix_n),
+            max,
+        );
     }
 }
 

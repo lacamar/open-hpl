@@ -19,7 +19,7 @@ unsafe extern "C" {
 }
 
 /// `cString::To8Char`: empty when the string does not convert.
-fn narrow(wide: &[u32]) -> Vec<u8> {
+pub fn narrow(wide: &[u32]) -> Vec<u8> {
     let src: Vec<u32> = wide.iter().copied().chain([0]).collect();
     // SAFETY: `src` is NUL-terminated; `dst` has the `n` bytes asked for plus the NUL slot.
     unsafe {
