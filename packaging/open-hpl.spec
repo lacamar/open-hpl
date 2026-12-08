@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.44
+Version:        1.4.45
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,10 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.45-1
+- Ported insanity and SoundMul save records to Rust (records.rs, ohpl_sv_*), retired ohpl_ga6_insanity
+- full diff was 842 lines, so LoadScreen/Hint/GlobalData were split to open-hpl-smj.22.81.20
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.44-1
 - S6 step: save listing dir scan and autosave rotation deletion moved from SomaSave.cpp to Rust (names
 - dropped OhplGs4SaveFile/OhplGs4W/ohpl_gs4_rotation
