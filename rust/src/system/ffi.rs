@@ -35,7 +35,7 @@ pub struct OhplSerHost {
     pub iter_free: Fp<Obj, ()>,
 }
 
-pub(super) struct CHost<'a>(pub(super) &'a OhplSerHost);
+pub(crate) struct CHost<'a>(pub(crate) &'a OhplSerHost);
 
 unsafe extern "C" fn collect(ctx: *mut c_void, p: *const u8, n: usize) {
     // SAFETY: `ctx` is the `Vec<u8>` passed by `top_class`; `p` is valid for `n` bytes.

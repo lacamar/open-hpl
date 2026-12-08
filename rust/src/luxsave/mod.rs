@@ -21,5 +21,8 @@ pub mod layout_ar;
 pub mod layout_gcc;
 pub mod map;
 pub mod names;
+pub mod records;
+#[cfg(test)]
+mod records_tests;
 #[cfg(test)]
 mod tests;

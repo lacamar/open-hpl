@@ -8,6 +8,7 @@
 #include "LuxMap.h"
 #include "LuxEnemy.h"
 #include "LuxSavedGameTypes.h"
+#include "RustLuxSave.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -190,14 +191,14 @@ static void InsanityScenario(cLuxMap *apMap)
 
 	pI->DisableSet("Other");
 	cLuxInsanityHandler_SaveData sd;
-	sd.FromInsanityHandler(pI);
+	ohpl_sv_insanity_from(cSerializeClass::GetHost(), &sd, pI->GetHandle());
 	OhplA12bLog("i save count=%.9g events=%d sets=%d", sd.mfNewEventCount, (int)sd.mvEvents.Size(), (int)sd.mvDisabledSets.Size());
 	for(size_t i=0; i<sd.mvEvents.Size(); ++i) OhplA12bLog("i save used %d %d", (int)i, sd.mvEvents[i].mbUsed ? 1 : 0);
 	for(size_t i=0; i<sd.mvDisabledSets.Size(); ++i) OhplA12bLog("i save set %s", sd.mvDisabledSets[i].msName.c_str());
 	pI->Reset();
 	pI->EnableSet("Other");
 	LogInsanityState("reset");
-	sd.ToInsanityHandler(apMap, pI);
+	ohpl_sv_insanity_to(cSerializeClass::GetHost(), &sd, pI->GetHandle());
 	LogInsanityState("restored");
 	for(int i=0; i<lNum; ++i) OhplA12bLog("i used %d %d", i, pI->EventIsUsed(i) ? 1 : 0);
 	pI->Reset();

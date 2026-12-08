@@ -87,70 +87,6 @@ kSerializeRustClass(cLuxLoadScreenHandler_SaveData)
 
 //-----------------------------------------------------------------------
 
-void cLuxInsanityHandler_SaveData::FromInsanityHandler(cLuxInsanityHandler *apData)
-{
-	mfNewEventCount = apData->GetNewEventCount();
-
-	//Events
-    mvEvents.Resize(apData->GetEventNum());
-	for(size_t i=0; i<mvEvents.Size(); ++i)
-	{
-		mvEvents[i].mbUsed = apData->EventIsUsed((int)i);
-	}
-
-	//Disabled Events
-	tStringVec vSets;
-	apData->GetDisabledSets(vSets);
-	for(size_t i=0; i<vSets.size(); ++i)
-	{
-		mvDisabledSets.Add(cLuxInsanityHandler_Set_SaveData(vSets[i]));
-	}
-}
-
-namespace
-{
-
-struct InsanityEnv
-{
-	cLuxInsanityHandler_SaveData *mpSelf;
-	cLuxInsanityHandler *mpData;
-};
-
-}
-
-int cLuxInsanityHandler_SaveData::Ga6Op(void *apEnv, unsigned alOp, int alA, int alB)
-{
-	InsanityEnv &e = *static_cast<InsanityEnv*>(apEnv);
-	cLuxInsanityHandler *apData = e.mpData;
-	switch(alOp)
-	{
-	case eOhplGa6Op_InsToCount:
-		apData->SetNewEventCount(mfNewEventCount);
-		return 0;
-	case eOhplGa6Op_InsSavedEventN:
-		return (int)mvEvents.Size();
-	case eOhplGa6Op_InsLiveEventN:
-		return apData->GetEventNum();
-	case eOhplGa6Op_InsEventTo:
-		apData->SetEventUsed(alA, mvEvents[alA].mbUsed);
-		return 0;
-	case eOhplGa6Op_InsClearSets:
-		apData->ClearDisabledSets();
-		return 0;
-	case eOhplGa6Op_InsSavedSetN:
-		return (int)mvDisabledSets.Size();
-	case eOhplGa6Op_InsInsertSet:
-		apData->DisableSet(mvDisabledSets[alA].msName);
-		return 0;
-	}
-	return 0;
-}
-
-void cLuxInsanityHandler_SaveData::ToInsanityHandler(cLuxMap *apMap, cLuxInsanityHandler *apData)
-{
-	InsanityEnv env = { this, apData };
-	ohpl_ga6_insanity_to(&env, Ga6Tramp<InsanityEnv>);
-}
 
 //-----------------------------------------------------------------------
 
@@ -245,39 +181,7 @@ kSerializeRustClass(cLuxGlobalDataHandler_SaveData)
 
 //-----------------------------------------------------------------------
 
-void cLuxEffectHandler_SoundMul_SaveData::FromEntry(cMultipleSettingsHandler::cGSEntry* apEntry)
-{
-	if(apEntry)
-	{
-		mbActive = true;
-		mfVal = apEntry->GetVal();
-		mfDest = apEntry->GetDest();
-		mfSpeed = apEntry->GetSpeed();
-		mTypes = apEntry->GetTypes();
-		mbDestroyAtDest = apEntry->GetDestroyAtDest();
-	}
-	else
-	{
-		mbActive = false;
-	}
-}
-
-void cLuxEffectHandler_SoundMul_SaveData::ToEntry(int alIdx, cSoundSettings *apHandler)
-{
-	if(mbActive)
-	{
-		cMultipleSettingsHandler::cGSEntry* pEntry = apHandler->GetEntry(alIdx);
-		pEntry->SetVal(mfVal);
-		pEntry->SetDest(mfDest);
-		pEntry->SetSpeed(mfSpeed);
-		pEntry->SetTypes(mTypes);
-		pEntry->SetDestroyAtDest(mbDestroyAtDest);
-	}
-	else
-	{
-		apHandler->DestroyEntry(alIdx);
-	}
-}
+static_assert(sizeof(cMultipleSettingsHandler::cGSEntry) == 20, "GsEntry in rust/src/luxsave/records.rs");
 
 //-----------------------------------------------------------------------
 
@@ -372,10 +276,10 @@ int cLuxEffectHandler_SaveData::Ga6Op(void *apEnv, unsigned alOp, int alA, int a
 		e.mpEntry = pMulHandler->GetEntry(alB, false);
 		return e.mpEntry != NULL;
 	case eOhplGa6Op_EffectEntryFrom:
-		vMul[alB].FromEntry(e.mpEntry);
+		ohpl_sv_sound_mul_from(&vMul[alB], e.mpEntry);
 		return 0;
 	case eOhplGa6Op_EffectEntryInactive:
-		vMul[alB].FromEntry(NULL);
+		ohpl_sv_sound_mul_from(&vMul[alB], NULL);
 		return 0;
 	case eOhplGa6Op_EffectToBase:
 		{
@@ -442,8 +346,10 @@ int cLuxEffectHandler_SaveData::Ga6Op(void *apEnv, unsigned alOp, int alA, int a
 	case eOhplGa6Op_EffectEntryActive:
 		return vMul[alB].mbActive;
 	case eOhplGa6Op_EffectEntryApply:
+		ohpl_sv_sound_mul_to(&vMul[alB], pMulHandler->GetEntry(alB));
+		return 0;
 	case eOhplGa6Op_EffectEntryDestroy:
-		vMul[alB].ToEntry(alB, pMulHandler);
+		pMulHandler->DestroyEntry(alB);
 		return 0;
 	}
 	return 0;

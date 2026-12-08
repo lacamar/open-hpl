@@ -57,7 +57,6 @@ walkers! {
     ohpl_ga6_effects_to => engine::effects_to,
     ohpl_ga6_music_from => game::music_from,
     ohpl_ga6_music_to => game::music_to,
-    ohpl_ga6_insanity_to => game::insanity_to,
     ohpl_ga6_inventory_to => game::inventory_to,
     ohpl_ga6_hands_from => game::hands_from,
     ohpl_ga6_hands_to => game::hands_to,

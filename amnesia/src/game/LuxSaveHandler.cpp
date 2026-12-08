@@ -293,7 +293,7 @@ long long LoadStep(SaveHost *h, long long alStep)
 		apSave->mMusicHandler.ToMusicHandler(pCurrentMap, gpBase->mpMusicHandler);
 		apSave->mEffectHandler.ToEffectHandler(pCurrentMap, gpBase->mpEffectHandler);
 		apSave->mGlobalDataHandler.ToGlobalDataHandler(pCurrentMap, gpBase->mpGlobalDataHandler);
-		apSave->mInsanityHandler.ToInsanityHandler(pCurrentMap, gpBase->mpInsanityHandler);
+		ohpl_sv_insanity_to(cSerializeClass::GetHost(), &apSave->mInsanityHandler, gpBase->mpInsanityHandler->GetHandle());
 		apSave->mLoadScreenHandler.ToLoadScreenHandler(pCurrentMap, gpBase->mpLoadScreenHandler);
 		break;
 	}
@@ -452,7 +452,7 @@ cLuxSaveGame_SaveData *cLuxSaveHandler::CreateSaveGameData()
 	pSave->mEffectHandler.FromEffectHandler(gpBase->mpEffectHandler);
 	pSave->mGlobalDataHandler.FromGlobalDataHandler(gpBase->mpGlobalDataHandler);
 	pSave->mHintHandler.FromHintHandler(gpBase->mpHintHandler);
-	pSave->mInsanityHandler.FromInsanityHandler(gpBase->mpInsanityHandler);
+	ohpl_sv_insanity_from(cSerializeClass::GetHost(), &pSave->mInsanityHandler, gpBase->mpInsanityHandler->GetHandle());
 	pSave->mLoadScreenHandler.FromLoadScreenHandler(gpBase->mpLoadScreenHandler);
 
 	return pSave;

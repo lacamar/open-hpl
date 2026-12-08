@@ -84,11 +84,6 @@ class cLuxInsanityHandler_SaveData : public iSerializable
 {
    kSerializableClassInit(cLuxInsanityHandler_SaveData)
 public:
-	void FromInsanityHandler(cLuxInsanityHandler *apData);
-	void ToInsanityHandler(cLuxMap *apMap, cLuxInsanityHandler *apData);
-
-	int Ga6Op(void *apEnv, unsigned alOp, int alA, int alB);
-	
 	float mfNewEventCount;
 	cContainerVec<cLuxInsanityHandler_Event_SaveData> mvEvents;
 	cContainerVec<cLuxInsanityHandler_Set_SaveData> mvDisabledSets;
@@ -134,9 +129,6 @@ class cLuxEffectHandler_SoundMul_SaveData : public iSerializable
 {
 	kSerializableClassInit(cLuxEffectHandler_SoundMul_SaveData)
 public:
-	void FromEntry(cMultipleSettingsHandler::cGSEntry* apEntry);
-	void ToEntry(int alIdx, cSoundSettings *apHandler);
-	
 	bool mbActive;
 	float mfVal;
 	float mfDest;
