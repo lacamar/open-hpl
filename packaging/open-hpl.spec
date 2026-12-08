@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.42
+Version:        1.4.43
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,9 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.43-1
+- MSH cycle 2: the msh/collada/assimp loaders build skeleton bones in the Rust skeleton. The bone host
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.42-1
 - cSurfaceData strings and impact data Rust-owned (923634a)
 - Log split already on master (fcdbba5)
