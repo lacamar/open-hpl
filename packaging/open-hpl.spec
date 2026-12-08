@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.41
+Version:        1.4.42
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,13 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.42-1
+- cSurfaceData strings and impact data Rust-owned (923634a)
+- Log split already on master (fcdbba5)
+- physics classes moved to beads 22.144-22.148
+- just lint and just test pass
+- no quick-gate result
+
 * Mon Dec 07 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.41-1
 - HplMap log/warning/error/phase/set_fog/set_skybox callbacks in Rust with optional hooks
 - OnPhase deleted
