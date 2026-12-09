@@ -1,17 +1,7 @@
 //! C ABI for `resmgr.rs`, mirrored in `HPL2/core/include/resources/RustResMgr.h`.
 
 use crate::resmgr::{self, CustomMap};
-use crate::string_ffi::{Sink, emit, units};
-use std::ffi::c_void;
-
-#[repr(C)]
-pub struct RmOut {
-    ctx: *mut c_void,
-    name: Sink<u8>,
-    path: Sink<u32>,
-    item: Sink<u32>,
-    res: *mut c_void,
-}
+use crate::string_ffi::units;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ohpl_rm_custom_new() -> *mut CustomMap {
@@ -87,28 +77,4 @@ pub unsafe extern "C" fn ohpl_rm_world_decal_vertices(
         }
     }
     true
-}
-
-/// `out.path` is the file path; `out.item` each directory prefix to create, shortest first.
-///
-/// # Safety
-/// Pointers valid for their lengths; `out` valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_rm_cache_file(
-    home: *const u32,
-    hn: usize,
-    file: *const u32,
-    fnn: usize,
-    ext: *const u32,
-    en: usize,
-    out: *mut RmOut,
-) {
-    // SAFETY: caller contract.
-    unsafe {
-        let (p, dirs) = resmgr::cache_file(units(home, hn), units(file, fnn), units(ext, en));
-        emit((*out).path, (*out).ctx, &p);
-        for d in dirs {
-            emit((*out).item, (*out).ctx, p.get(..d).unwrap_or_default());
-        }
-    }
 }

@@ -71,6 +71,7 @@ namespace hpl {
 	cResources::cResources(iLowLevelResources *apLowLevelResources,iLowLevelGraphics *apLowLevelGraphics)
 		: iUpdateable("Resources"), mpRs(NULL), mpInit(NULL)
 	{
+		static_assert(offsetof(cResources, mpRs) == 40 && offsetof(cResources, mpInit) == 48 && offsetof(cResources, mpFileSearcher) == 80, "rust/src/resources/h4_ffi.rs");
 		mpLowLevelResources = apLowLevelResources;
 		mpLowLevelGraphics = apLowLevelGraphics;
 
@@ -80,29 +81,9 @@ namespace hpl {
 		H4Setup();
 	}
 
-	//-----------------------------------------------------------------------
-
-	tWString cResources::GetCacheFile(const tWString& asFile, const tWString& asExt)
-	{
-		tWString sHome = cPlatform::GetSystemSpecialPath(eSystemPath_XDGCacheHome);
-		cRmOut out;
-		ohpl_rm_cache_file(reinterpret_cast<const uint32_t*>(sHome.data()), sHome.size(), reinterpret_cast<const uint32_t*>(asFile.data()), asFile.size(),
-							reinterpret_cast<const uint32_t*>(asExt.data()), asExt.size(), out.raw());
-		for(const tWString& sDir : out.mvItems)
-		{
-			if(cPlatform::FolderExists(sDir) == false) cPlatform::CreateFolder(sDir);
-		}
-		return out.msPath;
-	}
-
-	//-----------------------------------------------------------------------
-
 	cResources::~cResources()
 	{
-		DumpManagers("end");
-		ohpl_h4_res_shutdown(mpRs);
-		ohpl_h4_res_free(mpRs);
-		mpRs = NULL;
+		Destroy();
 	}
 
 	//-----------------------------------------------------------------------
@@ -113,41 +94,6 @@ namespace hpl {
 	// PUBLIC METHODS
 	//////////////////////////////////////////////////////////////////////////
 	
-	//-----------------------------------------------------------------------
-
-	void cResources::Init(	cGraphics* apGraphics,cSystem *apSystem, cSound* apSound, cScene *apScene,
-							cGui *apGui, cPhysics *apPhysics)
-	{
-		cInitArgs args = { apGraphics, apSystem, apSound, apScene, apGui, apPhysics };
-		mpInit = &args;
-		ohpl_h4_res_init(mpRs);
-		mpInit = NULL;
-	}
-	
-	//-----------------------------------------------------------------------
-
-	void cResources::DumpManagers(const char *apWhen)
-	{
-		iResourceManager *vMgrs[] = {mpTextureManager, mpMaterialManager, mpMeshManager, mpAnimationManager, mpSoundManager, mpSoundEntityManager, mpFontManager, mpImageManager, mpGpuShaderManager, mpScriptManager, mpVideoManager, mpEntFileManager, mpParticleManager};
-		for(iResourceManager *pMgr : vMgrs) if(pMgr) pMgr->DumpState(apWhen);
-	}
-
-	void cResources::Update(float afTimeStep)
-	{
-		static int slFrames = 0;
-		if(++slFrames == 600) DumpManagers("frame600");
-		int32_t lBits;
-		memcpy(&lBits, &afTimeStep, sizeof(lBits));
-		ohpl_h4_res_update(mpRs, lBits);
-	}
-
-	//-----------------------------------------------------------------------
-
-	cFileSearcher* cResources::GetFileSearcher()
-	{
-		return mpFileSearcher;
-	}
-
 	//-----------------------------------------------------------------------
 
 	/**
@@ -367,6 +313,7 @@ namespace hpl {
 				break;
 			}
 			case OHPL_H4W_HAS_LANGUAGE: return p->mpLanguageFile != NULL;
+			case OHPL_H4W_DUMP_MANAGER: static_cast<iResourceManager*>(apObj)->DumpState(reinterpret_cast<const char*>(alArg)); break;
 			}
 			return 0;
 		};

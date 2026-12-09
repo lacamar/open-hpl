@@ -24,7 +24,7 @@ enum OhplH4What
 	OHPL_H4W_TEXTURE, OHPL_H4W_MATERIAL, OHPL_H4W_MESH, OHPL_H4W_SOUND_ENTITY, OHPL_H4W_ANIMATION, OHPL_H4W_VIDEO,
 	OHPL_H4W_ENT_FILE, OHPL_H4W_FILE_SEARCHER, OHPL_H4W_LANGUAGE, OHPL_H4W_XML_DOC, OHPL_H4W_BIN_BUFFER,
 	OHPL_H4W_ENTITY_LOADER, OHPL_H4W_AREA_LOADER, OHPL_H4W_LOADERS_ADD, OHPL_H4W_LOW_LEVEL_SYSTEM,
-	OHPL_H4W_UPDATE_MANAGER, OHPL_H4W_HAS_LANGUAGE
+	OHPL_H4W_UPDATE_MANAGER, OHPL_H4W_HAS_LANGUAGE, OHPL_H4W_DUMP_MANAGER
 };
 
 struct OhplH4HandlerOps
@@ -52,10 +52,6 @@ extern "C" {
 	void* ohpl_h4_handler_run(const OhplLoaderTable*, const OhplH4HandlerOps*, int32_t what, const uint32_t* file, size_t n, int64_t a, void* b);
 
 	OhplH4Res* ohpl_h4_res_new(const OhplH4ResOps*);
-	void ohpl_h4_res_free(OhplH4Res*);
-	void ohpl_h4_res_init(OhplH4Res*);
-	void ohpl_h4_res_update(const OhplH4Res*, int64_t dtBits);
-	void ohpl_h4_res_shutdown(OhplH4Res*);
 	bool ohpl_h4_res_add_dir(const OhplH4Res*, const uint32_t* dir, size_t dn, bool sub, const uint8_t* mask, size_t mn);
 	void ohpl_h4_res_clear_dirs(const OhplH4Res*);
 	void ohpl_h4_res_add_loader(OhplH4Res*, bool area, const uint8_t* name, size_t n, void* loader, bool setDefault);

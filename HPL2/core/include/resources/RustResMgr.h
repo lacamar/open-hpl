@@ -21,15 +21,6 @@ struct OhplRmBytes
 	size_t n;
 };
 
-struct OhplRmOut
-{
-	void* ctx;
-	void (*name)(void*, const uint8_t*, size_t);
-	void (*path)(void*, const uint32_t*, size_t);
-	void (*item)(void*, const uint32_t*, size_t);
-	void* res;
-};
-
 extern "C" {
 
 	OhplRmCustom* ohpl_rm_custom_new();
@@ -40,8 +31,6 @@ extern "C" {
 	bool ohpl_rm_mat_anisotropy_accepted(float x, int32_t caps, int32_t max, float current);
 
 	bool ohpl_rm_world_decal_vertices(const float* const* arrays, const size_t* lens, size_t verts, float* out);
-
-	void ohpl_rm_cache_file(const uint32_t* home, size_t hn, const uint32_t* file, size_t fn, const uint32_t* ext, size_t en, OhplRmOut*);
 }
 
 #ifndef RM_STR
@@ -64,31 +53,6 @@ namespace hpl {
 		size_t size() const { return mvBytes.size(); }
 	private:
 		std::vector<OhplRmBytes> mvBytes;
-	};
-
-	// Receives the strings, items and resource Rust sends back.
-	class cRmOut
-	{
-	public:
-		cRmOut()
-		{
-			mRaw.ctx = this;
-			mRaw.name = [](void* c, const uint8_t* p, size_t n){ static_cast<cRmOut*>(c)->msName.assign(reinterpret_cast<const char*>(p), n); };
-			mRaw.path = [](void* c, const uint32_t* p, size_t n){ static_cast<cRmOut*>(c)->msPath.assign(reinterpret_cast<const wchar_t*>(p), n); };
-			mRaw.item = [](void* c, const uint32_t* p, size_t n){ static_cast<cRmOut*>(c)->mvItems.emplace_back(reinterpret_cast<const wchar_t*>(p), n); };
-			mRaw.res = NULL;
-		}
-		cRmOut(const cRmOut&) = delete;
-		cRmOut& operator=(const cRmOut&) = delete;
-
-		OhplRmOut* raw() { return &mRaw; }
-		iResourceBase* Res() const { return static_cast<iResourceBase*>(mRaw.res); }
-
-		tString msName;
-		tWString msPath;
-		std::vector<tWString> mvItems;
-	private:
-		OhplRmOut mRaw;
 	};
 }
 

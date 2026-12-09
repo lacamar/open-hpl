@@ -248,6 +248,7 @@ namespace hpl {
 	private:
 		struct cInitArgs { cGraphics *mpGraphics; cSystem *mpSystem; cSound *mpSound; cScene *mpScene; cGui *mpGui; cPhysics *mpPhysics; };
 		void H4Setup();
+		void Destroy();
 		OhplH4Res *mpRs;
 		cInitArgs *mpInit;
 		iLowLevelResources *mpLowLevelResources;

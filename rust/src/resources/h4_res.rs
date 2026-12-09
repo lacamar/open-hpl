@@ -8,7 +8,8 @@ use super::h3_ops::{ERROR, LOG, LOG_CREATE_AND_DELETE, Str, WARNING, WStr};
 use crate::resmgr::{self, LoaderMap};
 use crate::string;
 use crate::string_ffi::units;
-use std::ffi::c_void;
+use std::cell::Cell;
+use std::ffi::{CStr, c_void};
 use std::sync::atomic::Ordering;
 
 /// Create/destroy kinds (`ResOps::create`, `ResOps::destroy`).
@@ -38,6 +39,7 @@ pub mod w {
     pub const LOW_LEVEL_SYSTEM: i32 = 24;
     pub const UPDATE_MANAGER: i32 = 25;
     pub const HAS_LANGUAGE: i32 = 26;
+    pub const DUMP_MANAGER: i32 = 27;
 }
 
 #[repr(C)]
@@ -60,6 +62,7 @@ pub type EachDir = unsafe extern "C" fn(*mut c_void, Str, bool);
 pub struct Res {
     ops: ResOps,
     managers: Vec<usize>,
+    created: Vec<(i32, usize)>,
     entity: LoaderMap,
     area: LoaderMap,
     docs: Vec<usize>,
@@ -70,6 +73,26 @@ fn ptr(p: usize) -> *mut c_void {
     std::ptr::with_exposed_provenance_mut(p)
 }
 
+const DUMP_ORDER: [i32; 13] = [
+    w::TEXTURE,
+    w::MATERIAL,
+    w::MESH,
+    w::ANIMATION,
+    w::SOUND,
+    w::SOUND_ENTITY,
+    w::FONT,
+    w::IMAGE,
+    w::GPU_SHADER,
+    w::SCRIPT,
+    w::VIDEO,
+    w::ENT_FILE,
+    w::PARTICLE,
+];
+
+thread_local! {
+    static FRAMES: Cell<u32> = const { Cell::new(0) };
+}
+
 const RULE: &[u8] = b"--------------------------------------------------------\n";
 
 impl Res {
@@ -77,6 +100,7 @@ impl Res {
         Self {
             ops,
             managers: Vec::new(),
+            created: Vec::new(),
             entity: LoaderMap::default(),
             area: LoaderMap::default(),
             docs: Vec::new(),
@@ -132,6 +156,7 @@ impl Res {
         let mut particle = 0;
         for what in w::IMAGE..=w::ENT_FILE {
             let m = self.create(what, &[]).expose_provenance();
+            self.created.push((what, m));
             if what == w::PARTICLE {
                 particle = m;
             }
@@ -147,7 +172,21 @@ impl Res {
         );
     }
 
+    pub fn dump_managers(&self, when: &CStr) {
+        let arg = i64::try_from(when.as_ptr().expose_provenance()).unwrap_or_default();
+        for what in DUMP_ORDER {
+            if let Some(&(_, m)) = self.created.iter().find(|&&(k, m)| k == what && m != 0) {
+                self.call(w::DUMP_MANAGER, ptr(m), arg);
+            }
+        }
+    }
+
     pub fn update(&self, dt_bits: i64) {
+        let frames = FRAMES.get() + 1;
+        FRAMES.set(frames);
+        if frames == 600 {
+            self.dump_managers(c"frame600");
+        }
         for &m in &self.managers {
             self.call(w::UPDATE_MANAGER, ptr(m), dt_bits);
         }
@@ -197,6 +236,7 @@ impl Res {
             self.destroy(w::LANGUAGE, std::ptr::null_mut());
         }
         self.managers.clear();
+        self.created.clear();
         self.log(
             LOG,
             b"--------------------------------------------------------\n\n",

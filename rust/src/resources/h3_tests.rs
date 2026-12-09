@@ -396,10 +396,19 @@ fn res_ops(m: &mut Mock) -> ResOps {
             mock(ctx).log.push(format!("destroy:{what}"));
         }
     }
-    unsafe extern "C" fn call(ctx: *mut c_void, what: i32, obj: *mut c_void, _: i64) -> i64 {
-        // SAFETY: test host.
+    unsafe extern "C" fn call(ctx: *mut c_void, what: i32, obj: *mut c_void, arg: i64) -> i64 {
         unsafe {
             mock(ctx).log.push(format!("call:{what}:{}", obj.addr()));
+            if what == h4_res::w::DUMP_MANAGER {
+                let when =
+                    std::ffi::CStr::from_ptr(std::ptr::with_exposed_provenance(arg as usize));
+                mock(ctx)
+                    .log
+                    .push(format!("dump:{}:{}", obj.addr(), when.to_string_lossy()));
+            }
+            if what == h4_res::w::UPDATE_MANAGER {
+                mock(ctx).log.push(format!("bits:{arg}"));
+            }
         }
         i64::from(what == h4_res::w::HAS_LANGUAGE)
     }
@@ -455,6 +464,89 @@ fn resources_init_keeps_the_sound_slot_as_particle_manager() {
         .collect();
     assert_eq!(destroys.first().map(|s| s.as_str()), Some("destroy:8"));
     assert!(host.log.iter().any(|l| l == "destroy:18"));
+}
+
+unsafe extern "C" {
+    #[link_name = "_ZN3hpl10cResources4InitEPNS_9cGraphicsEPNS_7cSystemEPNS_6cSoundEPNS_6cSceneEPNS_4cGuiEPNS_8cPhysicsE"]
+    fn cres_init(
+        this: *mut usize,
+        g: *mut c_void,
+        s: *mut c_void,
+        snd: *mut c_void,
+        sc: *mut c_void,
+        gui: *mut c_void,
+        ph: *mut c_void,
+    );
+    #[link_name = "_ZN3hpl10cResources6UpdateEf"]
+    fn cres_update(this: *mut usize, dt: f32);
+    #[link_name = "_ZN3hpl10cResources12DumpManagersEPKc"]
+    fn cres_dump(this: *mut usize, when: *const std::ffi::c_char);
+    #[link_name = "_ZN3hpl10cResources15GetFileSearcherEv"]
+    fn cres_file_searcher(this: *mut usize) -> usize;
+    #[link_name = "_ZN3hpl10cResources7DestroyEv"]
+    fn cres_destroy(this: *mut usize);
+}
+
+fn dumps(log: &[String]) -> Vec<String> {
+    log.iter()
+        .filter(|l| l.starts_with("dump:"))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn cresources_exports_drive_res_through_the_asserted_offsets() {
+    let run = || {
+        let mut host = host();
+        let ops = res_ops(&mut host);
+        let mut obj = [0usize; 12];
+        obj[5] = Box::into_raw(Box::new(Res::new(ops))).expose_provenance();
+        obj[6] = 7;
+        obj[10] = 0xF5;
+        let this = obj.as_mut_ptr();
+        let null = std::ptr::null_mut();
+        unsafe {
+            cres_dump(this, c"early".as_ptr());
+            assert!(dumps(&host.log).is_empty());
+            cres_init(this, null, null, null, null, null, null);
+            assert_eq!(obj[6], 0);
+            assert!(
+                host.log
+                    .iter()
+                    .any(|l| l.starts_with("0:Initializing Resources Module"))
+            );
+            assert_eq!(cres_file_searcher(this), 0xF5);
+            for _ in 0..599 {
+                cres_update(this, 0.5);
+            }
+            assert!(dumps(&host.log).is_empty());
+            assert!(
+                host.log
+                    .iter()
+                    .any(|l| *l == format!("bits:{}", 0.5f32.to_bits()))
+            );
+            cres_update(this, 0.5);
+            let order: Vec<String> = [10, 11, 12, 14, 7, 13, 8, 4, 5, 9, 15, 16, 6]
+                .iter()
+                .map(|w| format!("dump:{}:frame600", 100 + w))
+                .collect();
+            assert_eq!(dumps(&host.log), order);
+            cres_update(this, 0.5);
+            assert_eq!(dumps(&host.log).len(), 13);
+            cres_destroy(this);
+        }
+        assert_eq!(obj[5], 0);
+        let end = dumps(&host.log);
+        assert!(end.iter().skip(13).all(|l| l.ends_with(":end")));
+        assert_eq!(end.len(), 26);
+        let first_end = host.log.iter().position(|l| l.ends_with(":end"));
+        let exit = host
+            .log
+            .iter()
+            .position(|l| l.starts_with("0:Exiting Resources Module"));
+        assert!(first_end < exit);
+    };
+    assert!(std::thread::spawn(run).join().is_ok());
 }
 
 #[test]

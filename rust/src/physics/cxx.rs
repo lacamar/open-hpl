@@ -16,6 +16,10 @@ impl CxxStr {
         // SAFETY: caller contract.
         unsafe { std::slice::from_raw_parts((*this).p, (*this).n) }
     }
+
+    pub(crate) unsafe fn wide<'a>(this: *const CxxStr) -> &'a [u32] {
+        unsafe { std::slice::from_raw_parts((*this).p.cast(), (*this).n) }
+    }
 }
 
 /// # Safety
