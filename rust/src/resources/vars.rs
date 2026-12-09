@@ -2,10 +2,9 @@
 
 use crate::physics::cxx::{CxxStr, cxx, ptr_member};
 use crate::string;
-use crate::string_ffi::{Sink, emit, units};
 use crate::types::{Color, Vector2f, Vector3f};
 use std::collections::BTreeMap;
-use std::ffi::c_void;
+use std::ffi::{CStr, c_char};
 
 #[derive(Default, Clone)]
 pub struct Vars(BTreeMap<Vec<u8>, Vec<u8>>);
@@ -82,69 +81,120 @@ impl Vars {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_h2_vars_new() -> *mut Vars {
-    Box::into_raw(Box::default())
+const VARS_OFFSET: usize = 0;
+const SCRATCH_OFFSET: usize = 8;
+const XML_CHILDREN_OFFSET: usize = 56;
+const LIST_VALUE_OFFSET: usize = 16;
+
+#[cfg_attr(test, link(name = "stdc++"))]
+unsafe extern "C" {
+    #[link_name = "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEC1EPKcmRKS3_"]
+    fn string_construct(s: *mut CxxStr, p: *const u8, n: usize, alloc: *const u8);
+    #[link_name = "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEED1Ev"]
+    fn string_destroy(s: *mut CxxStr);
+    #[link_name = "_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE6assignEPKcm"]
+    fn string_assign(s: *mut CxxStr, p: *const u8, n: usize) -> *mut CxxStr;
+    #[link_name = "_ZN3hpl8iXmlNode9ToElementEv"]
+    fn xml_to_element(node: *const u8) -> *const u8;
+    #[link_name = "_ZN3hpl11cXmlElement12GetAttributeERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE"]
+    fn xml_attribute(el: *const u8, name: *const CxxStr) -> *const c_char;
 }
 
-/// # Safety
-/// `v` comes from `ohpl_h2_vars_new` or `ohpl_h2_vars_clone` and is not used afterwards.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_free(v: *mut Vars) {
-    // SAFETY: caller contract.
-    drop(unsafe { Box::from_raw(v) });
+unsafe fn string_init(s: *mut CxxStr, b: &[u8]) {
+    unsafe { string_construct(s, b.as_ptr(), b.len(), b.as_ptr()) }
 }
 
-/// # Safety
-/// `v` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_clone(v: *const Vars) -> *mut Vars {
-    // SAFETY: caller contract.
-    Box::into_raw(Box::new(unsafe { &*v }.clone()))
+unsafe fn scratch(this: *const u8) -> *mut CxxStr {
+    unsafe { this.add(SCRATCH_OFFSET).cast_mut().cast() }
 }
 
-/// # Safety
-/// `v` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_clear(v: *mut Vars) {
-    // SAFETY: caller contract.
-    unsafe { &mut *v }.clear();
-}
-
-/// # Safety
-/// `v` live; pointers valid for their lengths.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_insert(
-    v: *mut Vars,
-    n: *const u8,
-    nn: usize,
-    val: *const u8,
-    vn: usize,
-) {
-    // SAFETY: caller contract.
-    unsafe { (&mut *v).insert(units(n, nn), units(val, vn)) }
-}
-
-/// # Safety
-/// `v` live; pointers valid for their lengths; `sink` accepts `ctx`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_get(
-    v: *const Vars,
-    n: *const u8,
-    nn: usize,
-    sink: Sink<u8>,
-    ctx: *mut c_void,
-) -> bool {
-    // SAFETY: caller contract.
+unsafe fn construct(this: *mut u8, v: Vars) {
     unsafe {
-        (&*v).get(units(n, nn)).is_some_and(|s| {
-            emit(sink, ctx, s);
-            true
-        })
+        this.add(VARS_OFFSET)
+            .cast::<*mut Vars>()
+            .write(Box::into_raw(Box::new(v)));
+        string_init(scratch(this), b"");
     }
 }
 
-const VARS_OFFSET: usize = 0;
+unsafe fn construct_default(this: *mut u8) {
+    unsafe { construct(this, Vars::default()) }
+}
+
+unsafe fn construct_copy(this: *mut u8, other: *const u8) {
+    unsafe { construct(this, vars(other).clone()) }
+}
+
+unsafe fn destroy(this: *mut u8) {
+    unsafe {
+        drop(Box::from_raw(*this.add(VARS_OFFSET).cast::<*mut Vars>()));
+        string_destroy(scratch(this));
+    }
+}
+
+macro_rules! export {
+    ($($sym:literal => $imp:ident($($a:ident: $t:ty),*);)*) => {$(
+        const _: () = {
+            #[unsafe(export_name = $sym)]
+            unsafe extern "C" fn shim($($a: $t),*) {
+                unsafe { $imp($($a),*) }
+            }
+        };
+    )*};
+}
+
+export! {
+    "_ZN3hpl19cResourceVarsObjectC1Ev" => construct_default(this: *mut u8);
+    "_ZN3hpl19cResourceVarsObjectC2Ev" => construct_default(this: *mut u8);
+    "_ZN3hpl19cResourceVarsObjectC1ERKS0_" => construct_copy(this: *mut u8, other: *const u8);
+    "_ZN3hpl19cResourceVarsObjectC2ERKS0_" => construct_copy(this: *mut u8, other: *const u8);
+    "_ZN3hpl19cResourceVarsObjectD1Ev" => destroy(this: *mut u8);
+    "_ZN3hpl19cResourceVarsObjectD2Ev" => destroy(this: *mut u8);
+}
+
+unsafe fn attribute<'a>(el: *const u8, key: *const CxxStr) -> &'a [u8] {
+    unsafe {
+        let p = xml_attribute(el, key);
+        if p.is_null() {
+            &[]
+        } else {
+            CStr::from_ptr(p).to_bytes()
+        }
+    }
+}
+
+unsafe fn load_variables(v: &mut Vars, root: *const u8) {
+    let mut key_name = [0usize; 4];
+    let mut key_value = [0usize; 4];
+    unsafe {
+        string_init(key_name.as_mut_ptr().cast(), b"Name");
+        string_init(key_value.as_mut_ptr().cast(), b"Value");
+        v.clear();
+        let head = root.add(XML_CHILDREN_OFFSET);
+        let mut node = *head.cast::<*const u8>();
+        while node != head {
+            let el = xml_to_element(*node.add(LIST_VALUE_OFFSET).cast::<*const u8>());
+            v.insert(
+                attribute(el, key_name.as_ptr().cast()),
+                attribute(el, key_value.as_ptr().cast()),
+            );
+            node = *node.cast::<*const u8>();
+        }
+        string_destroy(key_name.as_mut_ptr().cast());
+        string_destroy(key_value.as_mut_ptr().cast());
+    }
+}
+
+unsafe fn user_variable(this: *const u8, v: &Vars, n: *const CxxStr) -> *mut CxxStr {
+    let found = unsafe { v.get(name(n)) };
+    let value = found.unwrap_or_default();
+    unsafe { string_assign(scratch(this), value.as_ptr(), value.len()) };
+    if found.is_some() {
+        unsafe { scratch(this) }
+    } else {
+        std::ptr::null_mut()
+    }
+}
 
 unsafe fn vars<'a>(this: *const u8) -> &'a mut Vars {
     unsafe { ptr_member(this, VARS_OFFSET) }
@@ -164,6 +214,14 @@ fn floats_or<const N: usize>(v: &Vars, n: &[u8], default: [f32; N]) -> [f32; N] 
 }
 
 cxx! { vars;
+    "_ZN3hpl19cResourceVarsObjectaSERKS0_" assign[this, v](other: *const u8) -> *const u8 => {
+        if this != other {
+            *v = vars(other).clone();
+        }
+        this
+    };
+    "_ZN3hpl19cResourceVarsObject13LoadVariablesEPNS_11cXmlElementE" load_variables_shim[this, v](root: *const u8) => load_variables(v, root);
+    "_ZN3hpl19cResourceVarsObject15GetUserVariableERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE" get_user_variable[this, v](n: *const CxxStr) -> *mut CxxStr => user_variable(this, v, n);
     "_ZN3hpl19cResourceVarsObject15SetUserVariableERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_" set_user_variable[this, v](n: *const CxxStr, x: *const CxxStr) => v.set(name(n), CxxStr::bytes(x));
     "_ZN3hpl19cResourceVarsObject12AddVarStringERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_" add_var_string[this, v](n: *const CxxStr, x: *const CxxStr) => v.set(name(n), CxxStr::bytes(x));
     "_ZN3hpl19cResourceVarsObject10AddVarBoolERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEb" add_var_bool[this, v](n: *const CxxStr, x: bool) => v.add_bool(name(n), x);
@@ -180,6 +238,18 @@ cxx! { vars;
         let [r, g, b, a] = floats_or(v, name(n), [d.r, d.g, d.b, d.a]);
         Color { r, g, b, a }
     };
+}
+
+unsafe extern "C" fn get_var_string(
+    this: *const u8,
+    n: *const CxxStr,
+    d: *const CxxStr,
+    out: *mut CxxStr,
+) -> *mut CxxStr {
+    unsafe {
+        string_init(out, vars(this).get(name(n)).unwrap_or(CxxStr::bytes(d)));
+    }
+    out
 }
 
 unsafe extern "C" fn get_var_vector2f(
@@ -228,6 +298,7 @@ macro_rules! sret {
 sret! {
     "_ZN3hpl19cResourceVarsObject14GetVarVector2fERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKNS_8cVector2IfEE" => get_var_vector2f as get_var_vector2f_sret;
     "_ZN3hpl19cResourceVarsObject14GetVarVector3fERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKNS_8cVector3IfEE" => get_var_vector3f as get_var_vector3f_sret;
+    "_ZN3hpl19cResourceVarsObject12GetVarStringERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_" => get_var_string as get_var_string_sret;
 }
 
 #[cfg(test)]

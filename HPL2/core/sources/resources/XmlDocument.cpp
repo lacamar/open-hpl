@@ -35,6 +35,7 @@ namespace hpl {
 
 	iXmlNode::iXmlNode(eXmlNodeType aType, iXmlNode *apParent, const tString& asValue)
 	{
+		static_assert(offsetof(iXmlNode, mlstChildren) == 56, "rust/src/resources/vars.rs XML_CHILDREN_OFFSET");
 		mType = aType;
 		msValue = asValue;	
 		mpParent = apParent;

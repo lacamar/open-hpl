@@ -107,71 +107,7 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 	
-	//////////////////////////////////////////////////////////////////////////
-	// MAP DATA VARS OBJECT
-	//////////////////////////////////////////////////////////////////////////
-
-	//-----------------------------------------------------------------------
-
-
-	cResourceVarsObject::cResourceVarsObject() : mpVarsRs(ohpl_h2_vars_new())
-	{
-		static_assert(offsetof(cResourceVarsObject, mpVarsRs) == 0 && sizeof(tString) == 32, "rust/src/resources/vars.rs VARS_OFFSET, CxxStr");
-	}
-
-	cResourceVarsObject::cResourceVarsObject(const cResourceVarsObject &aOther) : mpVarsRs(ohpl_h2_vars_clone(aOther.mpVarsRs))
-	{
-	}
-
-	cResourceVarsObject& cResourceVarsObject::operator=(const cResourceVarsObject &aOther)
-	{
-		if(this == &aOther) return *this;
-		ohpl_h2_vars_free(mpVarsRs);
-		mpVarsRs = ohpl_h2_vars_clone(aOther.mpVarsRs);
-		return *this;
-	}
-
-	cResourceVarsObject::~cResourceVarsObject()
-	{
-		ohpl_h2_vars_free(mpVarsRs);
-	}
-
-	void cResourceVarsObject::LoadVariables(cXmlElement *apRootElem)
-	{
-		ohpl_h2_vars_clear(mpVarsRs);
-
-		////////////////////
-		//Iterate variables and add them to map.
-		cXmlNodeListIterator varIt = apRootElem->GetChildIterator();
-		while(varIt.HasNext())
-		{
-			cXmlElement *pVarElem = varIt.Next()->ToElement();
-
-			tString sName = pVarElem->GetAttributeString("Name");
-			tString sValue = pVarElem->GetAttributeString("Value");
-
-			ohpl_h2_vars_insert(mpVarsRs, RM_STR(sName), RM_STR(sValue));
-		}
-	}
-
-	//-----------------------------------------------------------------------
-
-	tString* cResourceVarsObject::GetUserVariable(const tString& asName)
-	{
-		msVarScratch.clear();
-		if(ohpl_h2_vars_get(mpVarsRs, RM_STR(asName), [](void *c, const uint8_t *p, size_t n){ static_cast<tString*>(c)->assign(reinterpret_cast<const char*>(p), n); }, &msVarScratch) == false) return NULL;
-		return &msVarScratch;
-	}
-	//-----------------------------------------------------------------------
-
-	tString cResourceVarsObject::GetVarString(const tString& asName, const tString& asDefault)
-	{
-		tString sRsVal;
-		return ohpl_h2_vars_get(mpVarsRs, RM_STR(asName), [](void *c, const uint8_t *p, size_t n){ static_cast<tString*>(c)->assign(reinterpret_cast<const char*>(p), n); }, &sRsVal) ? sRsVal : asDefault;
-	}
-
-	//-----------------------------------------------------------------------
-	
+	static_assert(sizeof(cResourceVarsObject) == 40 && sizeof(tString) == 32, "rust/src/resources/vars.rs VARS_OFFSET, SCRATCH_OFFSET, CxxStr");
 
 	//////////////////////////////////////////////////////////////////////////
 	// PUBLIC METHODS

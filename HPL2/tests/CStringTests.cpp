@@ -14,6 +14,7 @@
 #include "math/MathTypes.h"
 #include "system/String.h"
 #include "resources/Resources.h"
+#include "resources/XmlDocument.h"
 #include "graphics/Color.h"
 
 using namespace hpl;
@@ -190,6 +191,32 @@ static void TestResourceVars()
 	CHECK(vars.GetVarInt("missing", 9) == 9);
 	CHECK(vars.GetVarFloat("missing", 2.5f) == 2.5f);
 	CHECK(!vars.GetVarBool("missing", false));
+	CHECK_EQ_STR(vars.GetVarString("missing", "a long default string past sso"), "a long default string past sso");
+
+	CHECK(vars.GetUserVariable("missing") == NULL);
+	tString *pUser = vars.GetUserVariable("u");
+	CHECK(pUser != NULL && *pUser == "4");
+
+	cResourceVarsObject copy(vars);
+	vars.SetUserVariable("u", "5");
+	CHECK(copy.GetVarInt("u", 0) == 4);
+	copy = vars;
+	cResourceVarsObject &self = copy;
+	copy = self;
+	CHECK(copy.GetVarInt("u", 0) == 5);
+
+	cXmlElement root("Vars", NULL);
+	cXmlElement *pFirst = root.CreateChildElement("Var");
+	pFirst->SetAttributeString("Name", "long_name_beyond_small_string");
+	pFirst->SetAttributeString("Value", "first");
+	cXmlElement *pSecond = root.CreateChildElement("Var");
+	pSecond->SetAttributeString("Name", "long_name_beyond_small_string");
+	pSecond->SetAttributeString("Value", "second");
+	root.CreateChildElement("Var")->SetAttributeString("Value", "noname");
+	copy.LoadVariables(&root);
+	CHECK_EQ_STR(copy.GetVarString("long_name_beyond_small_string"), "first");
+	CHECK_EQ_STR(copy.GetVarString(""), "noname");
+	CHECK(copy.GetUserVariable("u") == NULL);
 }
 
 int hplMain(const tString&)

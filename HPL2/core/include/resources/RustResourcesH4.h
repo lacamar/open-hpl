@@ -66,12 +66,6 @@ extern "C" {
 	void ohpl_h4_res_destroy_xml(OhplH4Res*, void* doc);
 	void ohpl_h4_res_destroy_bin(OhplH4Res*, void* buf);
 
-	OhplH2Vars* ohpl_h2_vars_new();
-	void ohpl_h2_vars_free(OhplH2Vars*);
-	OhplH2Vars* ohpl_h2_vars_clone(const OhplH2Vars*);
-	void ohpl_h2_vars_clear(OhplH2Vars*);
-	void ohpl_h2_vars_insert(OhplH2Vars*, const uint8_t* n, size_t nn, const uint8_t* v, size_t vn);
-	bool ohpl_h2_vars_get(const OhplH2Vars*, const uint8_t* n, size_t nn, void (*sink)(void*, const uint8_t*, size_t), void* ctx);
 }
 
 #endif
