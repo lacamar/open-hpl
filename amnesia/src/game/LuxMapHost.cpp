@@ -65,16 +65,6 @@ public:
 
 
 
-class cRayShim : public iPhysicsRayCallback
-{
-public:
-	cRayShim(void *apCtx) : mpCtx(apCtx){}
-	bool BeforeIntersect(iPhysicsBody *apBody){ return ohpl_a13_ray_before(mpCtx, apBody);}
-	bool OnIntersect(iPhysicsBody *apBody, cPhysicsRayParams *apParams){ return ohpl_a13_ray_hit(mpCtx, apBody, apParams->mfDist, &apParams->mvNormal.x);}
-private:
-	void *mpCtx;
-};
-
 OhplA13S Str(const tString &asStr)
 {
 	OhplA13S s = { reinterpret_cast<const unsigned char*>(asStr.data()), asStr.size() };
@@ -110,12 +100,6 @@ void Host(int32_t alOp, OhplA13A *a)
 			a->p[0] = (uintptr_t)pMap->GetPhysicsWorld();
 			a->p[1] = (uintptr_t)pMap->GetWorld();
 		}
-		break;
-	}
-	case kOp_RAY_CAST:
-	{
-		cRayShim shim((void*)a->p[1]);
-		((iPhysicsWorld*)a->p[0])->CastRay(&shim, Vec(&a->f[0]), Vec(&a->f[3]), a->i[1]&1, a->i[1]&2, a->i[1]&4, a->i[1]&8);
 		break;
 	}
 	case kOp_BODY_INFO:

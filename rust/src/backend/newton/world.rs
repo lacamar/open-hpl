@@ -250,8 +250,19 @@ pub unsafe extern "C" fn ohpl_ntw_bodies_in_aabb(
     }
 }
 
-struct RayCtx {
-    cb: usize,
+pub(crate) trait RaySink {
+    fn before(&mut self, body: usize) -> bool;
+    fn hit(&mut self, body: usize, dist: f32, normal: Vector3f) -> bool;
+}
+
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) enum RayCb<'a> {
+    Cpp(usize),
+    Rust(&'a mut dyn RaySink),
+}
+
+struct RayCtx<'a> {
+    cb: RayCb<'a>,
     origin: Vector3f,
     delta: Vector3f,
     length: f32,
@@ -280,7 +291,7 @@ unsafe extern "C" fn ray_prefilter(
         return 0;
     };
     // SAFETY: `user` is the `RayCtx` of the cast in progress.
-    let Some(ctx) = (unsafe { user.cast::<RayCtx>().as_ref() }) else {
+    let Some(ctx) = (unsafe { user.cast::<RayCtx>().as_mut() }) else {
         return 0;
     };
     // SAFETY: host callbacks are live for the process; out-pointers are valid.
@@ -293,7 +304,10 @@ unsafe extern "C" fn ray_prefilter(
         if !aabb_intersection(ctx.box_min, ctx.box_max, min, max) {
             return 0;
         }
-        c_uint::from((host.ray_before_intersect)(ctx.cb, rec.cpp))
+        c_uint::from(match &mut ctx.cb {
+            RayCb::Cpp(cb) => (host.ray_before_intersect)(*cb, rec.cpp),
+            RayCb::Rust(sink) => sink.before(rec.cpp),
+        })
     }
 }
 
@@ -308,7 +322,7 @@ unsafe extern "C" fn ray_filter(
         return 1.0;
     };
     // SAFETY: `user` is the `RayCtx` of the cast in progress.
-    let Some(ctx) = (unsafe { user.cast::<RayCtx>().as_ref() }) else {
+    let Some(ctx) = (unsafe { user.cast::<RayCtx>().as_mut() }) else {
         return 1.0;
     };
     // SAFETY: host callbacks are live for the process.
@@ -325,16 +339,19 @@ unsafe extern "C" fn ray_filter(
         fma(ctx.delta.y, t, ctx.origin.y),
         fma(ctx.delta.z, t, ctx.origin.z),
     );
-    // SAFETY: the pointers are valid for the call.
-    let keep = unsafe {
-        (host.ray_on_intersect)(
-            ctx.cb,
-            rec.cpp,
-            t,
-            if ctx.calc_dist { &dist } else { ptr::null() },
-            if ctx.calc_normal { &n } else { ptr::null() },
-            if ctx.calc_point { &p } else { ptr::null() },
-        )
+    let keep = match &mut ctx.cb {
+        // SAFETY: the pointers are valid for the call.
+        RayCb::Cpp(cb) => unsafe {
+            (host.ray_on_intersect)(
+                *cb,
+                rec.cpp,
+                t,
+                if ctx.calc_dist { &dist } else { ptr::null() },
+                if ctx.calc_normal { &n } else { ptr::null() },
+                if ctx.calc_point { &p } else { ptr::null() },
+            )
+        },
+        RayCb::Rust(sink) => sink.hit(rec.cpp, dist, n),
     };
     if keep { 1.0 } else { 0.0 }
 }
@@ -353,14 +370,24 @@ pub(crate) unsafe fn ohpl_ntw_cast_ray(
     prefilter: bool,
 ) {
     // SAFETY: caller contract.
-    let (Some((_, r)), Some(origin), Some(end)) =
-        (reg::world(w), unsafe { origin.as_ref() }, unsafe {
-            end.as_ref()
-        })
-    else {
+    let (Some(origin), Some(end)) = (unsafe { origin.as_ref() }, unsafe { end.as_ref() }) else {
         return;
     };
-    let (origin, end) = (*origin, *end);
+    let calc = [calc_dist, calc_normal, calc_point];
+    cast_ray(w, RayCb::Cpp(cb), *origin, *end, calc, prefilter);
+}
+
+pub(crate) fn cast_ray(
+    w: u64,
+    cb: RayCb,
+    origin: Vector3f,
+    end: Vector3f,
+    [calc_dist, calc_normal, calc_point]: [bool; 3],
+    prefilter: bool,
+) {
+    let Some((_, r)) = reg::world(w) else {
+        return;
+    };
     let delta = sub3(end, origin);
     let lo = |a: f32, b: f32| if a > b { b } else { a };
     let hi = |a: f32, b: f32| if a > b { a } else { b };

@@ -1,6 +1,6 @@
 //! C ABI of the map helper, mirrored in `amnesia/src/game/RustLuxMapA13.h`.
 
-use super::mhelper::{self, DamageArgs, Ray};
+use super::mhelper::{self, DamageArgs};
 use super::mhost::{self, OpFn};
 use crate::string_ffi::units;
 use crate::types::Vector3f;
@@ -8,27 +8,6 @@ use crate::types::Vector3f;
 #[unsafe(no_mangle)]
 pub extern "C" fn ohpl_a13_set_host(f: Option<OpFn>) {
     mhost::set_host(f);
-}
-
-/// # Safety
-/// `ctx` is the [`Ray`] the running cast was started with.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a13_ray_before(ctx: *mut Ray, body: usize) -> bool {
-    // SAFETY: caller contract.
-    unsafe { mhelper::ray_before(ctx, body) }
-}
-
-/// # Safety
-/// `ctx` is the [`Ray`] the running cast was started with; `normal` is readable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a13_ray_hit(
-    ctx: *mut Ray,
-    body: usize,
-    dist: f32,
-    normal: *const Vector3f,
-) -> bool {
-    // SAFETY: caller contract.
-    unsafe { mhelper::ray_hit(ctx, body, dist, *normal) }
 }
 
 /// # Safety

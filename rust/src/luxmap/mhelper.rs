@@ -11,9 +11,9 @@ pub const RAY_ENTITY: i32 = 1;
 pub const RAY_CHAR: i32 = 2;
 pub const RAY_ATTACK: i32 = 3;
 
-const CALC_DIST: i32 = 1;
-const CALC_NORMAL: i32 = 2;
-const PREFILTER: i32 = 8;
+const CALC_DIST: [bool; 3] = [true, false, false];
+const CALC_DIST_NORMAL: [bool; 3] = [true, true, false];
+const CALC_NONE: [bool; 3] = [false; 3];
 
 pub const NO_HIT: f32 = 9999999.0;
 
@@ -43,7 +43,7 @@ impl Ray {
     }
 }
 
-struct Cur {
+pub(super) struct Cur {
     phys: usize,
     world: usize,
 }
@@ -89,23 +89,28 @@ fn ent_info(e: usize) -> (bool, bool) {
     (a.i[0] != 0, a.i[1] != 0)
 }
 
-fn cast(c: &Cur, ray: &mut Ray, start: Vector3f, end: Vector3f, flags: i32) {
-    let mut a = A::new();
-    a.p[0] = c.phys;
-    a.p[1] = std::ptr::from_mut(ray) as usize;
-    a.i[0] = ray.kind;
-    a.i[1] = flags;
-    a.f[..6].copy_from_slice(&[start.x, start.y, start.z, end.x, end.y, end.z]);
-    mhost::call(op::RAY_CAST, &mut a);
+#[cfg(not(test))]
+fn cast(c: &Cur, ray: &mut Ray, start: Vector3f, end: Vector3f, calc: [bool; 3]) {
+    // SAFETY: `c.phys` is the live physics world of the current map.
+    unsafe { crate::physics::cxx_newton::cast_ray_rust(c.phys, ray, start, end, calc) }
+}
+
+#[cfg(test)]
+use super::mhelper_tests::cast;
+
+impl crate::backend::newton::world::RaySink for Ray {
+    fn before(&mut self, b: usize) -> bool {
+        ray_before(self, b)
+    }
+
+    fn hit(&mut self, b: usize, dist: f32, normal: Vector3f) -> bool {
+        ray_hit(self, b, dist, normal)
+    }
 }
 
 /// `BeforeIntersect` of the four ray callbacks.
-///
-/// # Safety
-/// `ray` is the live [`Ray`] of the cast in progress.
-pub unsafe fn ray_before(ray: *mut Ray, b: usize) -> bool {
-    // SAFETY: caller contract; the borrow ends before any host op.
-    let (kind, check_shadow, skip) = unsafe { ((*ray).kind, (*ray).check_shadow, (*ray).skip) };
+pub fn ray_before(ray: &Ray, b: usize) -> bool {
+    let (kind, check_shadow, skip) = (ray.kind, ray.check_shadow, ray.skip);
     let info = body_info(b);
     match kind {
         RAY_LOS => {
@@ -156,12 +161,7 @@ pub unsafe fn ray_before(ray: *mut Ray, b: usize) -> bool {
 }
 
 /// `OnIntersect` of the four ray callbacks: the first two sorts keep the nearest hit and go on.
-///
-/// # Safety
-/// `ray` is the live [`Ray`] of the cast in progress.
-pub unsafe fn ray_hit(ray: *mut Ray, b: usize, dist: f32, normal: Vector3f) -> bool {
-    // SAFETY: caller contract; no host op runs while this borrow lives.
-    let r = unsafe { &mut *ray };
+pub fn ray_hit(r: &mut Ray, b: usize, dist: f32, normal: Vector3f) -> bool {
     match r.kind {
         RAY_ENTITY | RAY_CHAR => {
             if helper::closer(dist, r.dist) {
@@ -186,7 +186,7 @@ pub fn check_line_of_sight(start: Vector3f, end: Vector3f, check_shadows: bool) 
     };
     let mut ray = Ray::new(RAY_LOS);
     ray.check_shadow = check_shadows;
-    cast(&c, &mut ray, start, end, PREFILTER);
+    cast(&c, &mut ray, start, end, CALC_NONE);
     !ray.intersected
 }
 
@@ -208,13 +208,7 @@ pub struct Closest {
 pub fn closest_entity(start: Vector3f, dir: Vector3f, len: f32) -> Option<Closest> {
     let c = cur_map()?;
     let mut ray = Ray::new(RAY_ENTITY);
-    cast(
-        &c,
-        &mut ray,
-        start,
-        ray_end(start, dir, len),
-        CALC_DIST | PREFILTER,
-    );
+    cast(&c, &mut ray, start, ray_end(start, dir, len), CALC_DIST);
     let entity = if ray.body != 0 {
         body_info(ray.body).user
     } else {
@@ -236,7 +230,7 @@ pub fn closest_char_collider(start: Vector3f, dir: Vector3f, len: f32) -> Option
         &mut ray,
         start,
         ray_end(start, dir, len),
-        CALC_DIST | CALC_NORMAL | PREFILTER,
+        CALC_DIST_NORMAL,
     );
     Some(Closest {
         dist: ray.dist,
@@ -326,7 +320,7 @@ pub fn shape_damage(d: &DamageArgs) -> (bool, bool) {
         let mut ray = Ray::new(RAY_ATTACK);
         ray.skip = b;
         let target = body_pos(b);
-        cast(&c, &mut ray, d.origin, target, PREFILTER);
+        cast(&c, &mut ray, d.origin, target, CALC_NONE);
         if ray.intersected {
             continue;
         }

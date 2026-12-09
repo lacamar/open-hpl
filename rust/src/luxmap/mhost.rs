@@ -93,7 +93,6 @@ pub fn call(op: i32, a: &mut A) {
 
 pub mod op {
     pub const CUR_MAP: i32 = 1;
-    pub const RAY_CAST: i32 = 2;
     pub const BODY_INFO: i32 = 3;
     pub const BODY_SUBMESHES: i32 = 4;
     pub const ENT_INFO: i32 = 5;

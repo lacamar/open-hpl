@@ -48,8 +48,6 @@ struct OhplA13H;
 
 extern "C" {
 	void ohpl_a13_set_host(void (*op)(int32_t, OhplA13A *));
-	bool ohpl_a13_ray_before(void *ctx, void *body);
-	bool ohpl_a13_ray_hit(void *ctx, void *body, float dist, const float *normal);
 	bool ohpl_a13_check_los(const float *start, const float *end, bool shadows);
 	bool ohpl_a13_closest_entity(const float *start, const float *dir, float len, float *dist, void **body, void **entity);
 	bool ohpl_a13_closest_char(const float *start, const float *dir, float len, float *dist, float *normal, void **body);

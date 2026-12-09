@@ -1,6 +1,6 @@
 //! Map helper against a fake host: ray filters, nearest-hit keeping, light traversal order, damage flow.
 
-use super::mhelper::{self, DamageArgs, Ray};
+use super::mhelper::{self, Cur, DamageArgs, Ray};
 use super::mhost::{self, A, body, op};
 use crate::types::Vector3f;
 use std::sync::Mutex;
@@ -17,6 +17,12 @@ const CHAR: usize = 0x200;
 
 static SUBS: [[bool; 4]; 1] = [[true, true, false, true]];
 static NODES: [usize; 3] = [0x11, 0x20, 0x21];
+
+pub(super) fn cast(_: &Cur, ray: &mut Ray, _: Vector3f, _: Vector3f, _: [bool; 3]) {
+    if ray.kind == mhelper::RAY_LOS && mhelper::ray_before(ray, PROP) {
+        mhelper::ray_hit(ray, PROP, 1.0, Vector3f::default());
+    }
+}
 
 unsafe extern "C" fn fake(o: i32, a: *mut A) {
     let a = unsafe { &mut *a };
@@ -66,17 +72,6 @@ unsafe extern "C" fn fake(o: i32, a: *mut A) {
         op::BODY_HIT => a.i[0] = 0,
         op::ENT_DAMAGE => log("entity damage".into()),
         op::PLAYER_DAMAGE => log("player damage".into()),
-        op::RAY_CAST => {
-            // the attack ray finds nothing; the sight ray sees body 0x100 first
-            let ray = a.p[1] as *mut Ray;
-            if a.i[0] == mhelper::RAY_LOS {
-                unsafe {
-                    if mhelper::ray_before(ray, PROP) {
-                        mhelper::ray_hit(ray, PROP, 1.0, Vector3f::default());
-                    }
-                }
-            }
-        }
         op::LIGHT_ROOT => a.r = NODES[0] + a.i[0] as usize,
         op::NODE_INFO => {
             // node 0x11 has children 0x20 (leaf) and 0x21 (leaf), 0x10 is empty
@@ -159,4 +154,26 @@ fn light_level_adds_box_lights_in_tree_order() {
         mhelper::light_level_at_pos(Vector3f::default(), Some(&[0x900]), 0.0),
         0.0
     );
+}
+
+#[test]
+fn ray_sink_keeps_the_nearest_char_hit_and_stops_the_attack_ray() {
+    use crate::backend::newton::world::RaySink;
+    let n = |x: f32| Vector3f { x, y: 0.0, z: 0.0 };
+    let mut ray = Ray {
+        kind: mhelper::RAY_CHAR,
+        check_shadow: false,
+        intersected: false,
+        skip: 0,
+        dist: mhelper::NO_HIT,
+        body: 0,
+        normal: Vector3f::default(),
+    };
+    for (b, d) in [(PROP, 3.0), (CHAR, 1.0), (PROP, 2.0)] {
+        assert!(RaySink::hit(&mut ray, b, d, n(d)));
+    }
+    assert_eq!((ray.body, ray.dist, ray.normal.x), (CHAR, 1.0, 1.0));
+    ray.kind = mhelper::RAY_ATTACK;
+    assert!(!RaySink::hit(&mut ray, PROP, 5.0, n(5.0)));
+    assert!(ray.intersected);
 }

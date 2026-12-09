@@ -237,6 +237,21 @@ sret_impl! {
     ohpl_phy_gravity[this] => |o| nw::ohpl_ntw_gravity(val_member(this, WORLD_NEWTON), o);
 }
 
+/// # Safety
+/// `world` is a live `iPhysicsWorld`.
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) unsafe fn cast_ray_rust(
+    world: usize,
+    sink: &mut dyn nw::RaySink,
+    origin: Vector3f,
+    end: Vector3f,
+    calc: [bool; 3],
+) {
+    // SAFETY: caller contract.
+    let newton = unsafe { val_member(world as *const u8, WORLD_NEWTON) };
+    nw::cast_ray(newton, nw::RayCb::Rust(sink), origin, end, calc, true);
+}
+
 unsafe fn world_handles(this: *const u8) -> (u64, u64) {
     unsafe { (val_member(this, WORLD_BOOK), val_member(this, WORLD_NEWTON)) }
 }
