@@ -47,7 +47,7 @@ enum
 	kOp_MAP_NEW = 57, kOp_MAP_NAME, kOp_MAP_CTX, kOp_SET_CURRENT, kOp_MODULE_MSG, kOp_VIEW, kOp_PLAY_GUI_SOUND, kOp_FADE, kOp_PLAYER_ACTIVE,
 	kOp_SAVE_PENDING, kOp_CLEANUP_DATA, kOp_LOCK, kOp_LOADSCREEN, kOp_SAVED, kOp_WORLD_SOUNDS_FADE, kOp_ACHIEVEMENT, kOp_PLAYER_SANITY,
 	kOp_TIME, kOp_SOUND_ALL, kOp_WORLD_ACTIVE, kOp_VIEWPORT_ACTIVE, kOp_STOP_COMMENTARY, kOp_FOLDER, kOp_SAVED_RESET, kOp_DATACACHE_DESTROY,
-	kOp_QUIT, kOp_CLEAR_RENDER_LISTS, kOp_MAP_LOAD, kOp_DROP
+	kOp_QUIT, kOp_CLEAR_RENDER_LISTS, kOp_MAP_LOAD, kOp_DROP, kOp_CONFIG, kOp_DRAW, kOp_SOUND_INFO, kOp_HEARABLES
 };
 
 enum { kEnt_AFTER_WORLD_LOAD, kEnt_ON_MAP_ENTER, kEnt_UPDATE_LOGIC, kEnt_RENDER_SOLID, kEnt_BEFORE_DESTRUCTION, kEnt_DESTROY_ME, kEnt_SET_ACTIVE,
@@ -89,7 +89,7 @@ void OhplMapHostOp(int32_t alOp, OhplA13A *a)
 	static cCollideData collideData;
 	static std::vector<float> vPoints;
 	static std::vector<uintptr_t> vNodeItems;
-	static tString sSound, sPS;
+	static tString sSound, sPS, sNames;
 
 	switch(alOp)
 	{
@@ -606,8 +606,7 @@ void OhplMapHostOp(int32_t alOp, OhplA13A *a)
 		break;
 	}
 	case kOp_VIEW:
-		if(a->i[0] == 0) ((cLuxMapHandler*)a->p[5])->HostSetView((cWorld*)a->p[0], (iPhysicsWorld*)a->p[1]);
-		else ((cLuxMapHandler*)a->p[5])->HostSetView(NULL, NULL);
+		((cLuxMapHandler*)a->p[5])->GetViewport()->SetWorld((cWorld*)a->p[0]);
 		break;
 	case kOp_PLAY_GUI_SOUND:
 		gpBase->mpHelpFuncs->PlayGuiSoundData(tString((const char*)a->s[0].p, a->s[0].n), eSoundEntryType_Gui);
@@ -716,6 +715,65 @@ void OhplMapHostOp(int32_t alOp, OhplA13A *a)
 	case kOp_CLEAR_RENDER_LISTS:
 		gpBase->mpEffectRenderer->ClearRenderLists();
 		break;
+	case kOp_CONFIG:
+	{
+		tString sLevel((const char*)a->s[0].p, a->s[0].n), sName((const char*)a->s[1].p, a->s[1].n);
+		if(a->i[0]) gpBase->mpUserConfig->SetBool(sLevel, sName, a->i[1] != 0);
+		else a->i[0] = gpBase->mpUserConfig->GetBool(sLevel, sName, a->i[1] != 0);
+		break;
+	}
+	case kOp_DRAW:
+	{
+		cRendererCallbackFunctions *pFunctions = (cRendererCallbackFunctions*)a->p[0];
+		switch(a->i[0])
+		{
+		case 0:
+			pFunctions->SetMatrix(NULL);
+			pFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
+			pFunctions->SetTextureRange(NULL,0);
+			pFunctions->SetProgram(NULL);
+			pFunctions->SetDepthTest(true);
+			pFunctions->SetDepthWrite(false);
+			break;
+		case 1: gpBase->mpDebugHandler->RenderSolid(pFunctions); break;
+		case 2:
+			gpBase->mpPlayer->RenderSolid(pFunctions);
+			gpBase->mpEffectRenderer->RenderSolid(pFunctions);
+			break;
+		default:
+			gpBase->mpPlayer->RenderTrans(pFunctions);
+			gpBase->mpEffectRenderer->RenderTrans(pFunctions);
+			break;
+		}
+		break;
+	}
+	case kOp_SOUND_INFO:
+	{
+		cSoundEntity *pSound = (cSoundEntity*)a->p[0];
+		sSound = pSound->GetData()->GetName();
+		cVector3f vPos = pSound->GetWorldPosition();
+		a->rs[0] = Str(sSound);
+		a->f[0] = pSound->GetMaxDistance();
+		a->f[1] = pSound->GetVolume();
+		memcpy(&a->f[2], &vPos.x, sizeof(float)*3);
+		break;
+	}
+	case kOp_HEARABLES:
+	{
+		iXmlDocument *pXmlDoc = gpBase->mpEngine->GetResources()->LoadXmlDocument(tString((const char*)a->s[0].p, a->s[0].n));
+		a->i[0] = pXmlDoc != NULL;
+		if(pXmlDoc == NULL) break;
+		sNames.clear();
+		cXmlNodeListIterator it = pXmlDoc->GetChildIterator();
+		while(it.HasNext())
+		{
+			sNames += it.Next()->ToElement()->GetAttributeString("name");
+			sNames += '\0';
+		}
+		gpBase->mpEngine->GetResources()->DestroyXmlDocument(pXmlDoc);
+		a->rs[0] = Str(sNames);
+		break;
+	}
 	case kOp_DROP:
 		switch(a->i[0])
 		{

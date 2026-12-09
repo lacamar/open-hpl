@@ -96,15 +96,17 @@ extern "C" {
 	void ohpl_a13_handler_set_update_active(OhplA13H *h, bool active);
 	void ohpl_a13_handler_container(OhplA13H *h, bool enter);
 	bool ohpl_a13_handler_show_commentary(OhplA13H *h);
-	void ohpl_a13_handler_set_show_commentary(OhplA13H *h, bool show, bool stop);
+	void ohpl_a13_handler_set_commentary(OhplA13H *h, bool show);
+	void ohpl_a13_handler_user_config(OhplA13H *h, bool save);
 	void ohpl_a13_handler_pause(OhplA13H *h, bool pause);
 	void *ohpl_a13_handler_load_map(OhplA13H *h, const char *file, size_t n, bool entities);
 	void ohpl_a13_handler_destroy_map(OhplA13H *h, void *map, bool loadingSave);
 	void ohpl_a13_handler_set_current(OhplA13H *h, void *map, bool runScript, bool firstTime, const char *pos, size_t n);
 	void ohpl_a13_handler_change_map(OhplA13H *h, const char *map, size_t mapN, const char *pos, size_t posN,
 										const char *startSound, size_t startN, const char *endSound, size_t endN);
-	void ohpl_a13_handler_add_hearable(OhplA13H *h, const char *name, size_t n);
-	void ohpl_a13_handler_sound_started(OhplA13H *h, const char *typeName, size_t n, float maxDist, float volume, const float *pos);
+	void ohpl_a13_handler_load_hearables(OhplA13H *h);
+	void ohpl_a13_handler_sound_entity(OhplA13H *h, void *entity);
+	void ohpl_a13_handler_draw(OhplA13H *h, void *functions, bool translucent);
 }
 
 #endif

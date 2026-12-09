@@ -34,10 +34,10 @@ typedef std::list<cLuxMap*> tLuxMapList;
 class cMapHandlerSoundCallback : public iSoundEntityGlobalCallback
 {
 public:
-	cMapHandlerSoundCallback(OhplA13H *apHandler);
+	cMapHandlerSoundCallback(OhplA13H *apHandler) : mpHandler(apHandler){ ohpl_a13_handler_load_hearables(mpHandler);}
 	virtual ~cMapHandlerSoundCallback(){}
 
-	void OnStart(cSoundEntity *apSoundEntity);
+	void OnStart(cSoundEntity *apSoundEntity){ ohpl_a13_handler_sound_entity(mpHandler, apSoundEntity);}
 
 private:
 	OhplA13H *mpHandler;
@@ -46,20 +46,16 @@ private:
 class cLuxDebugRenderCallback : public iRendererCallback
 {
 public:
-	cLuxDebugRenderCallback();
+	void OnPostSolidDraw(cRendererCallbackFunctions* apFunctions){ ohpl_a13_handler_draw(mpHandler, apFunctions, false);}
+	void OnPostTranslucentDraw(cRendererCallbackFunctions* apFunctions){ ohpl_a13_handler_draw(mpHandler, apFunctions, true);}
 
-	void OnPostSolidDraw(cRendererCallbackFunctions* apFunctions);
-	void OnPostTranslucentDraw(cRendererCallbackFunctions* apFunctions);
-
-	iPhysicsWorld* mpPhysicsWorld;
-	iLowLevelGraphics* mpLowLevelGfx;
+	OhplA13H *mpHandler;
 };
 
 // Shell: the map list, the current map and the map change live in rust/src/luxmap/mhandler.rs; this class
 // keeps the engine objects (viewport, post effects, save collection) the host ops reach.
 class cLuxMapHandler : public iLuxUpdateable
 {
-friend class cMapHandlerSoundCallback;
 public:
 	cLuxMapHandler();
 	~cLuxMapHandler();
@@ -69,8 +65,8 @@ public:
 	void Reset(){ ohpl_a13_handler_reset(mpR);}
     void OnQuit(){ ohpl_a13_handler_on_quit(mpR);}
 
-	void LoadUserConfig();
-	void SaveUserConfig();
+	void LoadUserConfig(){ ohpl_a13_handler_user_config(mpR, false);}
+	void SaveUserConfig(){ ohpl_a13_handler_user_config(mpR, true);}
 
 	void CreateDataCache();
 	void DestroyDataCache();
@@ -123,15 +119,13 @@ public:
 		return sName;
 	}
 
-	void SetShowCommentary(bool abX){ ohpl_a13_handler_set_show_commentary(mpR, abX, true);}
+	void SetShowCommentary(bool abX){ ohpl_a13_handler_set_commentary(mpR, abX);}
 	bool GetShowCommentary(){ return ohpl_a13_handler_show_commentary(mpR);}
 
 	void AppLostInputFocus(){ PauseSoundsAndMusic();}
 	void AppGotInputFocus(){ ResumeSoundsAndMusic();}
 
-	// Host ops (LuxMapHost.cpp): the state the Rust handler mirrors into the shell.
 	void HostSetCurrent(cLuxMap *apMap){ mpCurrentMap = apMap;}
-	void HostSetView(cWorld *apWorld, iPhysicsWorld *apPhysicsWorld);
 
 	//////////////////////////////////
 	// Used to lock the SavedMapCollection

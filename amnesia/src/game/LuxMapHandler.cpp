@@ -22,73 +22,15 @@
 #include "LuxMapHost.h"
 
 #include "LuxPlayer.h"
-#include "LuxEffectRenderer.h"
-#include "LuxDebugHandler.h"
 #include "LuxSavedGame.h"
 #include "LuxHelpFuncs.h"
 #include "LuxConfigHandler.h"
-
-cMapHandlerSoundCallback::cMapHandlerSoundCallback(OhplA13H *apHandler) : mpHandler(apHandler)
-{
-	tString sFile = "sounds/EnemySounds.dat";
-	iXmlDocument* pXmlDoc = gpBase->mpEngine->GetResources()->LoadXmlDocument(sFile);
-	if(pXmlDoc ==NULL)
-	{
-		Error("Couldn't load XML file '%s'!\n",sFile.c_str());
-		return;
-	}
-
-	cXmlNodeListIterator it = pXmlDoc->GetChildIterator();
-	while(it.HasNext())
-	{
-		cXmlElement *pChildElem = it.Next()->ToElement();
-		tString sName = pChildElem->GetAttributeString("name");
-		ohpl_a13_handler_add_hearable(mpHandler, sName.data(), sName.size());
-	}
-
-	gpBase->mpEngine->GetResources()->DestroyXmlDocument( pXmlDoc );
-}
-
-void cMapHandlerSoundCallback::OnStart(cSoundEntity *apSoundEntity)
-{
-	tString sTypeName = apSoundEntity->GetData()->GetName();
-	cVector3f vPos = apSoundEntity->GetWorldPosition();
-	ohpl_a13_handler_sound_started(mpHandler, sTypeName.data(), sTypeName.size(), apSoundEntity->GetMaxDistance(), apSoundEntity->GetVolume(), &vPos.x);
-}
-
-cLuxDebugRenderCallback::cLuxDebugRenderCallback()
-{
-}
-
-void cLuxDebugRenderCallback::OnPostSolidDraw(cRendererCallbackFunctions* apFunctions)
-{
-	if(mpPhysicsWorld)
-	{
-		apFunctions->SetMatrix(NULL);
-		apFunctions->SetBlendMode(eMaterialBlendMode_Alpha);
-		apFunctions->SetTextureRange(NULL,0);
-		apFunctions->SetProgram(NULL);
-
-		apFunctions->SetDepthTest(true);
-		apFunctions->SetDepthWrite(false);
-	}
-
-	gpBase->mpDebugHandler->RenderSolid(apFunctions);
-	gpBase->mpMapHandler->RenderSolid(apFunctions);
-	gpBase->mpPlayer->RenderSolid(apFunctions);
-	gpBase->mpEffectRenderer->RenderSolid(apFunctions);
-}
-
-void cLuxDebugRenderCallback::OnPostTranslucentDraw(cRendererCallbackFunctions* apFunctions)
-{
-	gpBase->mpPlayer->RenderTrans(apFunctions);
-	gpBase->mpEffectRenderer->RenderTrans(apFunctions);
-}
 
 cLuxMapHandler::cLuxMapHandler() : iLuxUpdateable("LuxMapHandler")
 {
 	mpCurrentMap = NULL;
 	mpR = ohpl_a13_handler_new((uintptr_t)this, OhplMapHostOp);
+	mRenderCallback.mpHandler = mpR;
 
 	//////////////////////////
 	//Create and setup view port
@@ -179,16 +121,6 @@ void cLuxMapHandler::UpdateViewportRenderProperties()
 	pRenderSettings->mbRenderShadows = gpBase->mpConfigHandler->mbShadowsActive;
 }
 
-void cLuxMapHandler::LoadUserConfig()
-{
-	ohpl_a13_handler_set_show_commentary(mpR, gpBase->mpUserConfig->GetBool("Game","ShowCommentary", false), false);
-}
-
-void cLuxMapHandler::SaveUserConfig()
-{
-	gpBase->mpUserConfig->SetBool("Game","ShowCommentary", GetShowCommentary());
-}
-
 void cLuxMapHandler::CreateDataCache()
 {
 	if(mpDataCache) DestroyDataCache();
@@ -239,14 +171,4 @@ void cLuxMapHandler::SaveMainConfig()
 	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectImageTrail", mpPostEffect_ImageTrail->IsDisabled()==false);
 	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectSepia", mpPostEffect_Sepia->IsDisabled()==false);
 	gpBase->mpMainConfig->SetBool("Graphics", "PostEffectRadialBlur", mpPostEffect_RadialBlur->IsDisabled()==false);
-}
-
-void cLuxMapHandler::HostSetView(cWorld *apWorld, iPhysicsWorld *apPhysicsWorld)
-{
-	mpViewport->SetWorld(apWorld);
-	if(apWorld)
-	{
-		mRenderCallback.mpPhysicsWorld = apPhysicsWorld;
-		mRenderCallback.mpLowLevelGfx = gpBase->mpEngine->GetGraphics()->GetLowLevel();
-	}
 }

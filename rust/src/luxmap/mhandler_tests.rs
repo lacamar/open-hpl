@@ -4,18 +4,24 @@ use super::a7_ffi::Ctx;
 use super::a7_map::{K_DISSOLVE, K_ENTITY, K_MAP, K_POS, K_START, K_USEITEM};
 use super::mhandler::{H, Handler, hop};
 use super::mhandler_ffi::ohpl_a13_handler_new;
-use super::mhost::{self, A, op};
+use super::mhost::{self, A, S, op};
 use super::mmap::{M, new_ctx};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 static LOG: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 static CTX: Mutex<usize> = Mutex::new(0);
 static ARGS: Mutex<Vec<(i32, usize, i32)>> = Mutex::new(Vec::new());
+static HEAR_OK: AtomicBool = AtomicBool::new(true);
+static CONFIG_SAVED: Mutex<Vec<(i32, i32)>> = Mutex::new(Vec::new());
 
 unsafe extern "C" fn fake(o: i32, a: *mut A) {
     let a = unsafe { &mut *a };
     LOG.lock().unwrap().push(o);
     ARGS.lock().unwrap().push((o, a.p[0], a.i[0]));
+    if o == hop::CONFIG {
+        CONFIG_SAVED.lock().unwrap().push((a.i[0], a.i[1]));
+    }
     match o {
         hop::MAP_CTX => a.r = *CTX.lock().unwrap(),
         hop::MAP_NEW => {
@@ -23,6 +29,12 @@ unsafe extern "C" fn fake(o: i32, a: *mut A) {
             a.r = 0x77;
         }
         hop::FADE if a.i[0] == 2 => a.i[0] = 0,
+        hop::HEARABLES => {
+            a.i[0] = i32::from(HEAR_OK.load(Ordering::Relaxed));
+            a.rs[0] = S::of(b"grunt\0\0brute\0");
+        }
+        hop::SOUND_INFO => a.rs[0] = S::of(b"grunt_step"),
+        hop::CONFIG if a.i[0] == 0 => a.i[0] = 1,
         op::LOG => {}
         _ => {}
     }
@@ -134,4 +146,65 @@ fn handler_new_installs_the_host() {
     let h = ohpl_a13_handler_new(0x99, Some(fake));
     unsafe { H::new(h) }.pause_sounds();
     assert_eq!(ops(), [hop::SOUND_ALL]);
+}
+
+fn args_of(o: i32) -> Vec<(usize, i32)> {
+    let args = std::mem::take(&mut *ARGS.lock().unwrap());
+    args.into_iter()
+        .filter(|a| a.0 == o)
+        .map(|a| (a.1, a.2))
+        .collect()
+}
+
+#[test]
+fn hearables_and_started_sounds_go_through_the_host() {
+    let (h, _g) = setup();
+    h.load_hearables();
+    assert_eq!(h.st().hearable, [&b"grunt"[..], b"", b"brute"]);
+    HEAR_OK.store(false, Ordering::Relaxed);
+    h.load_hearables();
+    HEAR_OK.store(true, Ordering::Relaxed);
+    assert_eq!(h.st().hearable.len(), 3);
+    h.sound_entity_started(0x5a);
+    assert_eq!(ops()[1..], [hop::HEARABLES, op::LOG, hop::SOUND_INFO]);
+    assert_eq!(args_of(hop::SOUND_INFO), [(0x5a, 0)]);
+}
+
+#[test]
+fn draw_sets_physics_state_only_with_a_physics_world() {
+    use super::mshell::draw::*;
+    let (h, _g) = setup();
+    h.draw(0x31, false);
+    h.st().physics_world = 0x8;
+    h.draw(0x31, false);
+    h.draw(0x31, true);
+    let kinds: Vec<i32> = args_of(hop::DRAW).into_iter().map(|a| a.1).collect();
+    let solid = [DEBUG_SOLID, ACTORS_SOLID];
+    assert_eq!(
+        kinds,
+        [&solid[..], &[PHYSICS_STATE], &solid, &[TRANSLUCENT]].concat()
+    );
+}
+
+#[test]
+fn view_with_a_world_keeps_its_physics_world() {
+    let (h, _g) = setup();
+    let props = &mut unsafe { &mut *(*CTX.lock().unwrap() as *mut Ctx) }.props;
+    props.phys = 0x66;
+    h.set_current_map(0x10, false, true, b"start");
+    assert_eq!(h.st().physics_world, 0);
+    props.world = 0x55;
+    h.set_current_map(0x20, false, true, b"start");
+    assert_eq!(h.st().physics_world, 0x66);
+    assert!(args_of(hop::VIEW).contains(&(0x55, 0)));
+}
+
+#[test]
+fn user_config_reads_and_writes_show_commentary() {
+    let (h, _g) = setup();
+    h.user_config(false);
+    assert!(h.show_commentary());
+    h.set_show_raw(false);
+    h.user_config(true);
+    assert_eq!(*CONFIG_SAVED.lock().unwrap(), [(0, 0), (1, 0)]);
 }

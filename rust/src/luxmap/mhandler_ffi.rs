@@ -1,10 +1,11 @@
 //! C ABI of `cLuxMapHandler`, mirrored in `amnesia/src/game/RustLuxMapA13.h`.
 
+#![allow(clippy::missing_safety_doc)]
+
 use super::a7_ffi::Ctx;
 use super::mhandler::{H, Handler};
 use super::mhost::{self, OpFn};
 use crate::string_ffi::units;
-use crate::types::Vector3f;
 
 /// # Safety
 /// `h` is a live handler.
@@ -111,21 +112,14 @@ pub unsafe extern "C" fn ohpl_a13_handler_show_commentary(h: *mut Handler) -> bo
     unsafe { hd(h) }.show_commentary()
 }
 
-/// # Safety
-/// `h` live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a13_handler_set_show_commentary(
-    h: *mut Handler,
-    show: bool,
-    stop: bool,
-) {
-    // SAFETY: caller contract.
-    let h = unsafe { hd(h) };
-    if stop {
-        h.set_show_commentary(show, true);
-    } else {
-        h.set_show_raw(show);
-    }
+pub unsafe extern "C" fn ohpl_a13_handler_set_commentary(h: *mut Handler, show: bool) {
+    unsafe { hd(h) }.set_show_commentary(show, true);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_a13_handler_user_config(h: *mut Handler, save: bool) {
+    unsafe { hd(h) }.user_config(save);
 }
 
 /// # Safety
@@ -206,25 +200,21 @@ pub unsafe extern "C" fn ohpl_a13_handler_change_map(
     }
 }
 
-/// # Safety
-/// `h` live; `name` readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a13_handler_add_hearable(h: *mut Handler, name: *const u8, n: usize) {
-    // SAFETY: caller contract.
-    unsafe { hd(h).add_hearable(units(name, n)) };
+pub unsafe extern "C" fn ohpl_a13_handler_load_hearables(h: *mut Handler) {
+    unsafe { hd(h) }.load_hearables();
 }
 
-/// # Safety
-/// `h` live; `type_name` readable; `pos` readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a13_handler_sound_started(
+pub unsafe extern "C" fn ohpl_a13_handler_sound_entity(h: *mut Handler, entity: usize) {
+    unsafe { hd(h) }.sound_entity_started(entity);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_a13_handler_draw(
     h: *mut Handler,
-    type_name: *const u8,
-    n: usize,
-    max_dist: f32,
-    volume: f32,
-    pos: *const Vector3f,
+    functions: usize,
+    translucent: bool,
 ) {
-    // SAFETY: caller contract.
-    unsafe { hd(h).sound_started(units(type_name, n), max_dist, volume, *pos) };
+    unsafe { hd(h) }.draw(functions, translucent);
 }

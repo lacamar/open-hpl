@@ -39,6 +39,10 @@ pub mod hop {
     pub const QUIT: i32 = 82;
     pub const CLEAR_RENDER_LISTS: i32 = 83;
     pub const MAP_LOAD: i32 = 84;
+    pub const CONFIG: i32 = 86;
+    pub const DRAW: i32 = 87;
+    pub const SOUND_INFO: i32 = 88;
+    pub const HEARABLES: i32 = 89;
 }
 
 pub mod module {
@@ -65,7 +69,8 @@ pub struct Handler {
     update_active: bool,
     show_commentary: bool,
     change: Change,
-    hearable: Vec<Vec<u8>>,
+    pub(super) hearable: Vec<Vec<u8>>,
+    pub(super) physics_world: usize,
 }
 
 fn host(o: i32, f: impl FnOnce(&mut A)) -> A {
@@ -94,8 +99,7 @@ impl H {
         H(h)
     }
 
-    /// A handler op: the shell address rides in `p[5]` (the engine's own pointer is not set yet while the shell is constructed).
-    fn h(self, o: i32, f: impl FnOnce(&mut A)) -> A {
+    pub(super) fn h(self, o: i32, f: impl FnOnce(&mut A)) -> A {
         let cpp = self.st().cpp;
         host(o, |a| {
             f(a);
@@ -103,7 +107,7 @@ impl H {
         })
     }
 
-    fn st<'a>(self) -> &'a mut Handler {
+    pub(super) fn st<'a>(self) -> &'a mut Handler {
         // SAFETY: `new` contract; every borrow is statement-local.
         unsafe { &mut *self.0 }
     }
@@ -137,10 +141,6 @@ impl H {
         let s = self.st();
         s.cpp = cpp;
         s.update_active = true;
-    }
-
-    pub fn add_hearable(self, name: &[u8]) {
-        self.st().hearable.push(name.to_vec());
     }
 
     // ---- frame
@@ -328,15 +328,15 @@ impl H {
                 }
                 handler::SET_VIEW_WORLD => {
                     if let Some(m) = cur {
-                        self.h(hop::VIEW, |a| {
-                            a.i[0] = 0;
-                            a.p[0] = m.world();
-                            a.p[1] = m.phys();
-                        });
+                        let world = m.world();
+                        if world != 0 {
+                            self.st().physics_world = m.phys();
+                        }
+                        self.h(hop::VIEW, |a| a.p[0] = world);
                     }
                 }
                 handler::SET_VIEW_NO_WORLD => {
-                    self.h(hop::VIEW, |a| a.i[0] = 1);
+                    self.h(hop::VIEW, |_| {});
                 }
                 _ => {}
             }
