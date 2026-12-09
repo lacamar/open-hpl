@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.50
+Version:        1.4.51
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,13 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.51-1
+- cResourceVarsObject ctor/copy/assign/dtor, LoadVariables, GetUserVariable, GetVarString in Rust
+- ohpl_h2_vars_* seams retired
+- CStringTests extended
+- H2 res golden identical
+- quick gate GATE PASS (soma save round trip rust: 13 diffs, not checked)
+
 * Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.50-1
 - Quick gate passed for AC2-b (ee36f56)
 - Rebirth 03_05_vitae_station passed only on retry
