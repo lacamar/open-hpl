@@ -41,9 +41,6 @@ namespace
 	bool gbHoldAfterHeader = false;
 	tString gsHeldMap, gsHeldPos;
 	tString gsLoadCallbackObject, gsLoadCallbackFunc;
-	OhplGs4NameState gNameState = {};
-	tWString gsSaveSuffix;
-	const int kMaxAutoSaves = 20; // game.cfg Saving/MaxAutoSaves
 
 	// cLuxSaveHandler::LoadSavedGame_StartGame
 	void RunLoadCallback()
@@ -96,41 +93,31 @@ namespace
 	struct cNamesCtx
 	{
 		tWString msTranslated;
+		OhplGs4NamesHost mHost = {this, Translate};
+
+		static void Translate(void *apCtx, const unsigned char *apKey, size_t alKey, const uint32_t **appOut, size_t *apLen)
+		{
+			cNamesCtx *c = (cNamesCtx *)apCtx;
+			c->msTranslated = gpSomaBase->mpEngine->GetResources()->Translate("Levels", std::string((const char *)apKey, alKey));
+			*appOut = (const uint32_t *)c->msTranslated.data();
+			*apLen = c->msTranslated.size();
+		}
 	};
 
-	void NamesTranslate(void *apCtx, const unsigned char *apKey, size_t alKey, const uint32_t **appOut, size_t *apLen)
+	tWString SaveSuffix()
 	{
-		cNamesCtx *c = (cNamesCtx *)apCtx;
-		c->msTranslated = gpSomaBase->mpEngine->GetResources()->Translate("Levels", std::string((const char *)apKey, alKey));
-		*appOut = (const uint32_t *)c->msTranslated.data();
-		*apLen = c->msTranslated.size();
+		tWString s;
+		ohpl_gs4_save_suffix(SinkW, &s);
+		return s;
 	}
-
-	void NamesMTime(void *, const uint32_t *apFile, size_t alFile, int32_t *apOut)
-	{
-		tWString sFile((const wchar_t *)apFile, alFile);
-		struct stat st = {};
-		stat(cString::To8Char(cSomaSaveHandler::GetSaveDir() + sFile).c_str(), &st);
-		struct tm t = {};
-		localtime_r(&st.st_mtime, &t);
-		apOut[0] = t.tm_mday;
-		apOut[1] = t.tm_mon + 1;
-		apOut[2] = t.tm_year + 1900;
-		apOut[3] = t.tm_hour;
-		apOut[4] = t.tm_min;
-		apOut[5] = t.tm_sec;
-	}
-
-	OhplGs4Date ToRustDate(const cDate &d) { return OhplGs4Date{d.seconds, d.minutes, d.hours, d.month_day, d.month, d.year}; }
 
 	tWString GetSaveName(const tWString &asPrefix)
 	{
 		cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
 		tString sMapName = pMap ? pMap->msDisplayNameEntry : "";
-		OhplGs4Date d = ToRustDate(cPlatform::GetDate());
 		tWString sName;
-		ohpl_gs4_save_name(&gNameState, (const uint32_t *)asPrefix.data(), asPrefix.size(), (const unsigned char *)sMapName.data(),
-						   sMapName.size(), &d, (const uint32_t *)gsSaveSuffix.data(), gsSaveSuffix.size(), SinkW, &sName);
+		ohpl_gs4_next_save_name((const uint32_t *)asPrefix.data(), asPrefix.size(), (const unsigned char *)sMapName.data(), sMapName.size(), SinkW,
+								&sName);
 		return sName;
 	}
 
@@ -145,27 +132,18 @@ namespace
 		tWString sDir = cSomaSaveHandler::GetSaveDir();
 		std::vector<cSaveInfo> vOut;
 		cNamesCtx names;
-		OhplGs4NamesHost host = {&names, NamesTranslate, NamesMTime};
-		ohpl_gs4_list_saves(&host, (const uint32_t *)sDir.data(), sDir.size(),
-							[](void *c, const uint32_t *apFile, size_t alFile, const uint32_t *apName, size_t alName, const unsigned char *apDate,
-							   size_t alDate, const uint32_t *apSuffix, size_t alSuffix) {
-								cSaveInfo i;
-								i.msFile.assign((const wchar_t *)apFile, alFile);
-								i.msName.assign((const wchar_t *)apName, alName);
-								i.msDate.assign((const char *)apDate, alDate);
-								i.msSuffix.assign((const wchar_t *)apSuffix, alSuffix);
-								((std::vector<cSaveInfo> *)c)->push_back(i);
-							},
-							&vOut);
+		ohpl_gs4_saves(&names.mHost, (const uint32_t *)sDir.data(), sDir.size(),
+					   [](void *c, const uint32_t *apFile, size_t alFile, const uint32_t *apName, size_t alName, const unsigned char *apDate, size_t alDate,
+						  const uint32_t *apSuffix, size_t alSuffix) {
+						   cSaveInfo i;
+						   i.msFile.assign((const wchar_t *)apFile, alFile);
+						   i.msName.assign((const wchar_t *)apName, alName);
+						   i.msDate.assign((const char *)apDate, alDate);
+						   i.msSuffix.assign((const wchar_t *)apSuffix, alSuffix);
+						   ((std::vector<cSaveInfo> *)c)->push_back(i);
+					   },
+					   &vOut);
 		return vOut;
-	}
-
-	void DeleteOldestSaveFiles(int alMax)
-	{
-		tWString sDir = cSomaSaveHandler::GetSaveDir();
-		cNamesCtx names;
-		OhplGs4NamesHost host = {&names, NamesTranslate, NamesMTime};
-		ohpl_gs4_delete_oldest(&host, (const uint32_t *)sDir.data(), sDir.size(), (const uint32_t *)gsSaveSuffix.data(), gsSaveSuffix.size(), alMax);
 	}
 
 	// Script objects: the walker is Rust; these answer for the AngelScript engine
@@ -1511,7 +1489,9 @@ void cSomaSaveHandler::RunDelayedAutoSave()
 
 bool cSomaSaveHandler::AutoSave(bool abCheckpoint)
 {
-	DeleteOldestSaveFiles(kMaxAutoSaves);
+	tWString sDir = GetSaveDir();
+	cNamesCtx names;
+	ohpl_gs4_rotate_autosaves(&names.mHost, (const uint32_t *)sDir.data(), sDir.size());
 	bool bOk = Save(GetSaveName(_W("AutoSave")));
 	if (abCheckpoint)
 		bOk = Save(_W("CheckPoint.sav")) && bOk;
@@ -1714,12 +1694,17 @@ void cSomaSaveHandler::RegisterNatives(asIScriptEngine *e)
 					}
 					return true;
 				});
-	SOMA_METHOD(e, T, "void SetSaveSuffix(const tWString&in asSaveSuffix)", +[](void *, W s) { gsSaveSuffix = s; });
-	SOMA_METHOD(e, T, "const tWString& GetSaveSuffix()", +[](void *) -> const tWString & { return gsSaveSuffix; });
+	SOMA_METHOD(e, T, "void SetSaveSuffix(const tWString&in asSaveSuffix)", +[](void *, W s) { ohpl_gs4_set_save_suffix((const uint32_t *)s.data(), s.size()); });
+	SOMA_METHOD(e, T, "const tWString& GetSaveSuffix()", +[](void *) -> const tWString & {
+		static tWString sSuffix;
+		sSuffix = SaveSuffix();
+		return sSuffix;
+	});
 	SOMA_METHOD(e, T, "tWString GetSaveName(const tWString&in asPrefix)", +[](void *, W s) { return GetSaveName(s); });
 	SOMA_METHOD(e, T, "bool LoadLastSave(bool abDelayed=true)", +[](void *, bool) {
+		tWString sSuffix = SaveSuffix();
 		for (const cSaveInfo &i : ListSaves())
-			if (i.msSuffix == gsSaveSuffix)
+			if (i.msSuffix == sSuffix)
 				return Load(i.msFile);
 		return false;
 	});

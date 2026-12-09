@@ -982,3 +982,61 @@ fn settings_file_round_trip() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn slots_name_with_their_suffix() {
+    let mut s = names::Slots {
+        suffix: w("hard"),
+        ..Default::default()
+    };
+    let d = Date {
+        year: 2026,
+        ..Date::default()
+    };
+    assert_eq!(
+        s.next_name(&w("A"), b"m", &d),
+        w("A_m_2026_1_0_0_0_0_0_hard.sav")
+    );
+    s.next_name(&w("A"), b"m", &d);
+    assert_eq!(s.name.count, 1);
+}
+
+#[test]
+fn rotate_autosaves_keeps_newest_of_the_suffix() {
+    let dir = std::env::temp_dir().join(format!("ohpl-s6-slots-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let make = |name: String, secs: u64| {
+        std::fs::File::create(dir.join(name))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+            .unwrap();
+    };
+    for i in 0..21 {
+        make(format!("A_m_2026_1_1_0_0_0_{i}_hard.sav"), 1000 + i);
+    }
+    make("A_m_2026_1_1_0_0_0_0.sav".into(), 10);
+    let root = w(&format!("{}/", dir.display()));
+    let s = names::Slots {
+        suffix: w("hard"),
+        ..Default::default()
+    };
+    s.rotate_autosaves(&mut Names, &root);
+    let left = std::fs::read_dir(&dir).unwrap().count();
+    let oldest_hard = dir.join("A_m_2026_1_1_0_0_0_0_hard.sav").exists();
+    let plain = dir.join("A_m_2026_1_1_0_0_0_0.sav").exists();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!((left, oldest_hard, plain), (20, false, true));
+}
+
+#[test]
+fn local_mtime_reads_the_file_in_the_dir() {
+    let dir = std::env::temp_dir().join(format!("ohpl-s6-mtime-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::File::create(dir.join("x.sav"))
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000))
+        .unwrap();
+    let t = names::local_mtime_in(&w(&format!("{}/", dir.display())), &w("x.sav"));
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!((t[1], t[2], t[5]), (9, 2001, 40));
+}

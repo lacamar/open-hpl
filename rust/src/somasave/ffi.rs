@@ -3,20 +3,20 @@
 use super::base::{self, CfgHost, ConfigVals, Value};
 use super::codec::{In, Out};
 use super::header::{self, HeaderIn, HeaderOut, LoadStatus};
-use super::names::{self, Date, NameState, NamesHost};
+use super::names::{self, NamesHost, Slots};
 use super::rec::{
     Agent, Billboard, CamTex, Camera, Colliding, EntityHead, EntityTail, Fog, FogArea, Light,
     MapTimer, OwnedLight, Particle, Player, Slice, Sound, Spawned, Str, Timers, Tone, World,
 };
 use super::script::{self, Addr, Kind, ScriptHost};
 use super::world::{self, ReadHost, WriteHost};
-use crate::backend::sdl::fs::{create_folder, folder_exists};
+use crate::backend::sdl::fs::{self, create_folder, folder_exists};
 use crate::platform::{Kind as PathKind, SystemEnv, special_path};
 use crate::resources::config::{Config, Status};
 use crate::string;
 use std::ffi::{OsStr, c_void};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::sync::OnceLock;
+use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 
 type Ctx = *mut c_void;
 type Sink8 = unsafe extern "C" fn(Ctx, *const u8, usize);
@@ -383,60 +383,59 @@ pub unsafe extern "C" fn ohpl_gs4_main_plan(
 pub struct OhplGs4NamesHost {
     pub ctx: Ctx,
     pub translate_level: unsafe extern "C" fn(Ctx, *const u8, usize, *mut *const u32, *mut usize),
-    pub local_mtime: unsafe extern "C" fn(Ctx, *const u32, usize, *mut i32),
 }
 
-struct CNames<'a>(&'a OhplGs4NamesHost);
+struct CNames<'a> {
+    host: &'a OhplGs4NamesHost,
+    dir: &'a [u32],
+}
 
 impl NamesHost for CNames<'_> {
     fn translate_level(&mut self, key: &[u8]) -> Vec<u32> {
         let (mut p, mut n) = (std::ptr::null(), 0usize);
-        // SAFETY: the table accepts its `ctx`; it returns a buffer valid until its next call.
-        unsafe { (self.0.translate_level)(self.0.ctx, key.as_ptr(), key.len(), &mut p, &mut n) };
+        unsafe {
+            (self.host.translate_level)(self.host.ctx, key.as_ptr(), key.len(), &mut p, &mut n)
+        };
         units(p, n).to_vec()
     }
 
     fn local_mtime(&mut self, file: &[u32]) -> [i32; 6] {
-        let mut t = [0i32; 6];
-        // SAFETY: as above; `t` holds the six fields.
-        unsafe { (self.0.local_mtime)(self.0.ctx, file.as_ptr(), file.len(), t.as_mut_ptr()) };
-        t
+        names::local_mtime_in(self.dir, file)
     }
 }
 
-/// # Safety
-/// `st` is valid; `prefix`, `map` and `suffix` are live buffers; `sink` accepts `ctx`.
-/// An empty `map` stands for a missing display name.
+static SLOTS: LazyLock<Mutex<Slots>> = LazyLock::new(Mutex::default);
+
+fn slots() -> MutexGuard<'static, Slots> {
+    SLOTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs4_save_name(
-    st: *mut NameState,
+pub unsafe extern "C" fn ohpl_gs4_set_save_suffix(s: *const u32, n: usize) {
+    slots().suffix = units(s, n).to_vec();
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_gs4_save_suffix(sink: Sink32, ctx: Ctx) {
+    push32(sink, ctx, &slots().suffix);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_gs4_next_save_name(
     prefix: *const u32,
     prefix_n: usize,
     map: *const u8,
     map_n: usize,
-    date: *const Date,
-    suffix: *const u32,
-    suffix_n: usize,
     sink: Sink32,
     ctx: Ctx,
 ) {
-    // SAFETY: valid per the contract.
-    let (Some(st), Some(date)) = (unsafe { st.as_mut() }, unsafe { date.as_ref() }) else {
-        return;
-    };
-    let n = names::save_name(
-        st,
-        units(prefix, prefix_n),
-        bytes(map, map_n),
-        date,
-        units(suffix, suffix_n),
-    );
+    let d = fs::now_date().into();
+    let n = slots().next_name(units(prefix, prefix_n), bytes(map, map_n), &d);
     push32(sink, ctx, &n);
 }
 
-/// # Safety
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs4_list_saves(
+pub unsafe extern "C" fn ohpl_gs4_saves(
     host: *const OhplGs4NamesHost,
     dir: *const u32,
     dir_n: usize,
@@ -453,13 +452,12 @@ pub unsafe extern "C" fn ohpl_gs4_list_saves(
     ),
     ctx: Ctx,
 ) {
-    // SAFETY: valid per the contract.
     let Some(host) = (unsafe { host.as_ref() }) else {
         return;
     };
-    let files = names::save_files(units(dir, dir_n));
-    for s in names::list_saves(&mut CNames(host), &files) {
-        // SAFETY: `sink` accepts `ctx`.
+    let dir = units(dir, dir_n);
+    let files = names::save_files(dir);
+    for s in names::list_saves(&mut CNames { host, dir }, &files) {
         unsafe {
             sink(
                 ctx,
@@ -476,23 +474,15 @@ pub unsafe extern "C" fn ohpl_gs4_list_saves(
     }
 }
 
-/// # Safety
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs4_delete_oldest(
+pub unsafe extern "C" fn ohpl_gs4_rotate_autosaves(
     host: *const OhplGs4NamesHost,
     dir: *const u32,
     dir_n: usize,
-    suffix: *const u32,
-    suffix_n: usize,
-    max: i32,
 ) {
     if let Some(host) = unsafe { host.as_ref() } {
-        names::delete_oldest(
-            &mut CNames(host),
-            units(dir, dir_n),
-            units(suffix, suffix_n),
-            max,
-        );
+        let dir = units(dir, dir_n);
+        slots().rotate_autosaves(&mut CNames { host, dir }, dir);
     }
 }
 

@@ -107,14 +107,18 @@ pub fn file_date(p: &[u8], created: bool) -> Date {
     gm_date(t)
 }
 
-pub fn now_date() -> Date {
+fn local_date(t: i64) -> Date {
     let mut tm = clib::tm::zeroed();
-    // SAFETY: valid in/out pointers.
-    unsafe {
-        let t = clib::time(core::ptr::null_mut());
-        clib::localtime_r(&t, &mut tm);
-    }
+    unsafe { clib::localtime_r(&t, &mut tm) };
     date_of(&tm)
+}
+
+pub fn now_date() -> Date {
+    local_date(unsafe { clib::time(core::ptr::null_mut()) })
+}
+
+pub fn file_local_mdate(p: &[u8]) -> Date {
+    local_date(stat_of(p, true).map_or(0, |s| s.st_mtime))
 }
 
 const STAR: u32 = b'*' as u32;

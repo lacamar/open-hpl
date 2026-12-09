@@ -313,22 +313,10 @@ struct OhplGs4EnginePlan
 	bool shadow_map_compare_off, depth_in_normal_alpha, keep_hpl3_animations, hardware_srgb;
 };
 
-struct OhplGs4Date
-{
-	int32_t seconds, minutes, hours, month_day, month, year;
-};
-
-struct OhplGs4NameState
-{
-	int32_t count;
-	OhplGs4Date latest;
-};
-
 struct OhplGs4NamesHost
 {
 	void *ctx;
 	void (*translate_level)(void *, const unsigned char *, size_t, const uint32_t **, size_t *);
-	void (*local_mtime)(void *, const uint32_t *, size_t, int32_t *);
 };
 
 struct OhplGs4ScriptHost
@@ -457,14 +445,14 @@ extern "C" {
 	int32_t ohpl_gs4_start_area(const unsigned char *s, size_t n);
 	bool ohpl_gs4_main_plan(const char *report, const char *game_dir, const char *api, void (*sink)(void *, const unsigned char *, size_t),
 							void *ctx);
-	void ohpl_gs4_save_name(OhplGs4NameState *, const uint32_t *prefix, size_t prefix_n, const unsigned char *map, size_t map_n,
-							const OhplGs4Date *, const uint32_t *suffix, size_t suffix_n, void (*sink)(void *, const uint32_t *, size_t),
-							void *ctx);
-	void ohpl_gs4_list_saves(const OhplGs4NamesHost *, const uint32_t *dir, size_t dir_n,
-							 void (*sink)(void *, const uint32_t *, size_t, const uint32_t *, size_t, const unsigned char *, size_t, const uint32_t *,
-										  size_t),
-							 void *ctx);
-	void ohpl_gs4_delete_oldest(const OhplGs4NamesHost *, const uint32_t *dir, size_t dir_n, const uint32_t *suffix, size_t suffix_n, int32_t max);
+	void ohpl_gs4_set_save_suffix(const uint32_t *s, size_t n);
+	void ohpl_gs4_save_suffix(void (*sink)(void *, const uint32_t *, size_t), void *ctx);
+	void ohpl_gs4_next_save_name(const uint32_t *prefix, size_t prefix_n, const unsigned char *map, size_t map_n,
+								 void (*sink)(void *, const uint32_t *, size_t), void *ctx);
+	void ohpl_gs4_saves(const OhplGs4NamesHost *, const uint32_t *dir, size_t dir_n,
+						void (*sink)(void *, const uint32_t *, size_t, const uint32_t *, size_t, const unsigned char *, size_t, const uint32_t *, size_t),
+						void *ctx);
+	void ohpl_gs4_rotate_autosaves(const OhplGs4NamesHost *, const uint32_t *dir, size_t dir_n);
 	void ohpl_gs4_write_script(OhplGs4Out *, const OhplGs4ScriptHost *, size_t obj);
 	void ohpl_gs4_encode_save(const OhplGs4HeaderOut *, const OhplGs4World *, const OhplGs4WriteHost *,
 							  void (*sink)(void *, const unsigned char *, size_t), void *ctx);

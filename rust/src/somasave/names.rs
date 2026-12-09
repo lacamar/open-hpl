@@ -5,7 +5,6 @@ use crate::graphics::stdsort;
 use crate::string;
 use crate::system::ser_file::narrow;
 
-#[repr(C)]
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Date {
     pub seconds: i32,
@@ -32,11 +31,53 @@ impl Date {
     }
 }
 
-#[repr(C)]
+impl From<fs::Date> for Date {
+    fn from(d: fs::Date) -> Self {
+        Date {
+            seconds: d.seconds,
+            minutes: d.minutes,
+            hours: d.hours,
+            month_day: d.month_day,
+            month: d.month,
+            year: d.year,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct NameState {
     pub count: i32,
     pub latest: Date,
+}
+
+pub const MAX_AUTO_SAVES: i32 = 20;
+
+#[derive(Default)]
+pub struct Slots {
+    pub name: NameState,
+    pub suffix: Vec<u32>,
+}
+
+impl Slots {
+    pub fn next_name(&mut self, prefix: &[u32], map_display: &[u8], d: &Date) -> Vec<u32> {
+        save_name(&mut self.name, prefix, map_display, d, &self.suffix)
+    }
+
+    pub fn rotate_autosaves(&self, h: &mut dyn NamesHost, dir: &[u32]) {
+        delete_oldest(h, dir, &self.suffix, MAX_AUTO_SAVES);
+    }
+}
+
+pub fn local_mtime_in(dir: &[u32], file: &[u32]) -> [i32; 6] {
+    let d = fs::file_local_mdate(&in_dir(dir, file));
+    [
+        d.month_day,
+        d.month + 1,
+        d.year,
+        d.hours,
+        d.minutes,
+        d.seconds,
+    ]
 }
 
 use crate::string::latin1_to_wide as widen;
@@ -189,15 +230,7 @@ pub fn save_files(dir: &[u32]) -> Vec<(Vec<u32>, Date)> {
     fs::find_files(&narrow(dir), &w("*.sav"))
         .into_iter()
         .map(|file| {
-            let d = fs::file_date(&in_dir(dir, &file), false);
-            let date = Date {
-                seconds: d.seconds,
-                minutes: d.minutes,
-                hours: d.hours,
-                month_day: d.month_day,
-                month: d.month,
-                year: d.year,
-            };
+            let date = fs::file_date(&in_dir(dir, &file), false).into();
             (file, date)
         })
         .collect()
