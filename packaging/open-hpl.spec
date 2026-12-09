@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.45
+Version:        1.4.46
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.46-1
+- Host statics (temp strings, entity list, temp string/matrix/axes buffers, achievement table) moved t
+- TEMP_STR and MAP_ENTITY_NTH ops removed
+- fixes item sub-type reading the image string. The OhplA1Op enum, static_asserts and cast helpers sta
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.45-1
 - Ported insanity and SoundMul save records to Rust (records.rs, ohpl_sv_*), retired ohpl_ga6_insanity
 - full diff was 842 lines, so LoadScreen/Hint/GlobalData were split to open-hpl-smj.22.81.20
