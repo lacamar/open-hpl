@@ -16,13 +16,16 @@ pub const LIFE_MAP_ENTER: u32 = 4;
 pub const OP_NODE_CONTAINER: u32 = 130;
 pub const OP_NO_NODE_CONTAINER: u32 = 131;
 pub const OP_ASTAR_NEW: u32 = 132;
+pub const POSE_BIPED: i32 = 0;
 
 fn fill<T: Copy>(ps: &[*mut T], v: T) {
     ps.iter().for_each(|&p| s(p, v));
 }
 
 fn new(b: &mut Base, c: *mut Ctx, kind: i32, glow_max_dist: f32) {
-    let x = unsafe { &mut *c };
+    let Some(x) = (unsafe { c.as_mut() }) else {
+        return;
+    };
     x.queue = Box::into_raw(Box::<Queue>::default());
     s(x.next, 0);
     s(x.cur, STATE_LAST);
@@ -32,13 +35,24 @@ fn new(b: &mut Base, c: *mut Ctx, kind: i32, glow_max_dist: f32) {
     fill(&[x.forward_speed, x.backward_speed, x.fov_mul], 1.0);
     fill(&[x.forward_acc, x.forward_deacc], 1.0);
     fill(&[x.los_count, x.cur_patrol], 0);
-    fill(&[x.attack_hit_counter, x.pose], 0);
+    fill(&[x.attack_hit_counter], 0);
+    s(x.pose, POSE_BIPED);
     fill(&[x.can_see, x.detected, x.in_range, x.stuck_at_door], false);
     fill(&[x.is_seen_by_player, x.disabled, x.blind], false);
     s(x.skip_visibility_handicaps, false);
     sv(x.last_known, v3(0.0, 0.0, 0.0));
     s(x.in_darkness_light_level, 0.35);
     s(x.crouch_visible_range_mul, 0.5);
+    b.sound_state = e::SOUND_SILENT;
+    b.cur_sound = std::ptr::null_mut();
+    b.cur_anim = std::ptr::null_mut();
+    b.ambient_count = 0.0;
+    b.glow_alpha = 0.0;
+    b.glow_update_count = 0.0;
+    b.ground_ray_count = 0.0;
+    b.align_ground_ray = false;
+    b.anim_speed_dependant = false;
+    b.hallucination = false;
     b.use_animations = true;
     b.causes_sanity = true;
     b.causes_sanity_default = true;
@@ -50,8 +64,9 @@ fn new(b: &mut Base, c: *mut Ctx, kind: i32, glow_max_dist: f32) {
 }
 
 fn free(b: &Base, nav_bits: u64) -> u64 {
-    let c = unsafe { &mut *b.c };
-    if !c.queue.is_null() {
+    if let Some(c) = unsafe { b.c.as_mut() }
+        && !c.queue.is_null()
+    {
         drop(unsafe { Box::from_raw(c.queue) });
         c.queue = std::ptr::null_mut();
     }
@@ -61,8 +76,10 @@ fn free(b: &Base, nav_bits: u64) -> u64 {
 fn setup_after_load(b: &Base) -> u64 {
     let bits = nav::create();
     let n = nav::ptr(bits);
-    if !n.is_null() {
-        unsafe { nav::fill_ctx(n, &mut *b.c) };
+    if let Some(c) = unsafe { b.c.as_mut() }
+        && !n.is_null()
+    {
+        unsafe { nav::fill_ctx(n, c) };
     }
     bits
 }
@@ -94,11 +111,10 @@ pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, nav_bits: u64, op: u32, io
         LIFE_SETUP_AFTER_LOAD => return setup_after_load(b),
         LIFE_AFTER_WORLD_LOAD => after_world_load(a4, nav_bits),
         LIFE_MAP_ENTER => {
-            let feet = ga3.body_feet();
-            sv(
-                unsafe { &*b.c }.start_position,
-                v3(feet.x, feet.y + 0.1, feet.z),
-            );
+            if let Some(c) = unsafe { b.c.as_ref() } {
+                let feet = ga3.body_feet();
+                sv(c.start_position, v3(feet.x, feet.y + 0.1, feet.z));
+            }
         }
         _ => {}
     }
@@ -114,6 +130,10 @@ pub unsafe extern "C" fn ohpl_ae_life(
     op: u32,
     io: *const Io,
 ) -> u64 {
-    let ga3 = unsafe { &*ga3 };
-    unsafe { life(&mut *b, &H(&*a4), &mut CHost(ga3), ga3.nav, op, &*io) }
+    let (Some(b), Some(a4), Some(ga3), Some(io)) =
+        (unsafe { (b.as_mut(), a4.as_ref(), ga3.as_ref(), io.as_ref()) })
+    else {
+        return 0;
+    };
+    life(b, &H(a4), &mut CHost(ga3), ga3.nav, op, io)
 }

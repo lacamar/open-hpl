@@ -598,6 +598,10 @@ mod life_tests {
             (f.fov_mul, f.can_see, f.pose) = (7.0, true, 2);
             let mut c = f.ctx();
             let mut b: Base = unsafe { std::mem::zeroed() };
+            (b.sound_state, b.ambient_count, b.glow_alpha) = (3, 4.0, 0.5);
+            (b.glow_update_count, b.ground_ray_count) = (2.0, 6.0);
+            (b.cur_anim, b.cur_sound) = (8 as *mut _, 9 as *mut _);
+            (b.align_ground_ray, b.anim_speed_dependant, b.hallucination) = (true, true, true);
             let mut io = A4Io::new();
             (io.p[0], io.i[0], io.f[0]) = ((&raw mut c).cast(), 2, 9.5);
             run(&mut b, 0, 0, LIFE_NEW, &io);
@@ -616,6 +620,25 @@ mod life_tests {
                 (2, 9.5, 3.0)
             );
             assert!(b.use_animations && b.causes_sanity && b.use_move_anim_when_over);
+            assert_eq!(
+                (b.sound_state, b.ambient_count, b.glow_alpha),
+                (0, 0.0, 0.0)
+            );
+            assert_eq!((b.glow_update_count, b.ground_ray_count), (0.0, 0.0));
+            assert!(b.cur_anim.is_null() && b.cur_sound.is_null());
+            assert!(!b.align_ground_ray && !b.anim_speed_dependant && !b.hallucination);
+            assert_eq!(
+                unsafe {
+                    ohpl_ae_life(
+                        std::ptr::null_mut(),
+                        std::ptr::null(),
+                        std::ptr::null(),
+                        LIFE_FREE,
+                        std::ptr::null(),
+                    )
+                },
+                0
+            );
             let bits = run(&mut b, 0, 0, LIFE_SETUP_AFTER_LOAD, &A4Io::new()).0;
             assert!(!nav::ptr(bits).is_null() && !c.mover.is_null());
             assert_eq!(
