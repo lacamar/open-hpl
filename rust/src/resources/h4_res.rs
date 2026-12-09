@@ -73,20 +73,10 @@ fn ptr(p: usize) -> *mut c_void {
     std::ptr::with_exposed_provenance_mut(p)
 }
 
+#[rustfmt::skip]
 const DUMP_ORDER: [i32; 13] = [
-    w::TEXTURE,
-    w::MATERIAL,
-    w::MESH,
-    w::ANIMATION,
-    w::SOUND,
-    w::SOUND_ENTITY,
-    w::FONT,
-    w::IMAGE,
-    w::GPU_SHADER,
-    w::SCRIPT,
-    w::VIDEO,
-    w::ENT_FILE,
-    w::PARTICLE,
+    w::TEXTURE, w::MATERIAL, w::MESH, w::ANIMATION, w::SOUND, w::SOUND_ENTITY, w::FONT,
+    w::IMAGE, w::GPU_SHADER, w::SCRIPT, w::VIDEO, w::ENT_FILE, w::PARTICLE,
 ];
 
 thread_local! {

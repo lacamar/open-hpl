@@ -168,23 +168,16 @@ cxx! { res;
     "_ZN3hpl10cResources15GetFileSearcherEv" file_searcher[this, r]() -> *mut c_void => val_member(this, FILE_SEARCHER);
 }
 
-pub fn cache_file_dirs(home: &[u8], file: &[u32], ext: &[u32]) -> Vec<u32> {
-    let (path, dirs) = resmgr::cache_file(&fs::to_wide(home), file, ext);
+unsafe extern "C" fn cache_file(file: *const CxxStr, ext: *const CxxStr, out: *mut u8) -> *mut u8 {
+    let home = fs::to_wide(&special_path(&SystemEnv, Kind::CacheHome).unwrap_or_default());
+    let (path, dirs) = unsafe { resmgr::cache_file(&home, CxxStr::wide(file), CxxStr::wide(ext)) };
     for d in dirs {
         let dir = narrow(path.get(..d).unwrap_or_default());
         if !fs::folder_exists(&dir) {
             fs::create_folder(&dir);
         }
     }
-    path
-}
-
-unsafe extern "C" fn cache_file(file: *const CxxStr, ext: *const CxxStr, out: *mut u8) -> *mut u8 {
-    let home = special_path(&SystemEnv, Kind::CacheHome).unwrap_or_default();
-    unsafe {
-        let path = cache_file_dirs(&home, CxxStr::wide(file), CxxStr::wide(ext));
-        wstring_init(out, path.as_ptr(), path.len(), &0u8);
-    }
+    unsafe { wstring_init(out, path.as_ptr(), path.len(), &0u8) };
     out
 }
 
@@ -208,6 +201,7 @@ unsafe extern "C" fn cache_file_sret(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::string::utf8_to_wide as wide;
 
     #[repr(C)]
     struct WString {
@@ -221,27 +215,9 @@ mod tests {
         fn get_cache_file(file: *const CxxStr, ext: *const CxxStr) -> WString;
     }
 
-    fn wide(s: &[u8]) -> Vec<u32> {
-        crate::string::utf8_to_wide(s)
-    }
-
-    #[test]
-    fn cache_file_creates_each_parent_under_the_cache_home() {
-        let root = std::env::temp_dir().join(format!("ohpl-h2a3-{}", std::process::id()));
-        let home = [root.as_os_str().as_encoded_bytes(), b"/"].concat();
-        let path = cache_file_dirs(&home, &wide(b"/game/a/b.dae"), &wide(b"msh"));
-        assert_eq!(
-            crate::string::wide_to_utf8(&path),
-            [home.as_slice(), b"open-hpl/files/game/a/b.msh"].concat()
-        );
-        assert!(root.join("open-hpl/files/game/a").is_dir());
-        assert!(!root.join("open-hpl/files/game/a/b.msh").exists());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
     #[test]
     fn get_cache_file_returns_the_path_through_the_sret_shim() {
-        let (file, ext) = (wide(b"ohpl-h2a3-sret.dae"), wide(b"msh"));
+        let (file, ext) = (wide(b"ohpl-h2a3/sret.dae"), wide(b"msh"));
         let file_str = [file.as_ptr().expose_provenance(), file.len(), 0, 0];
         let ext_str = [ext.as_ptr().expose_provenance(), ext.len(), 0, 0];
         let out = unsafe { get_cache_file(file_str.as_ptr().cast(), ext_str.as_ptr().cast()) };
@@ -249,8 +225,11 @@ mod tests {
         let home = special_path(&SystemEnv, Kind::CacheHome).unwrap_or_default();
         assert_eq!(
             crate::string::wide_to_utf8(path),
-            [home.as_slice(), b"open-hpl/files/ohpl-h2a3-sret.msh"].concat()
+            [home.as_slice(), b"open-hpl/files/ohpl-h2a3/sret.msh"].concat()
         );
+        let dir = [home.as_slice(), b"open-hpl/files/ohpl-h2a3"].concat();
+        assert!(fs::folder_exists(&dir));
+        let _ = std::fs::remove_dir(String::from_utf8_lossy(&dir).as_ref());
         assert!(out.buf[0] >= out.n as u64);
     }
 }

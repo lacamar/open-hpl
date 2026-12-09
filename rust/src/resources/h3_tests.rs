@@ -487,66 +487,52 @@ unsafe extern "C" {
     fn cres_destroy(this: *mut usize);
 }
 
-fn dumps(log: &[String]) -> Vec<String> {
-    log.iter()
-        .filter(|l| l.starts_with("dump:"))
-        .cloned()
-        .collect()
+fn dumps(log: &[String]) -> Vec<&String> {
+    log.iter().filter(|l| l.starts_with("dump:")).collect()
 }
 
 #[test]
 fn cresources_exports_drive_res_through_the_asserted_offsets() {
-    let run = || {
-        let mut host = host();
-        let ops = res_ops(&mut host);
-        let mut obj = [0usize; 12];
-        obj[5] = Box::into_raw(Box::new(Res::new(ops))).expose_provenance();
-        obj[6] = 7;
-        obj[10] = 0xF5;
-        let this = obj.as_mut_ptr();
-        let null = std::ptr::null_mut();
-        unsafe {
-            cres_dump(this, c"early".as_ptr());
-            assert!(dumps(&host.log).is_empty());
-            cres_init(this, null, null, null, null, null, null);
-            assert_eq!(obj[6], 0);
-            assert!(
-                host.log
-                    .iter()
-                    .any(|l| l.starts_with("0:Initializing Resources Module"))
-            );
-            assert_eq!(cres_file_searcher(this), 0xF5);
-            for _ in 0..599 {
-                cres_update(this, 0.5);
-            }
-            assert!(dumps(&host.log).is_empty());
-            assert!(
-                host.log
-                    .iter()
-                    .any(|l| *l == format!("bits:{}", 0.5f32.to_bits()))
-            );
+    let mut host = host();
+    let ops = res_ops(&mut host);
+    let mut obj = [0usize; 12];
+    obj[5] = Box::into_raw(Box::new(Res::new(ops))).expose_provenance();
+    obj[6] = 7;
+    obj[10] = 0xF5;
+    let this = obj.as_mut_ptr();
+    let null = std::ptr::null_mut();
+    unsafe {
+        cres_dump(this, c"early".as_ptr());
+        assert!(dumps(&host.log).is_empty());
+        cres_init(this, null, null, null, null, null, null);
+        assert_eq!(obj[6], 0);
+        assert!(
+            host.log
+                .concat()
+                .contains("0:Initializing Resources Module")
+        );
+        assert_eq!(cres_file_searcher(this), 0xF5);
+        for _ in 0..599 {
             cres_update(this, 0.5);
-            let order: Vec<String> = [10, 11, 12, 14, 7, 13, 8, 4, 5, 9, 15, 16, 6]
-                .iter()
-                .map(|w| format!("dump:{}:frame600", 100 + w))
-                .collect();
-            assert_eq!(dumps(&host.log), order);
-            cres_update(this, 0.5);
-            assert_eq!(dumps(&host.log).len(), 13);
-            cres_destroy(this);
         }
-        assert_eq!(obj[5], 0);
-        let end = dumps(&host.log);
-        assert!(end.iter().skip(13).all(|l| l.ends_with(":end")));
-        assert_eq!(end.len(), 26);
-        let first_end = host.log.iter().position(|l| l.ends_with(":end"));
-        let exit = host
-            .log
+        assert!(dumps(&host.log).is_empty());
+        assert!(host.log.contains(&format!("bits:{}", 0.5f32.to_bits())));
+        cres_update(this, 0.5);
+        let order: Vec<String> = [10, 11, 12, 14, 7, 13, 8, 4, 5, 9, 15, 16, 6]
             .iter()
-            .position(|l| l.starts_with("0:Exiting Resources Module"));
-        assert!(first_end < exit);
-    };
-    assert!(std::thread::spawn(run).join().is_ok());
+            .map(|w| format!("dump:{}:frame600", 100 + w))
+            .collect();
+        assert_eq!(dumps(&host.log), order.iter().collect::<Vec<_>>());
+        cres_update(this, 0.5);
+        assert_eq!(dumps(&host.log).len(), 13);
+        cres_destroy(this);
+    }
+    assert_eq!(obj[5], 0);
+    let end = dumps(&host.log);
+    assert!(end.iter().skip(13).all(|l| l.ends_with(":end")));
+    assert_eq!(end.len(), 26);
+    let log = host.log.concat();
+    assert!(log.find(":end") < log.find("0:Exiting Resources Module"));
 }
 
 #[test]
