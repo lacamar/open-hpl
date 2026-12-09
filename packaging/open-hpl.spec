@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.49
+Version:        1.4.50
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,21 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.50-1
+- Quick gate passed for AC2-b (ee36f56)
+- Rebirth 03_05_vitae_station passed only on retry
+- soma save round trip reported 13 diffs
+- cResourceVarsObject typed accessors exported from Rust under Itanium symbols (naked x8 sret shims fo
+- C++ bodies and 9 ohpl_h2_vars seams removed
+- ctor static_assert
+- CStringTests TestResourceVars + vars.rs unit test
+- lint, test, gate --quick pass
+- Preload pipeline in rust/src/somalux
+- C++ keeps only fiber sub-ops
+- fiber clears msMap after LoadWorld
+- 7 seams retired
+- 399 changed lines
+
 * Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.49-1
 - Scripted mode, A12c dump state and shot dir/file exists moved to rust/src/luxbase/in_script.rs (e8af
 - just lint and just test pass
