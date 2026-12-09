@@ -41,16 +41,6 @@
 //-----------------------------------------------------------------------
 
 ///////////////////////
-//General
-tString cLuxPlayerStateVars::msHandObject = "";
-
-///////////////////////
-//Interaction
-cVector3f cLuxPlayerStateVars::mvInteractPos;
-iPhysicsBody *cLuxPlayerStateVars::mpInteractBody = NULL;
-iLuxProp *cLuxPlayerStateVars::mpInteractProp = NULL;
-
-///////////////////////
 //Use Item
 cLuxInventory_Item *cLuxPlayerStateVars::mpInventoryItem  = NULL;
 
@@ -58,24 +48,6 @@ cLuxInventory_Item *cLuxPlayerStateVars::mpInventoryItem  = NULL;
 //Ladder
 cLuxAreaRs *cLuxPlayerStateVars::mpLadder = NULL;
 cVector3f cLuxPlayerStateVars::mvLadderStartPos = 0;
-//-----------------------------------------------------------------------
-
-void cLuxPlayerStateVars::SetupInteraction(iPhysicsBody *apBody, const cVector3f &avInteractPos)
-{
-	mpInteractBody = apBody;
-	
-	iLuxEntity *pEntity = (iLuxEntity*)apBody->GetUserData();
-	if(pEntity && pEntity->GetEntityType() == eLuxEntityType_Prop)
-	{
-		mpInteractProp = static_cast<iLuxProp*>(pEntity);
-	}
-
-	mvInteractPos = avInteractPos;
-}
-
-//-----------------------------------------------------------------------
-
-
 
 //-----------------------------------------------------------------------
 
@@ -418,11 +390,6 @@ int32_t iLuxPlayerState::A3Host(void *apCtx, uint32_t alOp, OhplA3Io *apIo)
 	case kOhplA3Op_VARS_ITEM_TAKE:
 		io.p[0] = cLuxPlayerStateVars::mpInventoryItem;
 		cLuxPlayerStateVars::mpInventoryItem = NULL;
-		break;
-	case kOhplA3Op_VARS_INTERACT:
-		io.p[0] = cLuxPlayerStateVars::mpInteractProp;
-		io.p[1] = cLuxPlayerStateVars::mpInteractBody;
-		io.f[0] = cLuxPlayerStateVars::mvInteractPos.x; io.f[1] = cLuxPlayerStateVars::mvInteractPos.y; io.f[2] = cLuxPlayerStateVars::mvInteractPos.z;
 		break;
 	case kOhplA3Op_VARS_LADDER:
 		io.p[0] = cLuxPlayerStateVars::mpLadder;
@@ -837,10 +804,11 @@ void cLuxPlayerStateRs::LoadFromSaveDataBeforeEnter(cLuxMap *apMap, iLuxPlayerSt
 		iLuxPlayerState_Interact_SaveData *pData = static_cast<iLuxPlayerState_Interact_SaveData*>(apSaveData);
 
 		iPhysicsBody *pFoucsBody = NULL;
+		iLuxProp *pProp = NULL;
 		iLuxEntity *pEntity = apMap->GetEntityByID(pData->mlCurrentPropId);
 		if(pEntity && pEntity->GetEntityType() == eLuxEntityType_Prop)
 		{
-			iLuxProp *pProp = static_cast<iLuxProp*>(pEntity);
+			pProp = static_cast<iLuxProp*>(pEntity);
 			pFoucsBody = pProp->GetBodyFromID(pData->mlCurrentBodyId);
 			if(pFoucsBody==NULL)
 			{
@@ -854,7 +822,7 @@ void cLuxPlayerStateRs::LoadFromSaveDataBeforeEnter(cLuxMap *apMap, iLuxPlayerSt
 
 		if(pFoucsBody)
 		{
-			cLuxPlayerStateVars::SetupInteraction(pFoucsBody, mpA3->curFocusPos);
+			ohpl_a3_setup_interaction(pFoucsBody, pProp, mpA3->curFocusPos.x, mpA3->curFocusPos.y, mpA3->curFocusPos.z);
 		}
 	}
 	else if(mType == eLuxPlayerState_Ladder)

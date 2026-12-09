@@ -78,10 +78,58 @@ fn io_words(io: &Io, op: u32) -> [u32; 30] {
     w
 }
 
+const RECORDED_VARS_INTERACT: u32 = 141;
+const HOST_CALL: u32 = 0xC1;
+
+fn skip_host_call(r: &mut Replay) -> (u32, [u32; 30]) {
+    let op = r.next();
+    let mask = r.next();
+    for _ in 0..mask.count_ones() {
+        r.next();
+    }
+    r.next();
+    let omask = r.next();
+    let mut out = [0u32; 30];
+    for (k, o) in out.iter_mut().enumerate() {
+        if omask & (1 << k) != 0 {
+            *o = r.next();
+        }
+    }
+    (op, out)
+}
+
+fn preload_interaction(w: &[u32], pos: usize) {
+    let mut c = Replay {
+        w,
+        pos,
+        bad: 0,
+        first: String::new(),
+        host_calls: 0,
+        cur: (0, 0),
+    };
+    while c.next() == HOST_CALL {
+        let (op, out) = skip_host_call(&mut c);
+        if op == RECORDED_VARS_INTERACT {
+            ffi::ohpl_a3_setup_interaction(
+                out[1] as usize as Ptr,
+                out[0] as usize as Ptr,
+                bf(out[6]),
+                bf(out[7]),
+                bf(out[8]),
+            );
+        }
+    }
+}
+
 extern "C" fn rcall(ctx: Ptr, op: u32, io: *mut Io) -> i32 {
     // SAFETY: ctx is the `Replay` the test passes and io is the driver's live block.
     let (r, io) = unsafe { (&mut *ctx.cast::<Replay>(), &mut *io) };
     r.host_calls += 1;
+    while r.w.get(r.pos) == Some(&HOST_CALL) && r.w.get(r.pos + 1) == Some(&RECORDED_VARS_INTERACT)
+    {
+        r.next();
+        skip_host_call(r);
+    }
     if r.next() != 0xC1 {
         r.fail("expected a host call".into());
         return 0;
@@ -216,6 +264,7 @@ fn golden_replay() {
                 o.set_word(i, v);
             }
         }
+        preload_interaction(r.w, r.pos);
         let host = Host {
             ctx: (&raw mut r).cast::<c_void>(),
             call: rcall,
@@ -441,7 +490,6 @@ fn ops_match_header() {
         CFG_FLOAT,
         DEBUG_ROW,
         VARS_ITEM_TAKE,
-        VARS_INTERACT,
         VARS_LADDER,
         PROP_AS_ENTITY,
     ];

@@ -249,7 +249,7 @@ bool cLuxProp_Object::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 		gpBase->mpHintHandler->Add("EntityGrab", kTranslate("Hints", "EntityGrab01"), 0);
 		gpBase->mpHintHandler->Add("EntityGrab", kTranslate("Hints", "EntityGrab02"), 0);
 
-		cLuxPlayerStateVars::SetupInteraction(pBody, avPos);
+		ohpl_a3_setup_interaction(pBody, static_cast<iLuxProp*>(this), avPos.x, avPos.y, avPos.z);
 		gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractGrab);
 	}
 	////////////////////////
@@ -258,7 +258,7 @@ bool cLuxProp_Object::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 	{
 		gpBase->mpHintHandler->Add("EntityPush", kTranslate("Hints", "EntityPush"), 0);
 
-		cLuxPlayerStateVars::SetupInteraction(pBody, avPos);
+		ohpl_a3_setup_interaction(pBody, static_cast<iLuxProp*>(this), avPos.x, avPos.y, avPos.z);
 		gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractPush);
 	}
 	////////////////////////
@@ -267,7 +267,7 @@ bool cLuxProp_Object::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 	{
 		gpBase->mpHintHandler->Add("EntitySlide", kTranslate("Hints", "EntitySlide"), 0);
 
-		cLuxPlayerStateVars::SetupInteraction(pBody, avPos);
+		ohpl_a3_setup_interaction(pBody, static_cast<iLuxProp*>(this), avPos.x, avPos.y, avPos.z);
 		gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractSlide);
 	}
 	

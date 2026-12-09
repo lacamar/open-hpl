@@ -406,3 +406,8 @@ pub unsafe extern "C" fn ohpl_a3_attach_sticky(b: *mut Base, h: *const Host, bod
         unsafe { default::on_attach_sticky(b, &*h, body) };
     }
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_a3_setup_interaction(body: Ptr, prop: Ptr, x: f32, y: f32, z: f32) {
+    default::setup_interaction(body, prop, Vector3f { x, y, z });
+}

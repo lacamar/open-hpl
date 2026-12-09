@@ -40,8 +40,6 @@ class cLuxAreaRs;
 class cLuxPlayerStateVars
 {
 public:
-	static void SetupHandObject(const tString& asHandObject){ msHandObject = asHandObject; }
-	static void SetupInteraction(iPhysicsBody *apBody, const cVector3f &avInteractPos);
 	static void SetupUseItem(cLuxInventory_Item *apItem){mpInventoryItem = apItem; }
 	static void SetupLadder(cLuxAreaRs *apLadder, const cVector3f &avStartPos){mpLadder = apLadder; mvLadderStartPos = avStartPos;}
 
@@ -51,19 +49,9 @@ public:
 	static cVector3f mvLadderStartPos;
 	
 	///////////////////////
-	//Interaction
-	static tString msHandObject;
-
-	///////////////////////
 	//Use item
 	static cLuxInventory_Item *mpInventoryItem;
 
-	///////////////////////
-	//General
-	static cVector3f mvInteractPos;
-	
-	static iPhysicsBody *mpInteractBody;
-	static iLuxProp *mpInteractProp;
 };
 
 

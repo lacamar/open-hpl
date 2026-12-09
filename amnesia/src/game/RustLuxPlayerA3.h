@@ -108,7 +108,6 @@ enum OhplA3Op : uint32_t
 	kOhplA3Op_CFG_FLOAT = 130,
 	kOhplA3Op_DEBUG_ROW = 150,
 	kOhplA3Op_VARS_ITEM_TAKE = 140,
-	kOhplA3Op_VARS_INTERACT = 141,
 	kOhplA3Op_VARS_LADDER = 142,
 	kOhplA3Op_PROP_AS_ENTITY = 143,
 };
@@ -244,6 +243,7 @@ static_assert(sizeof(OhplA3Ladder) == 208, "A3 layout");
 extern "C" {
 void ohpl_a3_init(OhplA3Base *b, const OhplA3Host *h, int32_t kind);
 void ohpl_a3_free(OhplA3Base *b);
+void ohpl_a3_setup_interaction(void *body, void *prop, float x, float y, float z);
 void ohpl_a3_enter(OhplA3Base *b, const OhplA3Host *h, int32_t prev);
 void ohpl_a3_leave(OhplA3Base *b, const OhplA3Host *h, int32_t newState);
 void ohpl_a3_map_leave(OhplA3Base *b);

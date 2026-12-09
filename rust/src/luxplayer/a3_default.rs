@@ -6,6 +6,7 @@ use super::a3_state::{Base, Kind, UseItem, act, ps};
 use super::states_base as sb;
 use super::states_vec::madd;
 use crate::types::{Vector2f, Vector3f};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 macro_rules! s {
     ($p:expr) => {
@@ -361,8 +362,40 @@ pub unsafe fn draw_crosshair(
     true
 }
 
+struct InteractVars {
+    body: usize,
+    prop: usize,
+    pos: Vector3f,
+}
+
+static INTERACT_VARS: Mutex<InteractVars> = Mutex::new(InteractVars {
+    body: 0,
+    prop: 0,
+    pos: Vector3f {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    },
+});
+
+fn interact_vars() -> MutexGuard<'static, InteractVars> {
+    INTERACT_VARS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn setup_interaction(body: Ptr, prop: Ptr, pos: Vector3f) {
+    let mut v = interact_vars();
+    v.body = body as usize;
+    v.prop = prop as usize;
+    v.pos = pos;
+}
+
+pub fn interaction() -> (Ptr, Ptr, Vector3f) {
+    let v = interact_vars();
+    (v.prop as Ptr, v.body as Ptr, v.pos)
+}
+
 pub unsafe fn setup_interact_vars(p: *mut Base, h: &Host) {
-    let (prop, body, pos) = h.vars_interact();
+    let (prop, body, pos) = interaction();
     s!(p).cur_prop = prop;
     s!(p).cur_body = body;
     s!(p).cur_focus_pos = pos;

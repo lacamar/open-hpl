@@ -94,7 +94,6 @@ pub mod op {
     pub const CFG_FLOAT: u32 = 130;
     pub const DEBUG_ROW: u32 = 150;
     pub const VARS_ITEM_TAKE: u32 = 140;
-    pub const VARS_INTERACT: u32 = 141;
     pub const VARS_LADDER: u32 = 142;
     pub const PROP_AS_ENTITY: u32 = 143;
 }
@@ -803,13 +802,6 @@ impl Host {
         let mut io = Io::new();
         self.raw(op::VARS_ITEM_TAKE, &mut io);
         io.p[0]
-    }
-
-    /// `(prop, body, focus pos)` of `cLuxPlayerStateVars::SetupInteraction`.
-    pub fn vars_interact(&self) -> (Ptr, Ptr, Vector3f) {
-        let mut io = Io::new();
-        self.raw(op::VARS_INTERACT, &mut io);
-        (io.p[0], io.p[1], io.v3())
     }
 
     /// `(ladder, start position)` of `cLuxPlayerStateVars::SetupLadder`.

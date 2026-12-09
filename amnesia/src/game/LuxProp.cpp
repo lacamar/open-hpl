@@ -2020,7 +2020,7 @@ bool cLuxPropRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 		OhplGa4Run run(this);
 		if(ohpl_prs_sd_interact(mpRs, (int)mvJoints.size(), S().show_hints, run.Sink()))
 			gpBase->mpHintHandler->Add("EntitySwingDoor", kTranslate("Hints", "EntitySwingDoor"), 0);
-		cLuxPlayerStateVars::SetupInteraction(apBody, avPos);
+		ohpl_a3_setup_interaction(apBody, static_cast<iLuxProp*>(this), avPos.x, avPos.y, avPos.z);
 		gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractSwingDoor);
 		return true;
 	}
@@ -2090,7 +2090,7 @@ bool cLuxPropRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 		default:
 			gpBase->mpHintHandler->Add("EntitySlide", kTranslate("Hints", "EntitySlide"), 0);
 		}
-		cLuxPlayerStateVars::SetupInteraction(apBody, avPos);
+		ohpl_a3_setup_interaction(apBody, static_cast<iLuxProp*>(this), avPos.x, avPos.y, avPos.z);
 		switch(GetPropType())
 		{
 		case eLuxPropType_Lever: gpBase->mpPlayer->ChangeState(eLuxPlayerState_InteractLever); ohpl_prs_pid_reset(mpRs, false); break;
