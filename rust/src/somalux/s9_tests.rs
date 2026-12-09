@@ -253,16 +253,14 @@ fn preload_steps_per_frame_then_hands_out_or_discards() {
     req(|r| (r.preload_map, r.throttle.prio) = (b"b.hpm".to_vec(), 4));
     preload_update(&o, 3);
     assert_eq!(take_preloaded(&o, b"c.hpm"), None);
-    assert_eq!(
-        o.0.take(),
-        [
-            (START, 0),
-            (STEP, 25),
-            (STEP, 1000),
-            (STEP, 1000),
-            (FINISH, 2)
-        ]
-    );
+    let want = [
+        (START, 0),
+        (STEP, 25),
+        (STEP, 1000),
+        (STEP, 1000),
+        (FINISH, 2),
+    ];
+    assert_eq!(o.0.take(), want);
     assert!(!unsafe { ohpl_slx_preload_claim(b"b".as_ptr(), 1) });
     assert_eq!(req(|r| (r.preload_map.len(), r.throttle.prio)), (0, 2));
 }

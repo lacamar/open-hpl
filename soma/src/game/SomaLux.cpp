@@ -51,6 +51,7 @@ static const size_t kPreloadStackSize = 64 << 20;
 static void PreloadFiber()
 {
 	gPreload.mpWorld = gpSomaBase->mpEngine->GetScene()->LoadWorld(gPreload.msMap, 0);
+	gPreload.msMap.clear();
 	gPreload.msLoadReport = cWorldLoaderHpm::GetLastLoadReportJson();
 	if (gPreload.mpWorld)
 		gPreload.mpWorld->SetActive(false);
