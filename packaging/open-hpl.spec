@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.48
+Version:        1.4.49
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,16 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.49-1
+- Scripted mode, A12c dump state and shot dir/file exists moved to rust/src/luxbase/in_script.rs (e8af
+- just lint and just test pass
+- quick gate amnesia+amfp PASS
+- the 02_library a12c dump contains the whole C++ golden slice in order. Full gate and launcher-smoke 
+- Ported the LuxMapHost ray casts to Rust and retired ohpl_a13_ray_before/ohpl_a13_ray_hit. The new co
+- Save-slot naming, suffix and autosave rotation moved to Rust and the three gs4 name seams retired
+- the AngelScript glue in lines 171-400 (cScriptCtx, ResetNoSave) stays C++ because the script engine 
+- lint, test and quick gate pass. soma-play.py save/load sessions not run
+
 * Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.48-1
 - EN2-a partial: Rust ohpl_ae_after_load does base vars, strings, char body setup, attack data/damage 
 
