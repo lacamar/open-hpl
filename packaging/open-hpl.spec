@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.51
+Version:        1.4.52
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,19 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.52-1
+- Sound callback (hearables load in ctor, OnStart), debug render callback draw passes, Load/SaveUserCo
+- seams add_hearable, sound_started, set_show_commentary retired
+- 5 new Rust tests
+- diff 399 lines
+- iLuxAreaLoader::Load ported to Rust (ohpl_a7_area_loader_load + aop 133 sub-ops)
+- iLuxAreaLoader and CreateArea/LoadVariables deleted
+- 304 changed lines
+- lint/test pass
+- gate dumps equal to base
+- H2a3 diff trimmed to 397 changed lines: cResources Init/Update/DumpManagers/GetFileSearcher/Destroy 
+- lint and test pass
+
 * Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.51-1
 - cResourceVarsObject ctor/copy/assign/dtor, LoadVariables, GetUserVariable, GetVarString in Rust
 - ohpl_h2_vars_* seams retired
