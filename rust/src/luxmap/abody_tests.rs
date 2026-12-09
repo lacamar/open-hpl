@@ -1,5 +1,6 @@
-use super::a7_area::{A7Area, T_STICKY};
-use super::abody::{self, ADD, BODY, LOAD_VARS, NEW, Placement, SETUP};
+use super::a7_area::{A7Area, T_ROPE, T_SLIME, T_STICKY};
+use super::a7_ffi::Ctx;
+use super::abody::{self, ADD, BODY, DESTROY, LOAD_VARS, NEW, Placement, ROPE_TYPE, SETUP};
 use super::aupd::aop;
 use super::mhost::{self, A};
 use crate::types::{Matrixf, Vector3f};
@@ -85,4 +86,30 @@ fn loader_without_a_loading_map_stops_after_new() {
     };
     unsafe { abody::load(3, 0, b"x", 1, false, &at(size, Matrixf::default())) };
     assert_eq!(ops(), [(aop::AREA, NEW)]);
+}
+
+#[test]
+fn area_types_map_onto_their_family_blocks() {
+    let kinds: Vec<i32> = (-1..10).map(abody::kind_of).collect();
+    assert_eq!(kinds, [T_ROPE, 0, 3, 5, 6, 7, 2, 1, 4, T_SLIME, T_SLIME]);
+}
+
+#[test]
+fn open_binds_the_type_and_slots_and_close_destroys_the_body() {
+    let _g = setup(0, 0);
+    let mut ctx = Ctx::default();
+    let o = unsafe { abody::ohpl_a7_area_open(&raw mut ctx, 4) };
+    let a = unsafe { &mut *o.area };
+    assert_eq!((a.base.area_type, ctx.areas.len()), (4, 1));
+    assert_eq!((o.base, o.pod), (a.base_ptr(), a.pod_ptr()));
+    unsafe { *o.body = 77 };
+    unsafe { abody::ohpl_a7_area_close(&raw mut ctx, o.area, 5 as *mut _) };
+    assert_eq!(ops(), [(aop::AREA, DESTROY)]);
+    assert_eq!(LOG.lock().unwrap()[0].2[..2], [5, 77]);
+    assert!(ctx.areas.is_empty());
+
+    let rope = unsafe { abody::ohpl_a7_area_open(&raw mut ctx, ROPE_TYPE) };
+    assert_eq!(unsafe { (*rope.area).base.area_type }, T_ROPE);
+    unsafe { abody::ohpl_a7_area_close(&raw mut ctx, rope.area, 5 as *mut _) };
+    assert_eq!(ops().len(), 1);
 }

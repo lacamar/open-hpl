@@ -36,55 +36,19 @@
 
 //-----------------------------------------------------------------------
 
-static int A7Kind(eLuxAreaType aType)
+iLuxArea::iLuxArea(const tString &asName, int alID, cLuxMap *apMap, eLuxAreaType aAreaType) : iLuxEntity(asName, alID, apMap, eLuxEntityType_Area),
+	mAreaType(aAreaType), mA7(ohpl_a7_area_open(apMap->GetA7(), aAreaType)), mpA7Area(mA7.area), mpBody(*reinterpret_cast<iPhysicsBody**>(mA7.body)),
+	mvSize(*reinterpret_cast<cVector3f*>(&mA7.base->size)),
+	m_mtxTransform(*reinterpret_cast<cMatrixf*>(&mA7.base->mtx)),
+	mvRelativeOffset(*reinterpret_cast<cVector3f*>(&mA7.base->relOffset)),
+	mlBodyId(mA7.base->bodyId)
 {
-	switch(aType)
-	{
-	case eLuxAreaType_Script: return kOhplA7Script;
-	case eLuxAreaType_Flashback: return kOhplA7Flashback;
-	case eLuxAreaType_Ladder: return kOhplA7Ladder;
-	case eLuxAreaType_Liquid: return kOhplA7Liquid;
-	case eLuxAreaType_Sticky: return kOhplA7Sticky;
-	case eLuxAreaType_Insanity: return kOhplA7Insanity;
-	case eLuxAreaType_Examine: return kOhplA7Examine;
-	case eLuxAreaType_Sign: return kOhplA7Sign;
-	default: return kOhplA7Slime;
-	}
-}
-
-static OhplA7Area *A7NewArea(cLuxMap *apMap, eLuxAreaType aType)
-{
-	return ohpl_a7_area_new(apMap->GetA7(), A7Kind(aType));
-}
-
-iLuxArea::iLuxArea(const tString &asName, int alID, cLuxMap *apMap, eLuxAreaType aAreaType)  : iLuxEntity(asName,alID,apMap, eLuxEntityType_Area),
-	mAreaType(aAreaType),
-	mpA7Area(A7NewArea(apMap, aAreaType)),
-	mpA7Base(ohpl_a7_area_base(mpA7Area)),
-	mpA7Pod(ohpl_a7_area_pod(mpA7Area)),
-	mvSize(*reinterpret_cast<cVector3f*>(&mpA7Base->size)),
-	m_mtxTransform(*reinterpret_cast<cMatrixf*>(&mpA7Base->mtx)),
-	mvRelativeOffset(*reinterpret_cast<cVector3f*>(&mpA7Base->relOffset)),
-	mlBodyId(mpA7Base->bodyId)
-{
-	mpA7Base->areaType = (int)aAreaType;
-
-	mpBody = NULL;
-
 	mpParentBody = NULL;
-	mvRelativeOffset = 0;
 }
-
-//-----------------------------------------------------------------------
 
 iLuxArea::~iLuxArea()
 {
-	if(mpBody)
-	{
-		GetMap()->GetPhysicsWorld()->DestroyBody(mpBody);
-	}
-
-	ohpl_a7_area_free(GetMap()->GetA7(), mpA7Area);
+	ohpl_a7_area_close(GetMap()->GetA7(), mpA7Area, this);
 }
 
 //-----------------------------------------------------------------------
@@ -92,38 +56,6 @@ iLuxArea::~iLuxArea()
 //////////////////////////////////////////////////////////////////////////
 // PUBLIC METHODS
 //////////////////////////////////////////////////////////////////////////
-
-//-----------------------------------------------------------------------
-
-void iLuxArea::OnRenderSolid(cRendererCallbackFunctions* apFunctions)
-{
-    /*if(mpBody==NULL) return;
-
-	cBoundingVolume* pBV = mpBody->GetBoundingVolume();
-	
-	apFunctions->GetLowLevelGfx()->DrawBoxMinMax(pBV->GetMin(), pBV->GetMax(),cColor(1,1,1,1));*/
-}
-
-//-----------------------------------------------------------------------
-
-bool iLuxArea::CanInteract(iPhysicsBody *apBody)
-{
-	return false;
-}
-
-//-----------------------------------------------------------------------
-
-bool iLuxArea::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
-{
-	return false;
-}
-
-//-----------------------------------------------------------------------
-
-eLuxFocusCrosshair iLuxArea::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
-{
-	return eLuxFocusCrosshair_LastEnum;
-}
 
 //-----------------------------------------------------------------------
 
@@ -714,8 +646,8 @@ void cLuxAreaRopeLoader::Load(const tString &asName, int alID, bool abActive, co
 }
 
 cLuxRope::cLuxRope(const tString& asName, int alID, cLuxMap *apMap)  : iLuxEntity(asName,alID,apMap, eLuxEntityType_Rope),
-	mpA7Area(ohpl_a7_area_new(apMap->GetA7(), kOhplA7Rope)),
-	mR(*static_cast<OhplA7Rope*>(ohpl_a7_area_pod(mpA7Area))),
+	mA7(ohpl_a7_area_open(apMap->GetA7(), -1)), mpA7Area(mA7.area),
+	mR(*static_cast<OhplA7Rope*>(mA7.pod)),
 	mpRope(NULL),
 	mpRopeGfx(NULL)
 {
@@ -731,7 +663,7 @@ cLuxRope::~cLuxRope()
 	{
 		GetMap()->GetPhysicsWorld()->DestroyRope(mpRope);
 	}
-	ohpl_a7_area_free(GetMap()->GetA7(), mpA7Area);
+	ohpl_a7_area_close(GetMap()->GetA7(), mpA7Area, this);
 }
 
 tString cLuxRope::Str(size_t alIdx)

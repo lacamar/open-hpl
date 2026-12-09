@@ -71,6 +71,7 @@ struct OhplAreaHost
 		case 2: static_cast<cLuxAreaRs*>(pArea)->LoadVars((iAreaLoader*)a->p[2], pWorld); break;
 		case 3: pArea->GetMap()->AddEntity(pArea); break;
 		case 4: pArea->SetupAfterLoad(pWorld); break;
+		case 5: pArea->GetMap()->GetPhysicsWorld()->DestroyBody((iPhysicsBody*)a->p[1]); break;
 		}
 	}
 	static void Op(int32_t alOp, OhplA13A *a)

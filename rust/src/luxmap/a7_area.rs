@@ -258,6 +258,7 @@ pub struct A7Area {
     pub strs: [Vec<u8>; st::COUNT],
     /// Liquid `iPhysicsMaterial*`.
     pub material: usize,
+    pub body: usize,
     handle: Option<Handle<Box<A7Area>>>,
 }
 
@@ -272,6 +273,7 @@ impl A7Area {
             name: Vec::new(),
             strs: Default::default(),
             material: 0,
+            body: 0,
             handle: None,
         })
     }

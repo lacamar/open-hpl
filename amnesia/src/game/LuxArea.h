@@ -63,13 +63,6 @@ public:
 	virtual ~iLuxArea();
 
 	//////////////////////
-	//General
-	virtual void OnRenderSolid(cRendererCallbackFunctions* apFunctions);
-	
-	virtual bool CanInteract(iPhysicsBody *apBody);
-	virtual bool OnInteract(iPhysicsBody *apBody, const cVector3f &avPos);
-
-	//////////////////////
 	//Actions
 	void GiveDamage(float afAmount, int alStrength){}
 
@@ -86,8 +79,6 @@ public:
 	int GetBodyNum(){ return 1; }
 	iPhysicsBody* GetBody(int alIdx){ return mpBody;}
 
-	eLuxFocusCrosshair GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos);
-
 	virtual iEntity3D* GetAttachEntity();
 
 	//////////////////////
@@ -100,15 +91,14 @@ protected:
 	void OnSetActive(bool abX);
 	void OnUpdate(float afTimeStep);
 
-	template<class T> T& Pod(){ return *static_cast<T*>(mpA7Pod); }
+	template<class T> T& Pod(){ return *static_cast<T*>(mA7.pod); }
 
 	eLuxAreaType mAreaType;
 
+	OhplA7Open mA7;
 	OhplA7Area *mpA7Area;
-	OhplA7Base *mpA7Base;
-	void *mpA7Pod;
 
-	iPhysicsBody *mpBody;
+	iPhysicsBody *&mpBody;
 	cVector3f &mvSize;
 	cMatrixf &m_mtxTransform;
 
@@ -236,6 +226,7 @@ private:
 	iPhysicsBody* GetBody(const tString& asName);
 	tString Str(size_t alIdx);
 
+	OhplA7Open mA7;
 	OhplA7Area *mpA7Area;
 	OhplA7Rope &mR;
 

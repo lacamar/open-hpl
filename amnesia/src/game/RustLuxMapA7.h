@@ -130,12 +130,11 @@ extern "C" {
 	void ohpl_a7_pos_add(OhplA7Ctx *m, void *p, const char *name, size_t n);
 	void *ohpl_a7_pos_find(OhplA7Ctx *m, const char *name, size_t n);
 
-	OhplA7Area *ohpl_a7_area_new(OhplA7Ctx *m, int kind);
-	void ohpl_a7_area_free(OhplA7Ctx *m, OhplA7Area *a);
+	struct OhplA7Open { OhplA7Area *area; OhplA7Base *base; void *pod; void **body; };
+	OhplA7Open ohpl_a7_area_open(OhplA7Ctx *m, int areaType);
+	void ohpl_a7_area_close(OhplA7Ctx *m, OhplA7Area *a, void *shell);
 	void ohpl_a7_area_loader_load(void *loader, void *world, int areaType, const char *name, size_t n, int id, bool active, const void *size, const void *mtx);
 	size_t ohpl_a7_area_pod_len(const OhplA7Area *a);
-	OhplA7Base *ohpl_a7_area_base(OhplA7Area *a);
-	void *ohpl_a7_area_pod(OhplA7Area *a);
 	void ohpl_a7_area_attach(OhplA7Area *a, const OhplGa5Vec3 *body, const OhplGa5Vec3 *parent);
 	void ohpl_a7_area_follow(OhplA7Area *a, const OhplGa5Vec3 *parent, const OhplGa5Vec3 *body, OhplGa5Vec3 *out);
 	bool ohpl_a7_area_can_interact(OhplA7Area *a, bool has_callback);

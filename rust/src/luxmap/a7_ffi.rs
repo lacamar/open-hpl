@@ -1,7 +1,7 @@
 //! C ABI of the A7 map/area ownership, mirrored in `amnesia/src/game/RustLuxMapA7.h`.
 //! No `&mut` to a map is held across a call that can re-enter C++ (destructor thunks, callbacks).
 
-use super::a7_area::{A7Area, AreaArena, Base};
+use super::a7_area::{A7Area, AreaArena};
 use super::a7_map::{
     A7Map, Entity, K_DISSOLVE, K_ENTITY, K_LAMP, K_POS, K_START, K_USEITEM, Timer, UseItem,
     W_DOOMED,
@@ -659,27 +659,6 @@ pub unsafe extern "C" fn ohpl_a7_pos_find(m: *mut Ctx, name: *const u8, n: usize
 
 // areas
 
-/// # Safety
-/// `m` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_new(m: *mut Ctx, kind: i32) -> *mut A7Area {
-    // SAFETY: caller contract.
-    unsafe { cx(m) }
-        .areas
-        .alloc(kind)
-        .unwrap_or(std::ptr::null_mut())
-}
-
-/// # Safety
-/// `m` live; `a` from `ohpl_a7_area_new` on `m`, not used afterwards.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_free(m: *mut Ctx, a: *mut A7Area) {
-    if !a.is_null() {
-        // SAFETY: caller contract.
-        unsafe { cx(m).areas.free(a) };
-    }
-}
-
 /// Size of the family block `a` holds.
 ///
 /// # Safety
@@ -688,22 +667,6 @@ pub unsafe extern "C" fn ohpl_a7_area_free(m: *mut Ctx, a: *mut A7Area) {
 pub unsafe extern "C" fn ohpl_a7_area_pod_len(a: *const A7Area) -> usize {
     // SAFETY: caller contract.
     unsafe { (*a).pod.block_size() }
-}
-
-/// # Safety
-/// `a` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_base(a: *mut A7Area) -> *mut Base {
-    // SAFETY: caller contract.
-    unsafe { (*a).base_ptr() }
-}
-
-/// # Safety
-/// `a` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_pod(a: *mut A7Area) -> *mut c_void {
-    // SAFETY: caller contract.
-    unsafe { (*a).pod_ptr() }
 }
 
 /// `AttachToBody` success: stores the offset in the base block.
