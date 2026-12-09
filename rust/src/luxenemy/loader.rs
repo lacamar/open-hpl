@@ -110,7 +110,6 @@ impl Rd<'_> {
     }
     fn s(&self, slot: i32, n: &str, d: &[u8]) {
         let s = self.v.get(n.as_bytes()).unwrap_or(d);
-        // SAFETY: `put` and `ctx` come from the caller of `ohpl_ae_load_base`.
         unsafe { (self.put)(self.ctx, slot, s.as_ptr(), s.len()) }
     }
     fn vec<const N: usize>(&self, n: &str, d: f32) -> [f32; N] {
@@ -165,8 +164,7 @@ fn scale(c: &mut AeCfg) {
 
 /// # Safety
 /// `v` and `out` are live; `put(ctx, slot, bytes, len)` copies the bytes before it returns.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ae_load_base(
+pub(super) unsafe extern "C" fn load_base(
     v: *const Vars,
     hard_mode: bool,
     out: *mut AeCfg,
@@ -338,7 +336,7 @@ mod tests {
         let mut cfg = AeCfg::default();
         let mut got: Vec<(i32, Vec<u8>)> = Vec::new();
         // SAFETY: all pointers are live locals.
-        unsafe { ohpl_ae_load_base(vars, hard, &mut cfg, sink, (&raw mut got).cast()) };
+        unsafe { load_base(vars, hard, &mut cfg, sink, (&raw mut got).cast()) };
         (cfg, got)
     }
 

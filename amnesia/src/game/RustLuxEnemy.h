@@ -486,6 +486,27 @@ extern "C" void ohpl_en1_fix_states(int *apCur, int *apNext, int *apPrev);
 
 extern "C" void ohpl_ae_load_pig(const void *vars, bool manpig, OhplAeCfg *cfg, OhplAePig *out);
 
-extern "C" void ohpl_ae_load_base(const void *vars, bool hardMode, OhplAeCfg *out, void (*put)(void *, int, const unsigned char *, size_t), void *ctx);
+struct OhplAeLoadIo
+{
+	void *p[4];
+	float f[6];
+	int32_t i[4];
+	const unsigned char *s;
+	size_t n;
+};
+static_assert(sizeof(OhplAeLoadIo) == 88, "AeLoadIo layout");
+
+enum
+{
+	kOhplAeLoad_Str,
+	kOhplAeLoad_PreloadSound,
+	kOhplAeLoad_Error,
+	kOhplAeLoad_CreateBody,
+	kOhplAeLoad_PlaceBody,
+	kOhplAeLoad_Attack,
+	kOhplAeLoad_AttackShape,
+};
+
+extern "C" void ohpl_ae_after_load(void (*host)(void *, uint32_t, OhplAeLoadIo *), void *ctx, const void *vars, bool hardMode, void *const objs[4]);
 
 #endif

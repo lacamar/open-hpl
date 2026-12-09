@@ -815,19 +815,18 @@ private:
 class iLuxEnemyLoader : public cEntityLoader_Object
 {
 public:
-	iLuxEnemyLoader(const tString& asName);
+	iLuxEnemyLoader(const tString& asName) : cEntityLoader_Object(asName){}
 	virtual ~iLuxEnemyLoader(){}
 
-	void BeforeLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTransform,cWorld *apWorld, cResourceVarsObject *apInstanceVars);
+	void BeforeLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTransform,cWorld *apWorld, cResourceVarsObject *apInstanceVars){}
 	void AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTransform,cWorld *apWorld, cResourceVarsObject *apInstanceVars);
 	
 	virtual iLuxEnemy *CreateEnemy(const tString& asName, int alID, cLuxMap *apMap)=0;
 	virtual void LoadVariables(iLuxEnemy *apEnemy, cXmlElement *apRootElem)=0;
 	virtual void LoadInstanceVariables(iLuxEnemy *apEnemy, cResourceVarsObject *apInstanceVars)=0;
 
-protected:
-
-	float mfDefaultMaxFocusDistance;
+private:
+	static void LoadHost(void *apCall, uint32_t alOp, OhplAeLoadIo *apIo);
 };
 
 //----------------------------------------------

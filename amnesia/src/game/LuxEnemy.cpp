@@ -81,26 +81,6 @@ tWString gsLuxEnemyStates[] =
 
 //-----------------------------------------------------------------------
 
-//////////////////////////////////////////////////////////////////////////
-// LOADER
-//////////////////////////////////////////////////////////////////////////
-
-//-----------------------------------------------------------------------
-
-iLuxEnemyLoader::iLuxEnemyLoader(const tString& asName) : cEntityLoader_Object(asName)
-{
-	mfDefaultMaxFocusDistance = gpBase->mpGameCfg->GetFloat("Player_Interaction", "Default_DefaultMaxFocusDist",0);
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemyLoader::BeforeLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTransform,cWorld *apWorld, cResourceVarsObject *apInstanceVars)
-{
-
-}
-
-//-----------------------------------------------------------------------
-
 static eLuxEnemyPoseType ToPoseType(const tString& asPose)
 {
 	tString sLowStr = cString::ToLowerCase(asPose);
@@ -114,30 +94,66 @@ static eLuxEnemyPoseType ToPoseType(const tString& asPose)
 
 //-----------------------------------------------------------------------
 
-static eLuxDamageType ToDamageType(const tString& asType)
+struct cLuxEnemyLoadCall
 {
-	tString sLowType = cString::ToLowerCase(asType);
+	iLuxEnemyLoader *mpLoader;
+	cWorld *mpWorld;
+	iLuxEnemy *mpEnemy;
+};
 
-	if(sLowType == "bloodsplat") return eLuxDamageType_BloodSplat;
-	if(sLowType == "claws") return eLuxDamageType_Claws;
-	if(sLowType == "slash") return eLuxDamageType_Slash;
-
-	Error("Damage type '%s' does not exist!\n", asType.c_str());
-	return eLuxDamageType_BloodSplat;
-}
-
-//-----------------------------------------------------------------------
-
-
-static void ApplyAttack(const OhplAeAttack &aSrc, const tString &asType, cEnemyAttackDamageData *apData)
+void iLuxEnemyLoader::LoadHost(void *apCall, uint32_t alOp, OhplAeLoadIo *apIo)
 {
-	apData->mlStrength = aSrc.strength;
-	apData->mfMinDamage = aSrc.minDamage;
-	apData->mfMaxDamage = aSrc.maxDamage;
-	apData->mfForce = aSrc.force;
-	apData->mfMaxImpulse = aSrc.maxImpulse;
-	apData->mDamageType = ToDamageType(asType);
-	gpBase->PreloadSound(apData->msHitSound);
+	cLuxEnemyLoadCall &c = *static_cast<cLuxEnemyLoadCall*>(apCall);
+	iLuxEnemy *e = c.mpEnemy;
+	OhplAeLoadIo &io = *apIo;
+	tString sBytes = io.n ? tString((const char*)io.s, io.n) : tString();
+	switch(alOp)
+	{
+	case kOhplAeLoad_Str:
+	{
+		tString *vSlots[] = {&e->msDangerMusic, &e->msMusic[eLuxEnemyMusic_Search], &e->msMusic[eLuxEnemyMusic_Attack],
+			&e->msHitPS[0], &e->msHitPS[1], &e->msHitPS[2], &e->msHitPS[3], &e->msHitSound[0], &e->msHitSound[1], &e->msHitSound[2], &e->msHitSound[3],
+			&e->msAmbientSound[eLuxEnemySoundState_Idle], &e->msAmbientSound[eLuxEnemySoundState_Alert], &e->msAmbientSound[eLuxEnemySoundState_Hunt],
+			&e->mNormalAttackDamage.msHitSound, NULL, &e->mBreakDoorAttackDamage.msHitSound};
+		*vSlots[io.i[0]] = sBytes;
+		break;
+	}
+	case kOhplAeLoad_PreloadSound:
+		gpBase->PreloadSound(sBytes);
+		break;
+	case kOhplAeLoad_Error:
+		Error("%s", sBytes.c_str());
+		break;
+	case kOhplAeLoad_CreateBody:
+		io.p[0] = c.mpWorld->GetPhysicsWorld()->CreateCharacterBody(c.mpLoader->msName, cVector3f(io.f[0], io.f[1], io.f[2]));
+		break;
+	case kOhplAeLoad_PlaceBody:
+	{
+		iCharacterBody *pBody = static_cast<iCharacterBody*>(io.p[0]);
+		pBody->SetFeetPosition(c.mpLoader->mpEntity->GetWorldPosition());
+		e->mpCharBody = pBody;
+		e->m_mtxCharMeshOffset = pBody->GetEntityOffset();
+		break;
+	}
+	case kOhplAeLoad_Attack:
+	{
+		cEnemyAttackDamageData &d = io.i[0]==0 ? e->mNormalAttackDamage : e->mBreakDoorAttackDamage;
+		d.mfMinDamage = io.f[0];
+		d.mfMaxDamage = io.f[1];
+		d.mfForce = io.f[2];
+		d.mfMaxImpulse = io.f[3];
+		d.mlStrength = io.i[1];
+		d.mDamageType = (eLuxDamageType)io.i[2];
+		break;
+	}
+	case kOhplAeLoad_AttackShape:
+	{
+		e->mNormalAttackSize.mvOffset = cVector3f(io.f[0], io.f[1], io.f[2]);
+		cVector3f vSize(io.f[3], io.f[4], io.f[5]);
+		e->mNormalAttackSize.mlShapeIdx = e->CreateAttackShape(c.mpWorld, vSize);
+		break;
+	}
+	}
 }
 
 //-----------------------------------------------------------------------
@@ -168,66 +184,9 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 	pEnemy->mvBillboards = mvBillboards;
 	pEnemy->mvBeams = mvBeams;
 	
-	//////////////////////////////
-	// Load base properties
-	tString sNormalType, sBreakDoorType;
-	tString *vpStr[18] = {&pEnemy->msDangerMusic, &pEnemy->msMusic[eLuxEnemyMusic_Search], &pEnemy->msMusic[eLuxEnemyMusic_Attack],
-		&pEnemy->msHitPS[0], &pEnemy->msHitPS[1], &pEnemy->msHitPS[2], &pEnemy->msHitPS[3],
-		&pEnemy->msHitSound[0], &pEnemy->msHitSound[1], &pEnemy->msHitSound[2], &pEnemy->msHitSound[3],
-		&pEnemy->msAmbientSound[eLuxEnemySoundState_Idle], &pEnemy->msAmbientSound[eLuxEnemySoundState_Alert], &pEnemy->msAmbientSound[eLuxEnemySoundState_Hunt],
-		&pEnemy->mNormalAttackDamage.msHitSound, &sNormalType, &pEnemy->mBreakDoorAttackDamage.msHitSound, &sBreakDoorType};
-	OhplAeCfg &cfg = pEnemy->mCfg;
-	ohpl_ae_load_base(mpVarsRs, gpBase->mbHardMode, &cfg,
-		[](void *c, int alSlot, const unsigned char *s, size_t n){ static_cast<tString**>(c)[alSlot]->assign((const char*)s, n); }, vpStr);
-	pEnemy->mlToughness = cfg.toughness;
-	pEnemy->mA4.moveSpeedAnimMul = cfg.moveSpeedAnimMul;
-	for(int i=eLuxEnemySoundState_Idle; i<eLuxEnemySoundState_LastEnum; ++i)
-	{
-		pEnemy->mfAmbientSoundMinTime[i] = cfg.ambientMin[i];
-		pEnemy->mfAmbientSoundMaxTime[i] = cfg.ambientMax[i];
-	}
-
-	//////////////////////////////
-	// Load character body
-	const OhplAeBody &body = cfg.body;
-	iCharacterBody *pCharBody = apWorld->GetPhysicsWorld()->CreateCharacterBody(msName, cVector3f(body.size[0], body.size[1], body.size[2]));
-
-	pCharBody->SetMass(body.mass);
-	pCharBody->SetAccurateClimbing(body.accurateClimbing);
-	pCharBody->SetMaxNoSlideSlopeAngle(body.maxNoSlideSlope);
-	pCharBody->SetMaxPushMass(body.maxPushMass);
-	pCharBody->SetPushForce(body.pushForce);
-	pCharBody->SetCharacterMaxPushMass(body.charMaxPushMass);
-	pCharBody->SetCharacterPushForce(body.charPushForce);
-	pCharBody->SetMaxStepSize(body.maxStepSize);
-	pCharBody->SetMaxStepSizeInAir(body.maxStepSize);
-	pCharBody->SetStepClimbSpeed(body.stepClimbSpeed);
-
-	pEnemy->m_mtxCharMeshOffset = cMath::MatrixRotate(cVector3f(body.offsetRot[0], body.offsetRot[1], body.offsetRot[2]), eEulerRotationOrder_XYZ);
-	pEnemy->m_mtxCharMeshOffset.SetTranslation(cVector3f(body.offsetTrans[0], body.offsetTrans[1], body.offsetTrans[2]) - cVector3f(0,pCharBody->GetSize().y/2,0));
-
-	pCharBody->SetEntity(pEnemy->mpMeshEntity);
-	pCharBody->SetEntityOffset(pEnemy->m_mtxCharMeshOffset);
-	pCharBody->SetUseEntitySmoothYPos(true);
-	pCharBody->SetEntitySmoothYPosNum(20);
-
-	pCharBody->SetFeetPosition(mpEntity->GetWorldPosition());
-
-	pCharBody->SetUserData(pEnemy);
-	pEnemy->mpCharBody = pCharBody;
-
-	//////////////////////////////
-	// Attack data
-	ApplyAttack(cfg.normal, sNormalType, &pEnemy->mNormalAttackDamage);
-	ApplyAttack(cfg.breakDoor, sBreakDoorType, &pEnemy->mBreakDoorAttackDamage);
-	pEnemy->mNormalAttackSize.mvOffset = cVector3f(cfg.normal.offset[0], cfg.normal.offset[1], cfg.normal.offset[2]);
-	cVector3f vAttackSize(cfg.normal.size[0], cfg.normal.size[1], cfg.normal.size[2]);
-	pEnemy->mNormalAttackSize.mlShapeIdx = pEnemy->CreateAttackShape(apWorld, vAttackSize);
-
-	//////////////////////////////
-	// Ambient sounds
-	for(size_t i=0; i<eLuxEnemySoundState_LastEnum; ++i)
-		gpBase->PreloadSound(pEnemy->msAmbientSound[i]);
+	cLuxEnemyLoadCall call = {this, apWorld, pEnemy};
+	void *vObjs[4] = {pEnemy, &pEnemy->mCfg, &pEnemy->mA4, static_cast<iEntity3D*>(mpEntity)};
+	ohpl_ae_after_load(LoadHost, &call, mpVarsRs, gpBase->mbHardMode, vObjs);
 
 	//////////////////////////////
 	// Load type specific Properties
