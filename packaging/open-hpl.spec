@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.47
+Version:        1.4.48
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,9 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.48-1
+- EN2-a partial: Rust ohpl_ae_after_load does base vars, strings, char body setup, attack data/damage 
+
 * Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.47-1
 - Ported cLuxPlayerStateVars::SetupInteraction and its interaction state to rust/src/luxplayer (a3_def
 
