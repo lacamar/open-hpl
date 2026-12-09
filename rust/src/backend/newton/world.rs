@@ -340,7 +340,6 @@ unsafe extern "C" fn ray_filter(
         fma(ctx.delta.z, t, ctx.origin.z),
     );
     let keep = match &mut ctx.cb {
-        // SAFETY: the pointers are valid for the call.
         RayCb::Cpp(cb) => unsafe {
             (host.ray_on_intersect)(
                 *cb,

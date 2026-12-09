@@ -91,7 +91,6 @@ fn ent_info(e: usize) -> (bool, bool) {
 
 #[cfg(not(test))]
 fn cast(c: &Cur, ray: &mut Ray, start: Vector3f, end: Vector3f, calc: [bool; 3]) {
-    // SAFETY: `c.phys` is the live physics world of the current map.
     unsafe { crate::physics::cxx_newton::cast_ray_rust(c.phys, ray, start, end, calc) }
 }
 
