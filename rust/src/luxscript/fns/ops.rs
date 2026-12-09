@@ -16,13 +16,11 @@ macro_rules! ops {
 }
 
 ops! {
-    TEMP_STR,
     WARNING,
     ERROR,
     MAP_EXISTS,
     MAP_ENTITY_TYPED,
     MAP_ENTITIES,
-    MAP_ENTITY_NTH,
     ENT_IS_TYPE,
     ENT_NAME,
     MAP_ENTITY,

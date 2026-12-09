@@ -876,6 +876,7 @@ public:
 	tString GetImageFile();
 	tString GetPickSound();
 	tString GetSubItemTypeName();
+	const unsigned char *RsStrData(int alSlot, size_t *apLen){ return ohpl_prs_str(mpRs, alSlot, apLen); }
 
 	iLuxEntity_SaveData* CreateSaveData();
 	void SaveToSaveData(iLuxEntity_SaveData* apSaveData);

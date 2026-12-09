@@ -52,7 +52,6 @@ struct Fake {
     vars: HashMap<Vec<u8>, Box<Vec<u8>>>,
     ents: Vec<(Vec<u8>, i32)>,
     log: Vec<String>,
-    names: Vec<Box<Vec<u8>>>,
 }
 
 static FAKE: Mutex<Option<Fake>> = Mutex::new(None);
@@ -78,17 +77,17 @@ unsafe extern "C" fn fake_host(op: u32, args: *const Arg, n: usize, ret: *mut Ar
             // SAFETY: the script passes a variable pointer from MAP_VAR.
             *unsafe { &mut *a[0].p.cast_mut().cast::<Vec<u8>>() } = name(1);
         }
-        "TEMP_STR" => {
-            f.names.push(Box::new(name(1)));
-            r.p = std::ptr::from_ref::<Vec<u8>>(f.names.last().unwrap()).cast();
+        "MAP_ENTITIES" => {
+            let out = a[0].p.cast_mut().cast::<*const c_void>();
+            for i in 0..f.ents.len().min(a[0].n) {
+                unsafe { *out.add(i) = (i + 1) as *const c_void };
+            }
+            *r = Arg::i(f.ents.len() as i32);
         }
-        "MAP_ENTITIES" => *r = Arg::i(f.ents.len() as i32),
-        "MAP_ENTITY_NTH" => r.p = (a[0].as_i() as usize + 1) as *const c_void,
         "ENT_IS_TYPE" => *r = Arg::b(true),
         "ENT_NAME" => {
-            f.names
-                .push(Box::new(f.ents[a[0].p as usize - 1].0.clone()));
-            r.p = std::ptr::from_ref::<Vec<u8>>(f.names.last().unwrap()).cast();
+            let n = &f.ents[a[0].p as usize - 1].0;
+            *r = Arg::bytes(n);
         }
         _ => {}
     }
@@ -268,4 +267,29 @@ fn recorded_variable_calls_replay() {
     assert_eq!(files, 53);
     assert!(checked > 100, "{checked}");
     println!("replayed variable reads: {checked}");
+}
+
+#[test]
+fn temp_strings_are_rust_owned_script_strings() {
+    let (got, fake) = with_fake(Fake::default(), || unsafe {
+        let r = fns::temp(b"slot");
+        crate::script::engine::script_str(r.0).to_vec()
+    });
+    assert_eq!(got, b"slot");
+    assert!(fake.log.is_empty());
+}
+
+#[test]
+fn map_entities_fills_a_rust_buffer() {
+    let fake = Fake {
+        ents: vec![(b"a".to_vec(), 0), (b"b".to_vec(), 0)],
+        ..Fake::default()
+    };
+    let (got, _) = with_fake(fake, || {
+        fns::map_entities()
+            .into_iter()
+            .map(|e| e.0 as usize)
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(got, [1, 2]);
 }

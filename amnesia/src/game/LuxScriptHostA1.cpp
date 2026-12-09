@@ -47,22 +47,13 @@ static_assert(eLuxEnemyState_Wait == 2 && eLuxEnemyState_Search == 6 && eLuxEnem
 static_assert(eOhplA12aPost_RadialBlur == 0 && eOhplA12aPost_Sepia == 1 && eOhplA12aPost_ImageTrail == 2, "a1 post kinds");
 static_assert(sizeof(cMatrixf) == 64, "a1 matrix");
 
-static const eLuxAchievement gvA1Achievements[] =
-{
-	eLuxAchievement_Insanity, eLuxAchievement_Benefactor, eLuxAchievement_Survivor, eLuxAchievement_Sacrifice,
-	eLuxAchievement_Quitter, eLuxAchievement_Egotist, eLuxAchievement_Altruist, eLuxAchievement_Vacillator,
-	eLuxAchievement_Alchemist, eLuxAchievement_Pipeworker, eLuxAchievement_Restorer, eLuxAchievement_Masochist,
-};
-
 enum OhplA1Op
 {
-	TEMP_STR,
 	WARNING,
 	ERROR,
 	MAP_EXISTS,
 	MAP_ENTITY_TYPED,
 	MAP_ENTITIES,
-	MAP_ENTITY_NTH,
 	ENT_IS_TYPE,
 	ENT_NAME,
 	MAP_ENTITY,
@@ -309,13 +300,6 @@ enum OhplA1Op
 	WORLD_FOG_PROPS,
 };
 
-static tString gvTempStr[3];
-static tString gsTemp;
-static tWString gsTranslated;
-static std::vector<iLuxEntity*> gvEntities;
-static cMatrixf gmtxTemp;
-static float gvAxes[9];
-
 static cLuxMap *CurMap() { return gpBase->mpMapHandler->GetCurrentMap(); }
 static iLuxProp *Prop(const OhplA1Arg &a) { return static_cast<iLuxProp*>(const_cast<void*>(a.p)); }
 static iLuxEntity *Ent(const OhplA1Arg &a) { return static_cast<iLuxEntity*>(const_cast<void*>(a.p)); }
@@ -347,7 +331,6 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case DEBUG_MSG: gpBase->mpDebugHandler->AddMessage(cString::To16Char(OhplA1Str(a[0])), a[1].B()); break;
 	case PROG_LOG: gpBase->mpProgressLogHandler->AddLog((eLuxProgressLogLevel)a[0].I(), OhplA1Str(a[1])); break;
 	case DEBUG_SCRIPT_ON: r->SetB(gpBase->mpDebugHandler->GetScriptDebugOn()); break;
-	case TEMP_STR: gvTempStr[a[0].I()] = OhplA1Str(a[1]); r->p = &gvTempStr[a[0].I()]; break;
 	case MAP_EXISTS: r->SetB(CurMap() != NULL); break;
 	case MAP_ADD_TIMER: CurMap()->AddTimer(OhplA1Str(a[0]), a[1].F(), OhplA1Str(a[2])); break;
 	case MAP_REMOVE_TIMER: CurMap()->RemoveTimer(OhplA1Str(a[0])); break;
@@ -373,22 +356,26 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case DATA_CACHE: if(a[0].B()) gpBase->mpMapHandler->CreateDataCache(); else gpBase->mpMapHandler->DestroyDataCache(); break;
 	case MAP_DISPLAY_NAME: CurMap()->SetDisplayNameEntry(OhplA1Str(a[0])); break;
 	case LOAD_SCREEN: gpBase->mpLoadScreenHandler->SetupLoadText(OhplA1Str(a[0]), OhplA1Str(a[1]), a[2].I(), OhplA1Str(a[3])); break;
-	case ACHIEVEMENT: gpBase->mpAchievementHandler->UnlockAchievement(gvA1Achievements[a[0].I()]); break;
+	case ACHIEVEMENT: gpBase->mpAchievementHandler->UnlockAchievement((eLuxAchievement)a[0].I()); break;
 	case HARD_MODE: r->SetB(gpBase->mbHardMode); break;
 	case GUI_SOUND_DATA: gpBase->mpHelpFuncs->PlayGuiSoundData(OhplA1Str(a[0]), eSoundEntryType_Gui, a[1].F()); break;
 	case MAP_ENTITY_TYPED: r->p = CurMap()->GetEntityByName(OhplA1Str(a[0]), (eLuxEntityType)a[1].I(), a[2].I()); break;
 	case MAP_ENTITY: r->p = CurMap()->GetEntityByName(OhplA1Str(a[0])); break;
 	case MAP_ENTITIES:
 	{
-		gvEntities.clear();
+		const void **pOut = static_cast<const void**>(const_cast<void*>(a[0].p));
+		size_t lCount = 0;
 		cLuxEntityIterator it = CurMap()->GetEntityIterator();
-		while(it.HasNext()) gvEntities.push_back(it.Next());
-		r->SetI((int)gvEntities.size());
+		for(; it.HasNext(); ++lCount)
+		{
+			iLuxEntity *pEntity = it.Next();
+			if(lCount < a[0].n) pOut[lCount] = pEntity;
+		}
+		r->SetI((int)lCount);
 		break;
 	}
-	case MAP_ENTITY_NTH: r->p = gvEntities[a[0].I()]; break;
 	case ENT_IS_TYPE: r->SetB(LuxIsCorrectType(Ent(a[0]), (eLuxEntityType)a[1].I(), a[2].I())); break;
-	case ENT_NAME: gsTemp = Ent(a[0])->GetName(); r->p = &gsTemp; break;
+	case ENT_NAME: r->p = Ent(a[0])->GetNameData(&r->n); break;
 	case HANDLE:
 		switch(a[0].I())
 		{
@@ -399,7 +386,7 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 		default: r->u = gpBase->mpMusicHandler->GetHandle(); break;
 		}
 		break;
-	case TRANSLATE: gsTranslated = kTranslate(OhplA1Str(a[0]), OhplA1Str(a[1])); r->p = gsTranslated.data(); r->n = gsTranslated.size(); break;
+	case TRANSLATE: { const tWString &sText = kTranslate(OhplA1Str(a[0]), OhplA1Str(a[1])); r->p = sText.data(); r->n = sText.size(); break; }
 	case INPUT_IN_INVENTORY: r->SetB(gpBase->mpInputHandler->GetState() == eLuxInputState_Inventory); break;
 	case MAP_QUEST_COMPLETION: CurMap()->AddCompletionAmount(gpBase->mpCompletionCountHandler->mlQuestCompletionValue, a[0].F()); break;
 	case MAP_SET_QUESTS: CurMap()->SetNumberOfQuests(a[0].I()); break;
@@ -417,8 +404,8 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 		switch(a[1].I())
 		{
 		case 0: r->SetI(pItem->GetItemType()); break;
-		case 1: gsTemp = pItem->GetSubItemTypeName(); r->p = &gsTemp; break;
-		case 2: gsTemp = pItem->GetImageFile(); r->p = &gsTemp; break;
+		case 1: r->p = pItem->RsStrData(kOhplPrsItemSubType, &r->n); break;
+		case 2: r->p = pItem->RsStrData(kOhplPrsItemImage, &r->n); break;
 		default: r->SetF(pItem->GetAmount()); break;
 		}
 		break;
@@ -446,11 +433,11 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case P_REMOVE_COLLIDE_CB: gpBase->mpPlayer->RemoveCollideCallback(OhplA1Str(a[0])); break;
 	case ENT_ADD_CONNECTION: Ent(a[0])->AddConnection(OhplA1Str(a[1]), Ent(a[2]), a[3].B(), a[4].I(), OhplA1Str(a[5])); break;
 	case ENT_BONE: r->p = Ent(a[0])->GetMeshEntity()->GetBoneStateFromName(OhplA1Str(a[1])); break;
-	case BODY_NAME: gsTemp = Body(a[0])->GetName(); r->p = &gsTemp; break;
+	case BODY_NAME: { const tString &sName = Body(a[0])->GetName(); r->p = sName.data(); r->n = sName.size(); break; }
 	case BODY_WORLD_POS: r->SetF(Comp(Body(a[0])->GetWorldPosition(), a[1].I())); break;
 	case BODY_SET_WORLD_POS: Body(a[0])->SetWorldPosition(Vec(a + 1)); break;
-	case BODY_MATRIX: gmtxTemp = Body(a[0])->GetWorldMatrix(); r->p = &gmtxTemp; break;
-	case BODY_LOCAL_MATRIX: gmtxTemp = Body(a[0])->GetLocalMatrix(); r->p = &gmtxTemp; break;
+	case BODY_MATRIX: r->p = &Body(a[0])->GetWorldMatrix(); break;
+	case BODY_LOCAL_MATRIX: r->p = &Body(a[0])->GetLocalMatrix(); break;
 	case BODY_SET_MATRIX: Body(a[0])->SetWorldMatrix(Mtx(a[1])); break;
 	case BODY_ADD_FORCE: Body(a[0])->AddForce(Vec(a + 1)); break;
 	case BODY_ADD_IMPULSE: Body(a[0])->AddImpulse(Vec(a + 1)); break;
@@ -460,7 +447,7 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case MAP_PHYS_JOINT: r->p = CurMap()->GetPhysicsWorld()->GetJoint(OhplA1Str(a[0])); break;
 	case MAP_PHYS_ROPE: r->p = CurMap()->GetPhysicsWorld()->GetRope(OhplA1Str(a[0])); break;
 	case JOINT_BREAK: static_cast<iPhysicsJoint*>(const_cast<void*>(a[0].p))->Break(); break;
-	case AREA_MATRIX: gmtxTemp = Area(a[0])->GetBody()->GetWorldMatrix(); r->p = &gmtxTemp; break;
+	case AREA_MATRIX: r->p = &Area(a[0])->GetBody()->GetWorldMatrix(); break;
 	case AREA_POSITION: r->SetF(Comp(Area(a[0])->GetPosition(), a[1].I())); break;
 	case AREA_ATTACH_TO_BODY: Area(a[0])->AttachToBody(OhplA1Str(a[1]), a[2].I()); break;
 	case STICKY_ALLOW: ohpl_a7_sticky_allow(true, a[0].B()); break;
@@ -485,7 +472,7 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case PROP_FADE_IN_MESH: Prop(a[0])->FadeInMeshEntity(a[1].F()); break;
 	case PROP_DISSOLVE: CurMap()->AddDissolveEntity(Prop(a[0])->GetMeshEntity(), a[1].F()); break;
 	case PROP_MAIN_BODY: r->p = Prop(a[0])->GetMainBody(); break;
-	case PROP_MAIN_BODY_MATRIX: gmtxTemp = Prop(a[0])->GetMainBody()->GetWorldMatrix(); r->p = &gmtxTemp; break;
+	case PROP_MAIN_BODY_MATRIX: r->p = &Prop(a[0])->GetMainBody()->GetWorldMatrix(); break;
 	case PROP_ROTATE: Prop(a[0])->RotateAtSpeed(a[1].F(), a[2].F(), cVector3f(a[3].F(), a[4].F(), a[5].F()), a[6].B(), a[7].B(), Vec(a + 8), Vec(a + 11)); break;
 	case PROP_ADD_ATTACH: Prop(a[0])->AddAndAttachProp(OhplA1Str(a[1]), OhplA1Str(a[2]), Mtx(a[3])); break;
 	case PROP_DESTROY_ATTACHED: r->SetB(Prop(a[0])->DestroyAttachedProp(OhplA1Str(a[1]))); break;
@@ -583,10 +570,10 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	{
 		iCharacterBody *pBody = gpBase->mpPlayer->GetCharacterBody();
 		cVector3f vForward = pBody->GetForward(), vRight = pBody->GetRight(), vUp = pBody->GetUp();
-		gvAxes[0] = vForward.x; gvAxes[1] = vForward.y; gvAxes[2] = vForward.z;
-		gvAxes[3] = vRight.x; gvAxes[4] = vRight.y; gvAxes[5] = vRight.z;
-		gvAxes[6] = vUp.x; gvAxes[7] = vUp.y; gvAxes[8] = vUp.z;
-		r->p = gvAxes;
+		float *pOut = static_cast<float*>(const_cast<void*>(a[0].p));
+		pOut[0] = vForward.x; pOut[1] = vForward.y; pOut[2] = vForward.z;
+		pOut[3] = vRight.x; pOut[4] = vRight.y; pOut[5] = vRight.z;
+		pOut[6] = vUp.x; pOut[7] = vUp.y; pOut[8] = vUp.z;
 		break;
 	}
 	case P_BODY_ADD_FORCE: gpBase->mpPlayer->GetCharacterBody()->AddForce(Vec(a)); break;

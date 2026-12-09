@@ -63,8 +63,8 @@ fn name_tables() {
     assert!(!tables::achievement_hardmode(tables::achievement(
         b"Quitter"
     )));
-    assert_eq!(tables::achievement(b"survivor"), 0);
-    assert_eq!(tables::quest_achievement(b"21FindOrb"), 10);
+    assert_eq!(tables::achievement(b"survivor"), None);
+    assert_eq!(tables::quest_achievement(b"21FindOrb"), Some(5));
     assert!(tables::sound_is_entity(b"sfx/door"));
     assert!(tables::sound_is_entity(b"x.snt"));
     assert!(!tables::sound_is_entity(b"x.ogg"));
@@ -160,4 +160,33 @@ fn enemy_sound_gate() {
     assert!(types::enemy_sound_allowed(c));
     types::enemy_sound_update(&mut c, 3.0);
     assert_eq!(c, 0.0);
+}
+
+#[test]
+fn script_achievements_carry_the_engine_ids() {
+    let id = |name: &str| {
+        crate::luxbase::base::ACHIEVEMENTS
+            .iter()
+            .find(|(_, n)| *n == name)
+            .map(|(id, _)| *id)
+    };
+    for name in [
+        "Benefactor",
+        "Survivor",
+        "Sacrifice",
+        "Quitter",
+        "Egotist",
+        "Altruist",
+        "Vacillator",
+    ] {
+        assert_eq!(tables::achievement(name.as_bytes()), id(name), "{name}");
+    }
+    for (key, name) in [
+        ("02Web", "Alchemist"),
+        ("SewerFlooded", "Pipeworker"),
+        ("21FindOrb", "Restorer"),
+    ] {
+        assert_eq!(tables::quest_achievement(key.as_bytes()), id(name), "{key}");
+    }
+    assert_eq!(Some(tables::ACH_MASOCHIST), id("Masochist"));
 }

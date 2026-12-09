@@ -42,32 +42,31 @@ pub(crate) fn pose(s: &[u8]) -> i32 {
     }
 }
 
-pub(crate) const ACH_NONE: i32 = 0;
+pub(crate) const ACH_MASOCHIST: i32 = 12;
 
-/// Script achievement names: 1..=7 are the UnlockAchievement names, 8..=10 the quest ones.
-pub(crate) fn achievement(s: &[u8]) -> i32 {
+pub(crate) fn achievement(s: &[u8]) -> Option<i32> {
     match s {
-        b"Benefactor" => 1,
-        b"Survivor" => 2,
-        b"Sacrifice" => 3,
-        b"Quitter" => 4,
-        b"Egotist" => 5,
-        b"Altruist" => 6,
-        b"Vacillator" => 7,
-        _ => ACH_NONE,
+        b"Benefactor" => Some(8),
+        b"Survivor" => Some(6),
+        b"Sacrifice" => Some(7),
+        b"Quitter" => Some(11),
+        b"Egotist" => Some(13),
+        b"Altruist" => Some(14),
+        b"Vacillator" => Some(15),
+        _ => None,
     }
 }
 
-pub(crate) fn achievement_hardmode(id: i32) -> bool {
-    (1..=3).contains(&id)
+pub(crate) fn achievement_hardmode(id: Option<i32>) -> bool {
+    matches!(id, Some(6..=8))
 }
 
-pub(crate) fn quest_achievement(s: &[u8]) -> i32 {
+pub(crate) fn quest_achievement(s: &[u8]) -> Option<i32> {
     match s {
-        b"02Web" => 8,
-        b"SewerFlooded" => 9,
-        b"21FindOrb" => 10,
-        _ => ACH_NONE,
+        b"02Web" => Some(1),
+        b"SewerFlooded" => Some(4),
+        b"21FindOrb" => Some(5),
+        _ => None,
     }
 }
 

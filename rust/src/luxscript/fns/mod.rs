@@ -233,17 +233,31 @@ impl Ent {
     }
 }
 
-pub(super) const NULL_STR: i32 = 0;
-pub(super) const GLOBAL_TEMP: i32 = 1;
-pub(super) const LOCAL_NULL: i32 = 2;
-
-/// One of the host's long-lived script strings (`gsScriptNull` and friends).
-pub(super) fn temp(slot: i32, b: &[u8]) -> RStr {
-    RStr(call(ops::TEMP_STR, &[Arg::i(slot), s(b)]).p)
+pub(super) fn temp(b: &[u8]) -> RStr {
+    RStr(own_string_ref(b))
 }
 
 pub(super) fn null_str() -> RStr {
-    temp(NULL_STR, b"")
+    temp(b"")
+}
+
+pub(super) unsafe fn ret_bytes<'a>(r: Arg) -> &'a [u8] {
+    if r.p.is_null() {
+        return &[];
+    }
+    unsafe { std::slice::from_raw_parts(r.p.cast(), r.n) }
+}
+
+pub(super) fn map_entities() -> Vec<Ent> {
+    let n = call(ops::MAP_ENTITIES, &[Arg::default()]).as_i();
+    let mut out = vec![Ent(std::ptr::null()); usize::try_from(n).unwrap_or_default()];
+    let fill = Arg {
+        p: out.as_mut_ptr().cast_const().cast(),
+        n: out.len(),
+        ..Arg::default()
+    };
+    call(ops::MAP_ENTITIES, &[fill]);
+    out
 }
 
 pub(super) fn call(op: ops::Op, args: &[Arg]) -> Arg {
@@ -297,14 +311,10 @@ pub(super) fn entities(name: &[u8], ty: i32, sub: i32) -> Option<Vec<Ent>> {
         return Some(vec![Ent(e.p)]);
     }
     let wild = Wild::new(name);
-    let n = call(ops::MAP_ENTITIES, &[]).as_i();
     let mut out = Vec::new();
-    for i in 0..n {
-        let e = Ent(call(ops::MAP_ENTITY_NTH, &[Arg::i(i)]).p);
+    for e in map_entities() {
         let matches_type = call(ops::ENT_IS_TYPE, &[e.a(), Arg::i(ty), Arg::i(sub)]).as_b();
-        // SAFETY: the host returns the entity's own name string.
-        let en = unsafe { raw_bytes(call(ops::ENT_NAME, &[e.a()]).p) };
-        if matches_type && wild.matches(en) {
+        if matches_type && wild.matches(entity::ent_name(e)) {
             out.push(e);
         }
     }

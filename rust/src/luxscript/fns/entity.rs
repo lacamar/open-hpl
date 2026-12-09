@@ -1,6 +1,6 @@
 //! Generic entity functions, bodies and forces, entity creation, callbacks and connections.
 
-use super::super::a1::{Arg, raw_bytes};
+use super::super::a1::Arg;
 use super::super::{lookup, tables};
 use super::{
     Ent, P, S, TYPE_ANY, TYPE_AREA, TYPE_ENEMY, TYPE_PROP, call, each, entity, error, ops, s, sf,
@@ -13,8 +13,7 @@ pub(super) fn lossy(b: &[u8]) -> String {
 }
 
 pub(super) fn ent_name<'a>(e: Ent) -> &'a [u8] {
-    // SAFETY: the host returns the entity's own name string.
-    unsafe { raw_bytes(call(ops::ENT_NAME, &[e.a()]).p) }
+    unsafe { super::ret_bytes(call(ops::ENT_NAME, &[e.a()])) }
 }
 
 pub(super) fn body_num(e: Ent) -> i32 {
@@ -72,8 +71,7 @@ pub(super) fn body_in(e: Option<Ent>, want: &[u8]) -> Option<*const c_void> {
         let en = ent_name(e).len() as i32;
         for i in 0..n {
             let b = body(e, i);
-            // SAFETY: the host returns the body's own name string.
-            let bn = unsafe { raw_bytes(call(ops::BODY_NAME, &[Arg::ptr(b)]).p) };
+            let bn = unsafe { super::ret_bytes(call(ops::BODY_NAME, &[Arg::ptr(b)])) };
             if lookup::body_matches(bn, en, want) {
                 found = Some(b);
                 break;

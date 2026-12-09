@@ -24,9 +24,9 @@ sf!(SetPlayerCrouching(on: bool) {
 
 sf!(AddPlayerBodyForce(x: f32, y: f32, z: f32, local: bool) {
     let force = if local {
-        let p = call(ops::P_BODY_AXES, &[]).p.cast::<[f32; 9]>();
-        // SAFETY: the host returns nine floats (forward, right, up) valid until its next call.
-        let [fx, fy, fz, rx, ry, rz, ux, uy, uz] = unsafe { p.read_unaligned() };
+        let mut axes = [0.0f32; 9];
+        call(ops::P_BODY_AXES, &[Arg::ptr(axes.as_mut_ptr().cast_const().cast())]);
+        let [fx, fy, fz, rx, ry, rz, ux, uy, uz] = axes;
         tables::local_force([fx, fy, fz], [rx, ry, rz], [ux, uy, uz], y, z)
     } else {
         [x, y, z]

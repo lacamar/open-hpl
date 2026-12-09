@@ -2,7 +2,7 @@
 
 use super::super::a1::{Arg, raw_bytes};
 use super::super::{tables, vars};
-use super::{GLOBAL_TEMP, LOCAL_NULL, NULL_STR, RStr, S, call, error, ops, s, sf, temp};
+use super::{RStr, S, call, error, ops, s, sf, temp};
 use crate::sound::own::handler;
 use crate::{math, string};
 
@@ -86,7 +86,7 @@ sf!(RandInt(min: i32, max: i32) -> i32 {
 });
 
 sf!(StringSub(text: S, start: i32, count: i32) -> RStr {
-    temp(GLOBAL_TEMP, string::sub(text.0, start, count, false).unwrap_or_default())
+    temp(string::sub(text.0, start, count, false).unwrap_or_default())
 });
 
 sf!(AddTimer(name: S, time: f32, func: S) {
@@ -156,12 +156,12 @@ sf!(GetLocalVarFloat(name: S) -> f32 {
 
 sf!(GetLocalVarString(name: S) -> RStr {
     if !call(ops::MAP_EXISTS, &[]).as_b() {
-        return temp(LOCAL_NULL, b"");
+        return temp(b"");
     }
     let v = call(ops::MAP_VAR, &[s(name.0)]).p;
     if v.is_null() {
         error(&format!("Couldn't find local var '{}'\n", lossy(name.0)));
-        return temp(NULL_STR, b"");
+        return temp(b"");
     }
     RStr(v)
 });
@@ -216,7 +216,7 @@ sf!(GetGlobalVarString(name: S) -> RStr {
     let v = call(ops::GLOBAL_VAR, &[s(name.0)]).p;
     if v.is_null() {
         error(&format!("Couldn't find global var '{}'\n", lossy(name.0)));
-        return temp(NULL_STR, b"");
+        return temp(b"");
     }
     RStr(v)
 });
@@ -297,15 +297,13 @@ sf!(SetupLoadScreen(cat: S, entry: S, random: i32, image: S) {
     call(ops::LOAD_SCREEN, &[s(cat.0), s(entry.0), Arg::i(random), s(image.0)]);
 });
 
-const ACH_MASOCHIST: i32 = 11;
-
 sf!(UnlockAchievement(name: S) {
     let ach = tables::achievement(name.0);
-    if ach != tables::ACH_NONE {
-        call(ops::ACHIEVEMENT, &[Arg::i(ach)]);
+    if let Some(id) = ach {
+        call(ops::ACHIEVEMENT, &[Arg::i(id)]);
     }
     if call(ops::HARD_MODE, &[]).as_b() && tables::achievement_hardmode(ach) {
-        call(ops::ACHIEVEMENT, &[Arg::i(ACH_MASOCHIST)]);
+        call(ops::ACHIEVEMENT, &[Arg::i(tables::ACH_MASOCHIST)]);
     }
 });
 

@@ -275,8 +275,7 @@ sf!(CompleteQuest(name: S, entry: S) {
         if call(ops::MAP_EXISTS, &[]).as_b() {
             call(ops::MAP_QUEST_COMPLETION, &[Arg::f(6.0)]);
         }
-        let ach = tables::quest_achievement(name.0);
-        if ach != tables::ACH_NONE {
+        if let Some(ach) = tables::quest_achievement(name.0) {
             call(ops::ACHIEVEMENT, &[Arg::i(ach)]);
         }
     }
@@ -334,10 +333,9 @@ sf!(GiveItemFromFile(name: S, file: S) {
         let sub = call(ops::ITEM_FIELD, &[e.a(), Arg::i(1)]);
         let image = call(ops::ITEM_FIELD, &[e.a(), Arg::i(2)]);
         let amount = call(ops::ITEM_FIELD, &[e.a(), Arg::i(3)]).as_f();
-        // SAFETY: the host strings live until the next host call; the null flag is allowed.
         unsafe {
             invffi::ohpl_inv_add_item(
-                st(name.0), ty, st(super::raw_bytes(sub.p)), st(super::raw_bytes(image.p)), amount, st(b""), st(b""),
+                st(name.0), ty, st(super::ret_bytes(sub)), st(super::ret_bytes(image)), amount, st(b""), st(b""),
                 std::ptr::null_mut(),
             );
         }
