@@ -98,6 +98,14 @@ enum OhplA4Op : uint32_t
 	kOhplA4Op_FOOD_POS = 104,
 	kOhplA4Op_BODY_RIGHT_UP_FWD = 110,
 	kOhplA4Op_PATROL_COUNT = 120,
+	kOhplA4Op_NODE_CONTAINER = 130,
+	kOhplA4Op_NO_NODE_CONTAINER = 131,
+	kOhplA4Op_ASTAR_NEW = 132,
+};
+
+enum OhplAeLife : uint32_t
+{
+	kOhplAeLife_New, kOhplAeLife_Free, kOhplAeLife_SetupAfterLoad, kOhplAeLife_AfterWorldLoad, kOhplAeLife_MapEnter,
 };
 
 struct OhplA4Base
@@ -127,7 +135,7 @@ template<class T> struct OhplA4Holder
 };
 
 extern "C" {
-void ohpl_a4_init(OhplA4Base *b, OhplGa3Ctx *c, int32_t kind);
+uint64_t ohpl_ae_life(OhplA4Base *b, const OhplA4Host *a4, const OhplGa3Host *ga3, uint32_t op, const OhplA4Io *io);
 void ohpl_a4_on_update(OhplA4Base *b, const OhplA4Host *h, float dt);
 void ohpl_a4_give_damage(OhplA4Base *b, const OhplA4Host *h, float amount, int32_t strength);
 void ohpl_a4_alert_of_player_presence(OhplA4Base *b, const OhplA4Host *h);

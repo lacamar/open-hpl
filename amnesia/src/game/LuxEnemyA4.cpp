@@ -30,6 +30,13 @@ OhplA4Host iLuxEnemy::A4Host()
 	return host;
 }
 
+uint64_t iLuxEnemy::Life(uint32_t alOp, const OhplA4Io &aIo)
+{
+	OhplA4Host a4 = A4Host();
+	OhplGa3Host ga3 = Ga3Host();
+	return ohpl_ae_life(&mA4, &a4, &ga3, alOp, &aIo);
+}
+
 int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 {
 	iLuxEnemy *pEnemy = static_cast<iLuxEnemy*>(apEnemy);
@@ -41,6 +48,14 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	switch(alOp)
 	{
 	case kOhplA4Op_GA3:				return Ga3Call(pEnemy, apIo->i[0], static_cast<OhplGa3Io*>(apIo->p[0]));
+	case kOhplA4Op_NODE_CONTAINER:
+	{
+		tString sType = cString::SetFileExt(cString::GetFileName(pEnemy->msFileName),"");
+		apIo->p[0] = pEnemy->GetMap()->GetWorld()->CreateAINodeContainer(sType, "Default", pEnemy->mpCharBody->GetSize(), false, 2, 6, 5.0f, 0.41f);
+		return 0;
+	}
+	case kOhplA4Op_NO_NODE_CONTAINER:	Error("No node container found for enemy '%s'\n", pEnemy->GetName().c_str()); return 0;
+	case kOhplA4Op_ASTAR_NEW:		apIo->p[1] = pEnemy->GetMap()->GetWorld()->CreateAStarHandler(static_cast<cAINodeContainer*>(apIo->p[0])); return 0;
 	case kOhplA4Op_STEP_SIZE:		f[0] = gpBase->mpEngine->GetStepSize(); return 0;
 	case kOhplA4Op_RAND_RECT:		f[0] = cMath::RandRectf(f[0], f[1]); return 0;
 	case kOhplA4Op_UPDATE_STEP:

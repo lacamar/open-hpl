@@ -6,7 +6,6 @@
 
 use super::a4_enemy as e;
 use super::a4_state::{Base, H, Io, Table};
-use super::ctx::Ctx;
 use crate::math::{Matrixf, Vector3f, v3};
 use std::ffi::{c_char, c_void};
 
@@ -34,18 +33,8 @@ unsafe fn put3(p: *mut f32, v: Vector3f) {
     }
 }
 
-/// # Safety
-/// `b` is the enemy's POD, `c` its `OhplGa3Ctx`, `h` a live table; applies to every entry below.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a4_init(b: *mut Base, c: *mut Ctx, kind: i32) {
-    // SAFETY: caller contract.
-    unsafe { e::init(&mut *b, c, kind) };
-}
-
 macro_rules! entry {
     ($(fn $n:ident($b:ident, $h:ident $(, $a:ident : $t:ty)*) $(-> $r:ty)? $body:block)*) => {$(
-        /// # Safety
-        /// See `ohpl_a4_init`.
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn $n($b: *mut Base, $h: *const Table $(, $a: $t)*) $(-> $r)? {
             // SAFETY: caller contract.
@@ -131,16 +120,12 @@ entry! {
     fn ohpl_a4_on_set_active(b, h, active: bool) { e::on_set_active(b, &h, active) }
 }
 
-/// # Safety
-/// See `ohpl_a4_init`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_a4_change_state(b: *mut Base, state: i32) {
     // SAFETY: caller contract.
     unsafe { e::change_state(&*b, state) };
 }
 
-/// # Safety
-/// See `ohpl_a4_init`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_a4_set_move_speed(b: *mut Base, speed: i32) {
     // SAFETY: caller contract.

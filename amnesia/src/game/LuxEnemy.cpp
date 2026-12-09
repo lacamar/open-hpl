@@ -233,80 +233,13 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 {
 	mEnemyType = aEnemyType;
 
-	mbUseAnimations = true;
-
 	mfInLanternLightCount =0;
-
-	mbCausesSanityDecrease = true;
-	mbCausesSanityDecreaseAsDefault = true;
-
-	mNextState = eLuxEnemyState_Idle;
-	mCurrentState = eLuxEnemyState_LastEnum;
-	mPreviousState = eLuxEnemyState_LastEnum;
-	
-	mA4.soundState = eLuxEnemySoundState_Silent;
-
-	mA4.curSound = NULL;
-	mA4.ambientCount = 0;
-
-	mfLookForPlayerCount =0;
-	mbCanSeePlayer = false;
-	mlPlayerInLOSCount =0;
-	mbPlayerDetected = false;
-	mbPlayerInRange = false;
-
-	mfCheckAtDoorCount =0;
-	mbStuckAtDoor = false;
-
-	mfForwardSpeed = 1;
-	mfBackwardSpeed =1;
-	mfForwardAcc =1;
-	mfForwardDeacc =1;
-
-	mA4.glowAlpha =0;
-	mA4.glowUpdateCount =0;
-
-	mfFOVMul = 1.0f;
-
-	mA4.curAnim = NULL;
-
-	mA4.animSpeedDependant = false;
-	mA4.animSpeedMul = 1;
-	mA4.useMoveAnimWhenOver = true;
-
 	mNav = 0;
 	mpNavDraw = NULL;
-
-	mfDamageCount =0;
-
-	mvLastKnownPlayerPos =0;
-	mfLastPlayerPosCount =0;
-
-	mlCurrentPatrolNode = 0;
-
-	mlAttackHitCounter =0;
-
-	mbIsSeenByPlayer = false;
-
-	mbDisabled = false;
-
 	mbDisableTriggers = false;
-
-	mbBlind = false;
 	mbDeaf = false;
-
-	mA4.hallucination = false;
-	mA4.hallucinationEndDist = 3.0f;
-	
-	mA4.glowMaxDist = gpBase->mpGameCfg->GetFloat("Enemy", "EnemyDarknessGlowMaxDistance",0);
-
-	mfPlayerInDarknessLightLevel = 0.35;
-	mfCrouchVisibleRangeMul = 0.5f;
-
 	m_mtxCharMeshOffset = cMatrixf::Identity;
-	mpGa3Queue = ohpl_ga3_queue_new();
 	memset(&mGa3Ctx, 0, sizeof(mGa3Ctx));
-	mGa3Ctx.queue = mpGa3Queue;
 	mGa3Ctx.cur = reinterpret_cast<int*>(&mCurrentState);
 	mGa3Ctx.next = reinterpret_cast<int*>(&mNextState);
 	mGa3Ctx.prev = reinterpret_cast<int*>(&mPreviousState);
@@ -355,19 +288,16 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 	mGa3Ctx.curPatrol = &mlCurrentPatrolNode;
 	mGa3Ctx.isSeenByPlayer = &mbIsSeenByPlayer;
 	mGa3Ctx.autoRemoveAtPathEnd = &mbAutoRemoveAtPathEnd;
-	ohpl_a4_init(&mA4, &mGa3Ctx, (int)aEnemyType);
+	OhplA4Io io = {};
+	io.p[0] = &mGa3Ctx;
+	io.i[0] = aEnemyType;
+	io.f[0] = gpBase->mpGameCfg->GetFloat("Enemy", "EnemyDarknessGlowMaxDistance",0);
+	Life(kOhplAeLife_New, io);
 
-	mA4.groundRayCount =0;
 	mlMaxGroundCheckDists = 3;
-	mbAlignEntityWithGroundRay = false;
-
 	mbInWater = false;
 	mfWaterSurfaceY = 0;
 	mpWaterSurfaceData = NULL;
-
-	mbSkipVisibilityRangeHandicaps = false;
-
-	mCurrentPose = eLuxEnemyPoseType_Biped;
 
 	for(int i=0; i<eLuxEnemyPoseType_LastEnum; ++i)
 	for(int j=0; j<eLuxEnemyMoveType_LastEnum; ++j)
@@ -423,10 +353,7 @@ iLuxEnemy::~iLuxEnemy()
 		pPhysicsWorld->DestroyCharacterBody(mpCharBody);
 	}
 
-	////////////////////
-	// Destroy Helpers
-	ohpl_ga3_queue_free(mpGa3Queue);
-	if(uintptr_t lAStar = ohpl_a4b_nav_free(mNav))
+	if(uintptr_t lAStar = Life(kOhplAeLife_Free))
 	{
 		pWorld->DestroyAStarHandler((cAStarHandler*)lAStar);
 	}
@@ -442,17 +369,8 @@ iLuxEnemy::~iLuxEnemy()
 
 void iLuxEnemy::SetupAfterLoad(cWorld *apWorld)
 {
-	///////////////////////
-	// Create helpers
-	mNav = ohpl_a4b_nav_new();
-	ohpl_a4b_nav_fill_ctx(mNav, &mGa3Ctx);
-
-	///////////////////////
-	// Setup implemented 
+	mNav = Life(kOhplAeLife_SetupAfterLoad);
 	OnSetupAfterLoad(apWorld);
-
-	///////////////////////
-	// Setup default move speeds
 	SetMoveSpeed(eLuxEnemyMoveSpeed_Walk);
 }
 
@@ -460,13 +378,7 @@ void iLuxEnemy::SetupAfterLoad(cWorld *apWorld)
 
 void iLuxEnemy::AfterWorldLoad()
 {
-	cWorld *pWorld = GetMap()->GetWorld();
-	tString sType = cString::SetFileExt(cString::GetFileName(msFileName),"");
-	cAINodeContainer *pNodeContainer = pWorld->CreateAINodeContainer( sType, "Default", mpCharBody->GetSize(), false, 2 , 6 , 5.0f,0.41f);
-	if(pNodeContainer==NULL)
-		Error("No node container found for enemy '%s'\n", GetName().c_str());
-	ohpl_a4b_nav_set_nodes(mNav, (uintptr_t)pNodeContainer, pNodeContainer ? (uintptr_t)pWorld->CreateAStarHandler(pNodeContainer) : 0);
-
+	Life(kOhplAeLife_AfterWorldLoad);
 	OnAfterWorldLoad();
 }
 
@@ -474,7 +386,7 @@ void iLuxEnemy::AfterWorldLoad()
 
 void iLuxEnemy::OnMapEnter()
 {
-	mvStartPosition = mpCharBody->GetFeetPosition() + cVector3f(0,0.1f, 0);
+	Life(kOhplAeLife_MapEnter);
 }
 
 //-----------------------------------------------------------------------
@@ -1369,10 +1281,10 @@ void iLuxEnemy::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 
 	///////////////////////
 	//Messages
-	for(size_t i=0; i<ohpl_ga3_queue_len(mpGa3Queue); ++i)
+	for(size_t i=0; i<ohpl_ga3_queue_len(mGa3Ctx.queue); ++i)
 	{
 		OhplGa3Msg message;
-		ohpl_ga3_queue_get(mpGa3Queue, i, &message);
+		ohpl_ga3_queue_get(mGa3Ctx.queue, i, &message);
 		cLuxStateMessage_SaveData savedMessage;
 
 		savedMessage.mfCount = message.count;
@@ -1553,7 +1465,7 @@ void iLuxEnemy::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 		message.state =			savedMessage.mlState;
 		message.ty =			savedMessage.mlType;
 
-		ohpl_ga3_queue_push_raw(mpGa3Queue, &message);
+		ohpl_ga3_queue_push_raw(mGa3Ctx.queue, &message);
 	}
 
 	///////////////////////

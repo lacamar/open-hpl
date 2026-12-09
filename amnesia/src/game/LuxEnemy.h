@@ -419,6 +419,7 @@ public:
 	static bool Ga3StateCb(void *apEnemy, int alState, int alEvent, const OhplGa3Msg *apMessage);
 	static bool Ga3DetectedCb(void *apEnemy);
 	OhplA4Host A4Host();
+	uint64_t Life(uint32_t alOp, const OhplA4Io &aIo = OhplA4Io());
 	void A4bDump();
 	static int A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo);
 	cLuxEnemyPatrolNode* Ga3PatrolNode(int alIdx){ return (alIdx >= 0 && alIdx < (int)mvPatrolNodes.size()) ? &mvPatrolNodes[alIdx] : NULL;}
@@ -667,7 +668,6 @@ protected:
 	float mfInLanternLightCount;
 
 
-	OhplGa3Queue *mpGa3Queue;
 	OhplGa3Ctx mGa3Ctx;
 	std::vector<std::pair<iLuxProp*, iPhysicsBody*> > mvGa3Doors;
 	std::vector<iLuxEntity*> mvA4Entities;

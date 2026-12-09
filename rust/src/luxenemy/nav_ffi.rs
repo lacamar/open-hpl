@@ -1,7 +1,6 @@
 //! C ABI of the enemy mover/pathfinder state (`RustLuxEnemy.h`, `ohpl_a4b_*`): create/destroy, the shell's
 //! save-data and node accessors and the debug draw.
 
-use super::ctx::Ctx;
 use super::ffi::{CHost, OhplGa3Host};
 use super::nav::{self, Nav};
 use crate::math::v3;
@@ -20,34 +19,6 @@ pub struct MoverSave {
 fn with<R>(bits: u64, d: R, f: impl FnOnce(*mut Nav) -> R) -> R {
     let n = nav::ptr(bits);
     if n.is_null() { d } else { f(n) }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_a4b_nav_new() -> u64 {
-    nav::create()
-}
-
-/// The A* handler address the caller destroys (0 when none).
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_a4b_nav_free(nav: u64) -> usize {
-    nav::destroy(nav)
-}
-
-/// # Safety
-/// `c` is a live context.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a4b_nav_fill_ctx(nav: u64, c: *mut Ctx) {
-    // SAFETY: caller contract; `n` is live for the call.
-    with(nav, (), |n| unsafe { nav::fill_ctx(n, &mut *c) });
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_a4b_nav_set_nodes(nav: u64, nc: usize, astar: usize) {
-    // SAFETY: `n` is live for the call.
-    with(nav, (), |n| unsafe {
-        (*n).nc = nc;
-        (*n).astar = astar;
-    });
 }
 
 #[unsafe(no_mangle)]

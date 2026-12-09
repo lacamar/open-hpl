@@ -80,21 +80,6 @@ unsafe fn v3p(p: *const f32) -> Vector3f {
     unsafe { v_of([*p, *p.add(1), *p.add(2)]) }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_ga3_queue_new() -> *mut Queue {
-    Box::into_raw(Box::default())
-}
-
-/// # Safety
-/// `q` comes from `ohpl_ga3_queue_new` and is not used afterwards.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_queue_free(q: *mut Queue) {
-    if !q.is_null() {
-        // SAFETY: allocated by `Box::into_raw` above.
-        drop(unsafe { Box::from_raw(q) });
-    }
-}
-
 /// # Safety
 /// `q` is a live queue.
 #[unsafe(no_mangle)]

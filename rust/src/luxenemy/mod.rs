@@ -18,6 +18,7 @@ mod en1;
 mod ffi;
 mod grunt;
 mod host;
+mod life;
 mod loader;
 mod machine;
 mod manpig;

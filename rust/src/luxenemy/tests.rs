@@ -562,3 +562,70 @@ fn senses_in_range_edges_and_regen() {
     e.update_regen_health(0.5);
     assert_eq!(f.health, 120.0);
 }
+
+mod life_tests {
+    use super::super::a4_state::{Base, H, Io as A4Io, Table};
+    use super::super::life::*;
+    use super::super::nav;
+    use super::*;
+    use std::ffi::c_void;
+
+    unsafe extern "C" fn a4_call(ctx: *mut c_void, op: u32, io: *mut A4Io) -> i32 {
+        let (r, io) = unsafe { (&mut *ctx.cast::<(Vec<u32>, usize)>(), &mut *io) };
+        r.0.push(op);
+        io.p[0] = r.1 as *mut c_void;
+        io.p[1] = (r.1 + 1) as *mut c_void;
+        0
+    }
+
+    fn run(b: &mut Base, nc: usize, nav_bits: u64, op: u32, io: &A4Io) -> (u64, Vec<u32>) {
+        let mut rec = (Vec::new(), nc);
+        let t = Table {
+            ctx: (&raw mut rec).cast(),
+            call: a4_call,
+        };
+        let r = life(b, &H(&t), &mut Fake::new(), nav_bits, op, io);
+        (r, rec.0)
+    }
+
+    #[test]
+    fn lifecycle_sets_defaults_owns_queue_and_nav_and_hands_back_the_astar() {
+        for (nc, ops, astar) in [
+            (0x40, [OP_NODE_CONTAINER, OP_ASTAR_NEW], 0x41),
+            (0, [OP_NODE_CONTAINER, OP_NO_NODE_CONTAINER], 0),
+        ] {
+            let mut f = Fix::new();
+            (f.fov_mul, f.can_see, f.pose) = (7.0, true, 2);
+            let mut c = f.ctx();
+            let mut b: Base = unsafe { std::mem::zeroed() };
+            let mut io = A4Io::new();
+            (io.p[0], io.i[0], io.f[0]) = ((&raw mut c).cast(), 2, 9.5);
+            run(&mut b, 0, 0, LIFE_NEW, &io);
+            assert!(!c.queue.is_null());
+            assert_eq!(
+                (f.next, f.cur, f.prev, f.pose),
+                (0, STATE_LAST, STATE_LAST, 0)
+            );
+            assert_eq!((f.fov_mul, f.forward_speed, f.can_see), (1.0, 1.0, false));
+            assert_eq!(
+                (f.in_darkness_light_level, f.crouch_visible_range_mul),
+                (0.35, 0.5)
+            );
+            assert_eq!(
+                (b.kind, b.glow_max_dist, b.hallucination_end_dist),
+                (2, 9.5, 3.0)
+            );
+            assert!(b.use_animations && b.causes_sanity && b.use_move_anim_when_over);
+            let bits = run(&mut b, 0, 0, LIFE_SETUP_AFTER_LOAD, &A4Io::new()).0;
+            assert!(!nav::ptr(bits).is_null() && !c.mover.is_null());
+            assert_eq!(
+                run(&mut b, nc, bits, LIFE_AFTER_WORLD_LOAD, &A4Io::new()).1,
+                ops
+            );
+            run(&mut b, 0, bits, LIFE_MAP_ENTER, &A4Io::new());
+            assert_eq!(f.start_position, [0.0, 0.1, 0.0]);
+            assert_eq!(run(&mut b, 0, bits, LIFE_FREE, &A4Io::new()).0, astar);
+            assert!(nav::ptr(bits).is_null() && c.queue.is_null());
+        }
+    }
+}

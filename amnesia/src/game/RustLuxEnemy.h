@@ -236,8 +236,6 @@ extern "C" {
 typedef bool (*OhplGa3StateCb)(void *ctx, int state, int ev, const OhplGa3Msg *msg);
 typedef bool (*OhplGa3DetectedCb)(void *ctx);
 
-OhplGa3Queue *ohpl_ga3_queue_new();
-void ohpl_ga3_queue_free(OhplGa3Queue *q);
 size_t ohpl_ga3_queue_len(const OhplGa3Queue *q);
 bool ohpl_ga3_queue_get(const OhplGa3Queue *q, size_t i, OhplGa3Msg *out);
 void ohpl_ga3_queue_push_raw(OhplGa3Queue *q, const OhplGa3Msg *m);
@@ -274,10 +272,6 @@ float ohpl_ga3_player_movement_toward_enemy(const OhplGa3Ctx *c, const OhplGa3Ho
 
 // Mover and pathfinder state per enemy (rust/src/luxenemy/nav.rs): handle bits, 0 = none.
 extern "C" {
-uint64_t ohpl_a4b_nav_new();
-uintptr_t ohpl_a4b_nav_free(uint64_t nav);
-void ohpl_a4b_nav_fill_ctx(uint64_t nav, OhplGa3Ctx *c);
-void ohpl_a4b_nav_set_nodes(uint64_t nav, uintptr_t nc, uintptr_t astar);
 uintptr_t ohpl_a4b_nav_nc(uint64_t nav);
 uintptr_t ohpl_a4b_nav_cand(uint64_t nav, int idx);
 uintptr_t ohpl_a4b_nav_path_front(uint64_t nav);
