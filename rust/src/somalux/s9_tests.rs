@@ -221,3 +221,48 @@ fn video_modes_match_libstdcxx_sort_ties() {
         }
     }
 }
+
+struct Loader(RefCell<Vec<(i32, i32)>>, std::cell::Cell<u32>);
+
+impl Ops for Loader {
+    fn go(&self, code: u32, mut io: Io) -> (i32, Io) {
+        if code != op::PRELOAD {
+            return (0, io);
+        }
+        self.0.borrow_mut().push((io.i[0], io.i[1]));
+        let step = io.i[0] == op::PRELOAD_STEP;
+        self.1.set(self.1.get().saturating_sub(u32::from(step)));
+        io.p[0] = 0x50 as *mut c_void;
+        (i32::from(step && self.1.get() > 0), io)
+    }
+}
+
+#[test]
+fn preload_steps_per_frame_then_hands_out_or_discards() {
+    use op::{PRELOAD_FINISH as FINISH, PRELOAD_STEP as STEP};
+    const START: i32 = 0;
+    let o = Loader(RefCell::new(Vec::new()), std::cell::Cell::new(2));
+    req(|r| r.preload_map = b"a.hpm".to_vec());
+    preload_update(&o, 1);
+    preload_update(&o, 1);
+    preload_update(&o, 2);
+    assert!(preload_ready(b"a"));
+    assert_eq!(take_preloaded(&o, b"maps/A.hpm"), Some(0x50));
+    assert_eq!(o.0.take(), [(START, 0), (STEP, 4), (STEP, 4), (FINISH, 0)]);
+    o.1.set(3);
+    req(|r| (r.preload_map, r.throttle.prio) = (b"b.hpm".to_vec(), 4));
+    preload_update(&o, 3);
+    assert_eq!(take_preloaded(&o, b"c.hpm"), None);
+    assert_eq!(
+        o.0.take(),
+        [
+            (START, 0),
+            (STEP, 25),
+            (STEP, 1000),
+            (STEP, 1000),
+            (FINISH, 2)
+        ]
+    );
+    assert!(!unsafe { ohpl_slx_preload_claim(b"b".as_ptr(), 1) });
+    assert_eq!(req(|r| (r.preload_map.len(), r.throttle.prio)), (0, 2));
+}

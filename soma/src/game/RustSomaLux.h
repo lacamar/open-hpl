@@ -21,13 +21,6 @@ struct OhplGs3Pause
 	float mfSavingDisabledTime;
 };
 
-struct OhplGs3Preload
-{
-	int mlPrio;
-	unsigned int mlLastFrame;
-	double mfDebtMs;
-};
-
 struct OhplGs3Begin
 {
 	bool mbUseTransfer, mbPreloaded, mbLookupArea;
@@ -45,12 +38,6 @@ struct OhplGs3Arrival
 	hpl::cVector3f mvFeet;
 	float mfYaw;
 	bool mbCrouching;
-};
-
-struct OhplGs3Tick
-{
-	bool mbDropOld, mbStart, mbStep;
-	uint64_t mlBudgetMs;
 };
 
 struct OhplGs3Op
@@ -73,7 +60,6 @@ extern "C" {
 	float ohpl_gs3_easing(int kind, float t);
 
 	// map change and preload
-	bool ohpl_gs3_same_map(const unsigned char *a, size_t an, const unsigned char *b, size_t bn);
 	void ohpl_gs3_map_begin(bool pending_transfer_empty, bool has_map, const unsigned char *preload, size_t preload_n,
 							const unsigned char *map, size_t map_n, OhplGs3Begin *out);
 	void ohpl_gs3_capture(const hpl::cMatrixf *area, const hpl::cVector3f *feet, float yaw, int active_size, bool has_camera, float pitch,
@@ -83,12 +69,6 @@ extern "C" {
 	bool ohpl_gs3_transfer_applies(bool captured, bool new_area_found);
 	int ohpl_gs3_after_load(bool loaded, bool captured, bool has_current_map);
 	int ohpl_gs3_restore_prop(bool found, bool bodies_match, bool is_static);
-	void ohpl_gs3_preload_tick(OhplGs3Preload *st, const unsigned char *want, size_t want_n, const unsigned char *loaded, size_t loaded_n,
-							   bool running, uint32_t frame, OhplGs3Tick *out);
-	void ohpl_gs3_preload_stepped(OhplGs3Preload *st, uint64_t elapsed_ms, uint64_t budget_ms);
-	int ohpl_gs3_take_plan(const unsigned char *loaded, size_t loaded_n, const unsigned char *map, size_t map_n);
-	int ohpl_gs3_taken(bool have_world, bool same);
-	bool ohpl_gs3_preload_ready(const unsigned char *loaded, size_t loaded_n, bool running, const unsigned char *map, size_t map_n);
 
 	// pause
 	size_t ohpl_gs3_set_paused(OhplGs3Pause *st, bool script_paused, bool pause, bool music, bool sounds, bool ambience, uint32_t types,
@@ -103,6 +83,6 @@ extern "C" {
 
 static_assert(sizeof(OhplGs3Fader) == 32);
 static_assert(sizeof(OhplGs3Pause) == 8);
-static_assert(sizeof(OhplGs3Preload) == 16 && sizeof(hpl::cMatrixf) == 64 && sizeof(hpl::cVector3f) == 12);
+static_assert(sizeof(hpl::cMatrixf) == 64 && sizeof(hpl::cVector3f) == 12);
 
 #endif // SOMA_RUST_SOMA_LUX_H

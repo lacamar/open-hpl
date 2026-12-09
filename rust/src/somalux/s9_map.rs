@@ -4,6 +4,7 @@
 
 use super::s5_input_ffi::Io;
 use super::s5c_game::{Ops, with_ops};
+use super::transfer::{self, Take, Taken};
 use super::{pause::Pause, transfer::Preload};
 use crate::somascript::s2_as::{Engine, Frame, Soma};
 use crate::somascript::s2_host;
@@ -19,7 +20,7 @@ pub mod op {
     pub const EXIT: u32 = 104;
     pub const SCRIPT_PAUSED: u32 = 105;
     pub const SET_PAUSED: u32 = 106;
-    pub const PRELOAD_READY: u32 = 107;
+    pub const PRELOAD: u32 = 107;
     pub const HIDE_CROSSHAIR: u32 = 108;
     pub const UPDATES_PER_SEC: u32 = 109;
     pub const ARR_PUSH_STR: u32 = 110;
@@ -30,6 +31,8 @@ pub mod op {
     pub const GAME_TIME: u32 = 115;
     pub const DUMP_ENABLED: u32 = 1;
     pub const DUMP_LOG: u32 = 2;
+    pub const PRELOAD_STEP: i32 = 1;
+    pub const PRELOAD_FINISH: i32 = 2;
 }
 
 pub struct Timer {
@@ -250,6 +253,10 @@ struct Requests {
     start: Vec<u8>,
     transfer: Vec<u8>,
     preload_map: Vec<u8>,
+    throttle: Preload,
+    loaded: Vec<u8>,
+    loading: bool,
+    world: usize,
     fade_in: Option<f32>,
     new_game: bool,
     is_transfer: bool,
@@ -278,11 +285,6 @@ struct Cell<T>(UnsafeCell<T>);
 // SAFETY: only the main thread touches these.
 unsafe impl<T> Sync for Cell<T> {}
 
-static PRELOAD: Cell<Preload> = Cell(UnsafeCell::new(Preload {
-    prio: 2,
-    last_frame: !0,
-    debt_ms: 0.0,
-}));
 static PAUSE: Cell<Pause> = Cell(UnsafeCell::new(Pause {
     music: false,
     sounds: false,
@@ -290,6 +292,58 @@ static PAUSE: Cell<Pause> = Cell(UnsafeCell::new(Pause {
     saving_enabled: true,
     saving_disabled_time: 0.0,
 }));
+
+fn preload_go(o: &dyn Ops, sub: i32, arg: i32, world: usize) -> (i32, Io) {
+    let mut io = Io::new();
+    io.i[..2].copy_from_slice(&[sub, arg]);
+    io.p[0] = world as *mut c_void;
+    o.go(op::PRELOAD, io)
+}
+
+fn preload_ready(map: &[u8]) -> bool {
+    req(|r| transfer::preload_ready(&r.loaded, r.loading, map))
+}
+
+fn preload_step(o: &dyn Ops, budget_ms: u64) {
+    let (running, io) = preload_go(o, op::PRELOAD_STEP, budget_ms as i32, 0);
+    if running == 0 {
+        req(|r| (r.loading, r.world) = (false, io.p[0] as usize));
+    }
+}
+
+pub fn take_preloaded(o: &dyn Ops, map: &[u8]) -> Option<usize> {
+    let Take::Finish { same } = req(|r| transfer::take_plan(&r.loaded, map)) else {
+        return None;
+    };
+    while req(|r| r.loading) {
+        preload_step(o, 1000);
+    }
+    let world = req(|r| (r.loaded.clear(), std::mem::take(&mut r.world)).1);
+    let plan = match transfer::taken(world != 0, same) {
+        Taken::Use => 0,
+        Taken::Discard { destroy_world } => 1 + i32::from(destroy_world),
+    };
+    preload_go(o, op::PRELOAD_FINISH, plan, world);
+    (plan == 0).then_some(world)
+}
+
+pub fn preload_update(o: &dyn Ops, frame: u32) {
+    let want = req(|r| r.preload_map.clone());
+    let tick = req(|r| transfer::preload_tick(&mut r.throttle, &want, &r.loaded, r.loading, frame));
+    if tick.drop_old {
+        take_preloaded(o, b"");
+    }
+    if tick.start {
+        req(|r| (r.loaded, r.loading) = (want.clone(), true));
+        send(o, op::PRELOAD, &want);
+    }
+    if tick.step {
+        let start = o.go(op::APP_TIME, Io::new()).0 as u32;
+        preload_step(o, tick.budget_ms);
+        let elapsed = (o.go(op::APP_TIME, Io::new()).0 as u32).wrapping_sub(start);
+        req(|r| transfer::preload_stepped(&mut r.throttle, elapsed.into(), tick.budget_ms));
+    }
+}
 
 fn str_ref(o: &dyn Ops, b: &[u8]) -> *mut c_void {
     send(o, op::STR_REF, b).1.p[1]
@@ -467,10 +521,7 @@ pub fn register(e: Engine) {
     });
     s.func("bool cLux_IsReadyToChangeMap()", |f| {
         let want = req(|r| r.preload_map.clone());
-        f.ret(
-            want.is_empty()
-                || with_o(|o| send(o, op::PRELOAD_READY, &want).0 != 0).unwrap_or(false),
-        );
+        f.ret(want.is_empty() || preload_ready(&want));
     });
     s.func("bool cLux_IsPlayGoReady(int&out alETA)", |f| {
         *f.rm::<i32>(0) = 0;
@@ -482,17 +533,12 @@ pub fn register(e: Engine) {
     s.func(
         "void cLux_PreloadMap(const tString&in asMapName, eWorldStreamPriority aPrio = eWorldStreamPriority_Normal)",
         |f| {
-            req(|r| r.preload_map = f.str_arg(0).to_vec());
-            // SAFETY: main-thread static.
-            unsafe { (*PRELOAD.0.get()).prio = f.arg(1) };
+            req(|r| (r.preload_map, r.throttle.prio) = (f.str_arg(0).to_vec(), f.arg(1)));
         },
     );
     s.func(
         "void cLux_SetMapPreloadPriority(eWorldStreamPriority aPrio)",
-        |f| {
-            // SAFETY: main-thread static.
-            unsafe { (*PRELOAD.0.get()).prio = f.arg(0) };
-        },
+        |f| req(|r| r.throttle.prio = f.arg(0)),
     );
     for ty in ["cMeshEntity", "cSubMeshEntity", "cLuxProp"] {
         s.method_new(ty, "void SetRenderLayer(int alX)", |_| {});
@@ -886,8 +932,29 @@ pub struct TimerOut {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_s9_preload_state() -> *mut Preload {
-    PRELOAD.0.get()
+pub extern "C" fn ohpl_slx_preload_update(frame: u32) {
+    with_o(|o| preload_update(o, frame));
+}
+
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_slx_preload_claim(map: *const u8, n: usize) -> bool {
+    req(|r| (r.preload_map.clear(), r.throttle.prio = 2));
+    preload_ready(unsafe { std::slice::from_raw_parts(map, n) })
+}
+
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_slx_preload_world(map: *const u8, n: usize) -> *mut c_void {
+    let ready = preload_ready(unsafe { std::slice::from_raw_parts(map, n) });
+    (if ready { req(|r| r.world) } else { 0 }) as *mut c_void
+}
+
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_slx_take_preloaded(map: *const u8, n: usize) -> *mut c_void {
+    let map = unsafe { std::slice::from_raw_parts(map, n) };
+    with_o(|o| take_preloaded(o, map)).flatten().unwrap_or(0) as *mut c_void
 }
 
 #[unsafe(no_mangle)]

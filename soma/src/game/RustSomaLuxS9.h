@@ -34,7 +34,7 @@ struct OhplS9Timer
 // ops of the game host table (OhplS5Host) that S9 adds
 enum OhplS9Op : uint32_t
 {
-	kOhplS9_FIRE = 101, kOhplS9_STR_REF, kOhplS9_INIT_CONFIG, kOhplS9_EXIT, kOhplS9_SCRIPT_PAUSED, kOhplS9_SET_PAUSED, kOhplS9_PRELOAD_READY,
+	kOhplS9_FIRE = 101, kOhplS9_STR_REF, kOhplS9_INIT_CONFIG, kOhplS9_EXIT, kOhplS9_SCRIPT_PAUSED, kOhplS9_SET_PAUSED, kOhplS9_PRELOAD,
 	kOhplS9_HIDE_CROSSHAIR, kOhplS9_UPDATES_PER_SEC, kOhplS9_ARR_PUSH_STR, kOhplS9_ARR_RESIZE, kOhplS9_ARR_SET, kOhplS9_APP_TIME, kOhplS9_SLEEP, kOhplS9_GAME_TIME,
 	kOhplS9_MAP, kOhplS9_ENT,
 };
@@ -53,10 +53,15 @@ enum
 	kOhplS9Ent_COLL_NUM, kOhplS9Ent_COLL_GET, kOhplS9Ent_COLL_REMOVE, kOhplS9Ent_COLL_WAS, kOhplS9Ent_COLL_NOW, kOhplS9Ent_COLL_SWAP, kOhplS9Ent_COLL_CALL,
 };
 
+enum { kOhplS9Preload_START, kOhplS9Preload_STEP, kOhplS9Preload_FINISH };
+
 struct OhplSoRoster;
 
 extern "C" {
-	OhplGs3Preload *ohpl_s9_preload_state();
+	void ohpl_slx_preload_update(uint32_t frame);
+	bool ohpl_slx_preload_claim(const unsigned char *map, size_t n);
+	void *ohpl_slx_preload_world(const unsigned char *map, size_t n);
+	void *ohpl_slx_take_preloaded(const unsigned char *map, size_t n);
 	OhplGs3Pause *ohpl_s9_pause_state();
 	bool ohpl_s9_collide_match(uint32_t a, uint32_t b);
 	uint32_t ohpl_s9_collide_flag(const unsigned char *s, size_t n);

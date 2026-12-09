@@ -32,9 +32,7 @@
 #include <sys/mman.h>
 #include <ucontext.h>
 
-static OhplGs3Preload &gPreloadState = *ohpl_s9_preload_state();
 static OhplGs3Pause &gPauseState = *ohpl_s9_pause_state();
-#define glPreloadPrio gPreloadState.mlPrio
 static const unsigned char *U(const tString &s) { return (const unsigned char *)s.data(); }
 
 // HPL3 streams the next map on worker threads; here LoadWorld runs on a main-thread fiber in per-frame slices
@@ -49,8 +47,6 @@ static struct
 	std::vector<cSomaLuxEntity *> mvEntities;
 } gPreload;
 static const size_t kPreloadStackSize = 64 << 20;
-
-static bool SameMap(const tString &a, const tString &b) { return ohpl_gs3_same_map(U(a), a.size(), U(b), b.size()); }
 
 static void PreloadFiber()
 {
@@ -94,65 +90,44 @@ static void PreloadStart(const tString &asMap)
 	makecontext(&gPreload.mFiber, PreloadFiber, 0);
 }
 
-static cWorld *PreloadFinish()
+static int32_t PreloadOp(OhplS5Io *io, const tString &asIn)
 {
-	while (gPreload.mbRunning)
-		PreloadStep(1000);
-	cWorld *pWorld = gPreload.mpWorld;
-	gPreload.mpWorld = NULL;
-	gPreload.msMap = "";
-	if (pWorld == NULL)
-		for (cSomaLuxEntity *pEnt : gPreload.mvEntities)
+	cWorld *pWorld = (cWorld *)io->p[0];
+	switch (io->i[0])
+	{
+	case kOhplS9Preload_START: PreloadStart(asIn); return 0;
+	case kOhplS9Preload_STEP:
+		PreloadStep((unsigned long)io->i[1]);
+		io->p[0] = std::exchange(gPreload.mpWorld, nullptr);
+		return gPreload.mbRunning;
+	case kOhplS9Preload_FINISH:
+		if (pWorld == NULL)
+			for (cSomaLuxEntity *pEnt : gPreload.mvEntities)
+				delete pEnt;
+		else
+			cSomaLuxEntity::Pending().insert(cSomaLuxEntity::Pending().end(), gPreload.mvEntities.begin(), gPreload.mvEntities.end());
+		gPreload.mvEntities.clear();
+		if (io->i[1] == 0)
+		{
+			pWorld->SetActive(true);
+			return 0;
+		}
+		for (cSomaLuxEntity *pEnt : cSomaLuxEntity::Pending())
 			delete pEnt;
-	else
-		cSomaLuxEntity::Pending().insert(cSomaLuxEntity::Pending().end(), gPreload.mvEntities.begin(), gPreload.mvEntities.end());
-	gPreload.mvEntities.clear();
-	return pWorld;
+		cSomaLuxEntity::Pending().clear();
+		if (io->i[1] == 2)
+			gpSomaBase->mpEngine->GetScene()->DestroyWorld(pWorld);
+		return 0;
+	}
+	return 0;
 }
 
 cWorld *SomaTakePreloadedWorld(const tString &asMap, tString *apLoadReport)
 {
-	int lTake = ohpl_gs3_take_plan(U(gPreload.msMap), gPreload.msMap.size(), U(asMap), asMap.size());
-	if (lTake == 0)
-		return NULL;
-	bool bSame = lTake == 2;
-	cWorld *pWorld = PreloadFinish();
-	int lTaken = ohpl_gs3_taken(pWorld != NULL, bSame);
-	if (lTaken == 0)
-	{
-		pWorld->SetActive(true);
-		if (apLoadReport)
-			*apLoadReport = gPreload.msLoadReport;
-		return pWorld;
-	}
-	for (cSomaLuxEntity *pEnt : cSomaLuxEntity::Pending())
-		delete pEnt;
-	cSomaLuxEntity::Pending().clear();
-	if (lTaken == 2)
-		gpSomaBase->mpEngine->GetScene()->DestroyWorld(pWorld);
-	return NULL;
-}
-
-static bool PreloadReady(const tString &asMap)
-{
-	return ohpl_gs3_preload_ready(U(gPreload.msMap), gPreload.msMap.size(), gPreload.mbRunning, U(asMap), asMap.size());
-}
-
-static void PreloadUpdate()
-{
-	tString sWant = SomaPreloadMap();
-	OhplGs3Tick tick;
-	ohpl_gs3_preload_tick(&gPreloadState, U(sWant), sWant.size(), U(gPreload.msMap), gPreload.msMap.size(), gPreload.mbRunning,
-						  cEngineDiagnostics::GetRenderedFrameCount(), &tick);
-	if (tick.mbDropOld)
-		SomaTakePreloadedWorld("");
-	if (tick.mbStart)
-		PreloadStart(sWant);
-	if (tick.mbStep == false)
-		return;
-	unsigned long lStart = cPlatform::GetApplicationTime();
-	PreloadStep(tick.mlBudgetMs);
-	ohpl_gs3_preload_stepped(&gPreloadState, cPlatform::GetApplicationTime() - lStart, tick.mlBudgetMs);
+	cWorld *pWorld = (cWorld *)ohpl_slx_take_preloaded(U(asMap), asMap.size());
+	if (pWorld && apLoadReport)
+		*apLoadReport = gPreload.msLoadReport;
+	return pWorld;
 }
 
 cSomaLuxMap *cSomaLuxMap::mpCurrent = NULL;
@@ -654,7 +629,7 @@ int32_t OhplS9HostCall(uint32_t alOp, OhplS5Io *io)
 		else
 			SomaSetGamePaused(io->i[0] != 0, io->i[1] != 0, io->i[2] != 0, io->i[3] != 0);
 		return 0;
-	case kOhplS9_PRELOAD_READY: return PreloadReady(sIn);
+	case kOhplS9_PRELOAD: return PreloadOp(io, sIn);
 	case kOhplS9_HIDE_CROSSHAIR: return SomaUserConfig() && SomaUserConfig()->GetBool("Debug", "HideCrosshair", false);
 	case kOhplS9_UPDATES_PER_SEC: return gpSomaBase->mpEngine->GetUpdatesPerSec();
 	case kOhplS9_ARR_RESIZE: ((OhplEasArray *)io->p[0])->Resize((asUINT)io->i[0]); return 0;
@@ -811,9 +786,7 @@ void cSomaLuxUpdater::Update(float afTimeStep)
 				vCarried.emplace_back(p->GetName(), vMtx);
 			}
 		}
-		SomaSetPreloadMap("");
-		glPreloadPrio = 2;
-		if (PreloadReady(sMap) == false)
+		if (ohpl_slx_preload_claim(U(sMap), sMap.size()) == false)
 		{
 			if (gpSomaBase->GetSplash())
 				gpSomaBase->GetSplash()->DrawLoadingScreen();
@@ -863,7 +836,7 @@ void cSomaLuxUpdater::Update(float afTimeStep)
 		ohpl_s9_set_transfer(false);
 		return;
 	}
-	PreloadUpdate();
+	ohpl_slx_preload_update(cEngineDiagnostics::GetRenderedFrameCount());
 	if (cSomaLuxGame::Get())
 	{
 		cSomaLuxGame::Get()->SetGameInput(bMap && gpSomaBase->UsesRealPlayer());
@@ -1325,7 +1298,7 @@ void RegisterSomaScriptLuxNatives(asIScriptEngine *e)
 		if (sPreload.empty())
 			return NULL;
 		static cSomaLuxMap *pProxy = new cSomaLuxMap(NULL);
-		pProxy->SetWorld(PreloadReady(sPreload) ? gPreload.mpWorld : NULL);
+		pProxy->SetWorld((cWorld *)ohpl_slx_preload_world(U(sPreload), sPreload.size()));
 		return pProxy;
 	});
 

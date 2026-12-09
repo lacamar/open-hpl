@@ -4,7 +4,7 @@ use super::game::{self};
 use super::pause::{self, Op, Pause};
 use super::player::{Fade, MoveSpeeds, MoveVec};
 use super::scriptable;
-use super::transfer::{self, AfterLoad, Body, Preload, Rel, Restore, Take, Taken};
+use super::transfer::{self, AfterLoad, Body, Rel, Restore};
 use crate::string_ffi::units;
 use crate::types::{Matrixf, Vector3f};
 
@@ -14,7 +14,6 @@ const _: () = {
     assert!(size_of::<MoveVec>() == 44 && offset_of!(MoveVec, moving) == 40);
     assert!(size_of::<MoveSpeeds>() == 48);
     assert!(size_of::<Pause>() == 8 && offset_of!(Pause, saving_disabled_time) == 4);
-    assert!(size_of::<Preload>() == 16 && offset_of!(Preload, debt_ms) == 8);
 };
 
 /// # Safety
@@ -61,19 +60,6 @@ pub extern "C" fn ohpl_gs3_easing(kind: i32, t: f32) -> f32 {
 }
 
 // map change and preload
-
-/// # Safety
-/// Both pointers cover their lengths.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs3_same_map(
-    a: *const u8,
-    an: usize,
-    b: *const u8,
-    bn: usize,
-) -> bool {
-    // SAFETY: caller contract.
-    unsafe { transfer::same_map(bytes(a, an), bytes(b, bn)) }
-}
 
 #[repr(C)]
 pub struct Begin {
@@ -207,110 +193,6 @@ pub extern "C" fn ohpl_gs3_restore_prop(found: bool, bodies_match: bool, is_stat
         Restore::Set => 1,
         Restore::MakeDynamicThenSet => 2,
     }
-}
-
-#[repr(C)]
-pub struct Tick {
-    pub drop_old: bool,
-    pub start: bool,
-    pub step: bool,
-    pub budget_ms: u64,
-}
-
-/// # Safety
-/// Pointers cover their lengths; `st` is exclusively borrowed and `out` writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs3_preload_tick(
-    st: *mut Preload,
-    want: *const u8,
-    want_n: usize,
-    loaded: *const u8,
-    loaded_n: usize,
-    running: bool,
-    frame: u32,
-    out: *mut Tick,
-) {
-    // SAFETY: caller contract.
-    let t = unsafe {
-        transfer::preload_tick(
-            rw(st),
-            bytes(want, want_n),
-            bytes(loaded, loaded_n),
-            running,
-            frame,
-        )
-    };
-    // SAFETY: caller contract.
-    unsafe {
-        wr(
-            out,
-            Tick {
-                drop_old: t.drop_old,
-                start: t.start,
-                step: t.step,
-                budget_ms: t.budget_ms,
-            },
-        )
-    }
-}
-
-/// # Safety
-/// `st` is exclusively borrowed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs3_preload_stepped(
-    st: *mut Preload,
-    elapsed_ms: u64,
-    budget_ms: u64,
-) {
-    // SAFETY: caller contract.
-    transfer::preload_stepped(unsafe { rw(st) }, elapsed_ms, budget_ms)
-}
-
-/// 0 nothing preloads, 1 finish and discard, 2 finish and keep.
-///
-/// # Safety
-/// Pointers cover their lengths.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs3_take_plan(
-    loaded: *const u8,
-    loaded_n: usize,
-    map: *const u8,
-    map_n: usize,
-) -> i32 {
-    // SAFETY: caller contract.
-    match unsafe { transfer::take_plan(bytes(loaded, loaded_n), bytes(map, map_n)) } {
-        Take::None => 0,
-        Take::Finish { same: false } => 1,
-        Take::Finish { same: true } => 2,
-    }
-}
-
-/// 0 hand the world out, 1 discard the entities, 2 discard the entities and destroy the world.
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_gs3_taken(have_world: bool, same: bool) -> i32 {
-    match transfer::taken(have_world, same) {
-        Taken::Use => 0,
-        Taken::Discard {
-            destroy_world: false,
-        } => 1,
-        Taken::Discard {
-            destroy_world: true,
-        } => 2,
-    }
-}
-
-/// # Safety
-/// Pointers cover their lengths.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs3_preload_ready(
-    loaded: *const u8,
-    loaded_n: usize,
-    running: bool,
-    map: *const u8,
-    map_n: usize,
-) -> bool {
-    // SAFETY: caller contract.
-    unsafe { transfer::preload_ready(bytes(loaded, loaded_n), running, bytes(map, map_n)) }
 }
 
 // pause
