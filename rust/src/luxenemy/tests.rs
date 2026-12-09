@@ -589,7 +589,11 @@ mod life_tests {
     }
 
     #[test]
+    #[rustfmt::skip]
     fn lifecycle_sets_defaults_owns_queue_and_nav_and_hands_back_the_astar() {
+        let none: *const A4Io = std::ptr::null();
+        let r = unsafe { ohpl_ae_life(std::ptr::null_mut(), none.cast(), none.cast(), LIFE_FREE, none) };
+        assert_eq!(r, 0);
         for (nc, ops, astar) in [
             (0x40, [OP_NODE_CONTAINER, OP_ASTAR_NEW], 0x41),
             (0, [OP_NODE_CONTAINER, OP_NO_NODE_CONTAINER], 0),
@@ -605,46 +609,17 @@ mod life_tests {
             let mut io = A4Io::new();
             (io.p[0], io.i[0], io.f[0]) = ((&raw mut c).cast(), 2, 9.5);
             run(&mut b, 0, 0, LIFE_NEW, &io);
-            assert!(!c.queue.is_null());
-            assert_eq!(
-                (f.next, f.cur, f.prev, f.pose),
-                (0, STATE_LAST, STATE_LAST, 0)
-            );
-            assert_eq!((f.fov_mul, f.forward_speed, f.can_see), (1.0, 1.0, false));
-            assert_eq!(
-                (f.in_darkness_light_level, f.crouch_visible_range_mul),
-                (0.35, 0.5)
-            );
-            assert_eq!(
-                (b.kind, b.glow_max_dist, b.hallucination_end_dist),
-                (2, 9.5, 3.0)
-            );
-            assert!(b.use_animations && b.causes_sanity && b.use_move_anim_when_over);
-            assert_eq!(
-                (b.sound_state, b.ambient_count, b.glow_alpha),
-                (0, 0.0, 0.0)
-            );
-            assert_eq!((b.glow_update_count, b.ground_ray_count), (0.0, 0.0));
-            assert!(b.cur_anim.is_null() && b.cur_sound.is_null());
-            assert!(!b.align_ground_ray && !b.anim_speed_dependant && !b.hallucination);
-            assert_eq!(
-                unsafe {
-                    ohpl_ae_life(
-                        std::ptr::null_mut(),
-                        std::ptr::null(),
-                        std::ptr::null(),
-                        LIFE_FREE,
-                        std::ptr::null(),
-                    )
-                },
-                0
-            );
+            assert!(!c.queue.is_null() && b.cur_anim.is_null() && b.cur_sound.is_null());
+            assert_eq!([f.next, f.cur, f.prev, f.pose], [0, STATE_LAST, STATE_LAST, 0]);
+            assert_eq!([f.fov_mul, f.forward_speed, f.in_darkness_light_level], [1.0, 1.0, 0.35]);
+            assert_eq!([f.crouch_visible_range_mul, b.glow_max_dist, b.hallucination_end_dist], [0.5, 9.5, 3.0]);
+            assert_eq!([b.ambient_count, b.glow_alpha, b.glow_update_count, b.ground_ray_count], [0.0; 4]);
+            assert_eq!((b.kind, b.sound_state), (2, 0));
+            assert_eq!([b.use_animations, b.causes_sanity, b.use_move_anim_when_over], [true; 3]);
+            assert_eq!([b.align_ground_ray, b.anim_speed_dependant, b.hallucination, f.can_see], [false; 4]);
             let bits = run(&mut b, 0, 0, LIFE_SETUP_AFTER_LOAD, &A4Io::new()).0;
             assert!(!nav::ptr(bits).is_null() && !c.mover.is_null());
-            assert_eq!(
-                run(&mut b, nc, bits, LIFE_AFTER_WORLD_LOAD, &A4Io::new()).1,
-                ops
-            );
+            assert_eq!(run(&mut b, nc, bits, LIFE_AFTER_WORLD_LOAD, &A4Io::new()).1, ops);
             run(&mut b, 0, bits, LIFE_MAP_ENTER, &A4Io::new());
             assert_eq!(f.start_position, [0.0, 0.1, 0.0]);
             assert_eq!(run(&mut b, 0, bits, LIFE_FREE, &A4Io::new()).0, astar);
