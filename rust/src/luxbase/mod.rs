@@ -11,6 +11,7 @@ pub mod debug;
 mod debug_ui;
 mod ffi;
 pub mod headless;
+mod in_script;
 pub mod input;
 pub mod input_h;
 pub mod look;

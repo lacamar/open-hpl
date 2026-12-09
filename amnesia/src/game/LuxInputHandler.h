@@ -113,7 +113,7 @@ public:
 	void SaveUserConfig() { ohpl_in_save_user_config(mlH); }
 	
 	void OnStart() {}
-	void Update(float afTimeStep) { if(OhplInDumpEnabled() == false || OhplInScripted()) { OhplInBeginUpdate(); ohpl_in_update(mlH); } }
+	void Update(float afTimeStep) { OhplInBeginUpdate(); ohpl_in_update(mlH); }
 	void Reset() {}
 	void OnPostRender(float afFrameTime) { OhplInDumpTick(); ohpl_in_post_render(mlH); }
 

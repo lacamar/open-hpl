@@ -252,6 +252,9 @@ extern "C"
 	void ohpl_in_free(uint64_t h);
 	void ohpl_in_set_host(OhplGa9Call call);
 	void ohpl_in_set_scripted(bool on);
+	bool ohpl_in_dump_enabled(void);
+	void ohpl_in_script_step(uint32_t step, bool roll_keys);
+	void ohpl_in_dump_log(const unsigned char *p, size_t n);
 	void ohpl_in_update(uint64_t h);
 	void ohpl_in_post_render(uint64_t h);
 	void ohpl_in_change_state(uint64_t h, int32_t state);

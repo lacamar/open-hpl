@@ -36,9 +36,7 @@ void OhplInBeginUpdate();
 bool OhplInQ(int alQ);
 void OhplInFx(int alOp, int alA = 0, int alB = 0, float afF = 0);
 
-tWString OhplInShotDir();
 tString OhplInShotExt();
-bool OhplInFileExists(const tWString &asPath);
 void OhplInShotSave(const tWString &asPath);
 bool OhplInInputName(const tString &asAction, tWString &asOut);
 
@@ -49,9 +47,6 @@ void OhplInHostCall(void *apCtx, uint32_t alOp, const OhplGa9Arg *apArgs, size_t
 
 void OhplDbgHostCall(uint32_t alOp, const OhplGa9Arg *apArgs, OhplGa9Ret *apRet);
 
-bool OhplInScripted();
 void OhplInDumpTick();
-bool OhplInDumpEnabled();
-void OhplInLog(const char *fmt, ...);
 
 #endif

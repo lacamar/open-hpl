@@ -22,49 +22,18 @@
 
 #include <stdarg.h>
 #include <stdio.h>
-#include <stdlib.h>
 
 static iGamepad *gpPad = NULL;
 
-// Scripted mode (OHPL_A12C_DUMP): every answer is a hash of the step; effects are logged and skipped.
-static bool gbScript = false;
-static uint32_t glStep = 0;
-static int glKeys = 0;
-
-static FILE *gpDump = NULL;
-static bool gbInit = false;
-
-static FILE *Dump()
+static void OhplInLog(const char *fmt, ...)
 {
-	if(gbInit == false)
-	{
-		gbInit = true;
-		const char *sPath = getenv("OHPL_A12C_DUMP");
-		if(sPath && *sPath) gpDump = fopen(sPath, "w");
-	}
-	return gpDump;
-}
-
-bool OhplInDumpEnabled() { return Dump() != NULL; }
-bool OhplInScripted() { return gbScript; }
-
-void OhplInLog(const char *fmt, ...)
-{
-	FILE *f = Dump();
-	if(f == NULL) return;
+	if(ohpl_in_dump_enabled() == false) return;
+	char sBuf[1024];
 	va_list ap;
 	va_start(ap, fmt);
-	vfprintf(f, fmt, ap);
+	int lLen = vsnprintf(sBuf, sizeof(sBuf), fmt, ap);
 	va_end(ap);
-	fputc('\n', f);
-	fflush(f);
-}
-
-static uint32_t Mix(uint32_t a, uint32_t b, uint32_t c)
-{
-	uint32_t h = a * 2654435761u ^ (b + 0x9e3779b9u) * 2246822519u ^ (c + 0x85ebca6bu) * 3266489917u;
-	h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
-	return h;
+	if(lLen > 0) ohpl_in_dump_log((const unsigned char*)sBuf, lLen < (int)sizeof(sBuf) ? lLen : sizeof(sBuf) - 1);
 }
 
 iGamepad *OhplInPad() { return gpPad; }
@@ -73,13 +42,6 @@ iGamepad *OhplInPad() { return gpPad; }
 
 bool OhplInTrig(int alKind, int alAction)
 {
-	if(gbScript)
-	{
-		static const uint32_t vMod[4] = { 5, 5, 3, 8 };
-		bool bRes = Mix(glStep, alKind + 1, alAction) % vMod[alKind & 3] == 0;
-		OhplInLog("c t %d %d %d", alKind, alAction, bRes ? 1 : 0);
-		return bRes;
-	}
 	cInput *pInput = gpBase->mpEngine->GetInput();
 	switch(alKind)
 	{
@@ -109,29 +71,6 @@ static const cVector2l& MouseRelThisUpdate(cInput *apInput)
 
 double OhplInVal(int alWhat, int alIdx)
 {
-	if(gbScript)
-	{
-		double fRes = 0;
-		uint32_t h = Mix(glStep, 100 + alWhat, alIdx);
-		switch(alWhat)
-		{
-		case eInVal_MouseAnyButton: fRes = h % 4 == 0; break;
-		case eInVal_MouseAbsX: fRes = Mix(glStep / 3, 7, 1) % 64; break;
-		case eInVal_MouseAbsY: fRes = Mix(glStep / 3, 7, 2) % 64; break;
-		case eInVal_MouseRelX: case eInVal_MouseRelY: fRes = (int)(h % 21) - 10; break;
-		case eInVal_ScreenW: fRes = 1280; break;
-		case eInVal_ScreenH: fRes = 720; break;
-		case eInVal_GameTime: fRes = glStep * 0.75; break;
-		case eInVal_PadPresent: fRes = (glStep / 40) % 2 == 1; break;
-		case eInVal_PadButton: fRes = h % 3 == 0; break;
-		case eInVal_PadAxis: fRes = (float)((int)(h % 2001) - 1000) / 1000.0f; break;
-		case eInVal_PadDead: fRes = 0.15f; break;
-		case eInVal_FrameTime: fRes = 1.0f / 60.0f; break;
-		case eInVal_StepSize: fRes = 0.016f; break;
-		}
-		OhplInLog("c v %d %d %.9g", alWhat, alIdx, fRes);
-		return fRes;
-	}
 	cInput *pInput = gpBase->mpEngine->GetInput();
 	switch(alWhat)
 	{
@@ -160,19 +99,6 @@ double OhplInVal(int alWhat, int alIdx)
 
 bool OhplInQ(int alQ)
 {
-	if(gbScript)
-	{
-		bool bRes;
-		if(alQ == eInQ_KeyPop)
-		{
-			bRes = glKeys > 0;
-			if(bRes) --glKeys;
-		}
-		else if(alQ == eInQ_PadSetup) bRes = (glStep / 40) % 2 == 1;
-		else bRes = Mix(glStep, 200, alQ) % 2 == 0;
-		OhplInLog("c q %d %d", alQ, bRes ? 1 : 0);
-		return bRes;
-	}
 	switch(alQ)
 	{
 	case eInQ_DebugMenu: return gpBase->mpConfigHandler->mbLoadDebugMenu;
@@ -219,11 +145,6 @@ static cGuiSet *MenuSet(int alSet)
 
 void OhplInFx(int alOp, int alA, int alB, float afF)
 {
-	if(gbScript)
-	{
-		OhplInLog("c fx %d %d %d %.9g", alOp, alA, alB, afF);
-		return;
-	}
 	cEngine *pEngine = gpBase->mpEngine;
 	cGui *pGui = pEngine->GetGui();
 	cInput *pInput = pEngine->GetInput();
@@ -293,41 +214,13 @@ void OhplInFx(int alOp, int alA, int alB, float afF)
 
 //-----------------------------------------------------------------------
 
-tWString OhplInShotDir()
-{
-	if(gbScript)
-	{
-		OhplInLog("c shotdir");
-		return _W("/shots");
-	}
-	tWString sDir = cString::AddSlashAtEndW(cPlatform::GetSystemSpecialPath(eSystemPath_XDGPictures)) + _W("OpenHPL");
-	if(cPlatform::FolderExists(sDir) == false) cPlatform::CreateFolder(sDir);
-	return sDir;
-}
-
 tString OhplInShotExt()
 {
 	return gpBase->mpConfigHandler->ScreenShotExt();
 }
 
-bool OhplInFileExists(const tWString &asPath)
-{
-	if(gbScript)
-	{
-		bool bRes = asPath.size() % 3 != 0 && asPath.size() < 40;
-		OhplInLog("c exists %d", bRes ? 1 : 0);
-		return bRes;
-	}
-	return cPlatform::FileExists(asPath);
-}
-
 void OhplInShotSave(const tWString &asPath)
 {
-	if(gbScript)
-	{
-		OhplInLog("c shotsave %d", (int)asPath.size());
-		return;
-	}
 	cEngine *pEngine = gpBase->mpEngine;
 	cBitmap *pBmp = pEngine->GetGraphics()->GetLowLevel()->CopyFrameBufferToBitmap();
 	pEngine->GetResources()->GetBitmapLoaderHandler()->SaveBitmap(pBmp, asPath, 0);
@@ -397,9 +290,7 @@ void OhplInHostCall(void *apCtx, uint32_t alOp, const OhplGa9Arg *a, size_t alNu
 	case eInOp_Val: r->d = OhplInVal((int)a[0].i, (int)a[1].i); break;
 	case eInOp_Q: r->i = OhplInQ((int)a[0].i); break;
 	case eInOp_Fx: OhplInFx((int)a[0].i, (int)a[1].i, (int)a[2].i, a[3].f); break;
-	case eInOp_ShotDir: OhplGa9RetW(r, OhplInShotDir()); break;
 	case eInOp_ShotExt: OhplGa9RetS(r, OhplInShotExt()); break;
-	case eInOp_FileExists: r->i = OhplInFileExists(OhplGa9GetW(a[0])); break;
 	case eInOp_ShotSave: OhplInShotSave(OhplGa9GetW(a[0])); break;
 	case eInOp_GameInt: r->i = gpBase->mpGameCfg->GetInt(OhplGa9GetS(a[0]), OhplGa9GetS(a[1]), (int)a[2].i); break;
 	case eInOp_GameFloat: r->f = gpBase->mpGameCfg->GetFloat(OhplGa9GetS(a[0]), OhplGa9GetS(a[1]), a[2].f); break;
@@ -416,7 +307,7 @@ static bool gbDone = false;
 
 void OhplInDumpTick()
 {
-	if(OhplInDumpEnabled() == false || gbDone) return;
+	if(ohpl_in_dump_enabled() == false || gbDone) return;
 	static int lFrame = 0;
 	if(gpBase->mpMapHandler == NULL || gpBase->mpMapHandler->GetCurrentMap() == NULL) { lFrame = 0; return; }
 	if(++lFrame < 10) return;
@@ -424,31 +315,27 @@ void OhplInDumpTick()
 	cLuxInputHandler *pH = gpBase->mpInputHandler;
 	OhplInLog("map %s", gpBase->mpMapHandler->GetCurrentMap()->GetName().c_str());
 
-	gbScript = true;
 	ohpl_in_set_scripted(true);
 	uint32_t lSeq = 0;
 	for(size_t s = 0; s < sizeof(gvStates) / sizeof(gvStates[0]); ++s)
 	{
-		glStep = ++lSeq;
+		ohpl_in_script_step(++lSeq, false);
 		OhplInLog("s begin %d", (int)gvStates[s]);
 		pH->ChangeState(gvStates[s]);
 		OhplInLog("s state %d", (int)pH->GetState());
 		int lSteps = gvStates[s] == eLuxInputState_Game ? 1800 : 200;
 		for(int i = 0; i < lSteps; ++i)
 		{
-			glStep = ++lSeq;
-			glKeys = (int)(Mix(glStep, 300, 0) % 3);
-			OhplInLog("s step %u keys %d", glStep, glKeys);
+			ohpl_in_script_step(++lSeq, true);
 			pH->Update(1.0f / 60.0f);
 			OhplInLog("s state %d", (int)pH->GetState());
 			pH->OnPostRender(0.016f);
 		}
 		OhplInLog("s smooth %.9g", pH->GetSmoothMousePos(cVector2f(1, 2)).x);
 	}
-	glStep = ++lSeq;
+	ohpl_in_script_step(++lSeq, false);
 	pH->ChangeState(eLuxInputState_Game);
 	OhplInLog("s end");
-	gbScript = false;
 	ohpl_in_set_scripted(false);
 
 	const char *vNames[] = { "Forward", "Jump", "NoSuchAction" };

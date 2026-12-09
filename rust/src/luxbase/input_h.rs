@@ -5,6 +5,7 @@
 //! (`ChangeState` from the debug window, container switches) in the middle of an update.
 
 use super::ffi::{ActionHost, CfgHost, Host, af, ai, astr, aw, op};
+use super::in_script as script;
 use super::input::{
     self, MouseActivity, MouseEnv, STATE_CREDITS, STATE_DEBUG, STATE_DEMO_END, STATE_GAME,
     STATE_INVENTORY, STATE_JOURNAL, STATE_LOAD_SCREEN, STATE_MAIN_MENU, STATE_PRE_MENU, Settings,
@@ -14,7 +15,6 @@ use super::look::{self, LookIn};
 use crate::obj::{Arena, Handle};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 pub mod q {
     pub const DEBUG_MENU: i32 = 0;
@@ -697,21 +697,11 @@ pub mod hop {
     pub const VAL: u32 = 161;
     pub const Q: u32 = 162;
     pub const FX: u32 = 163;
-    pub const SHOT_DIR: u32 = 164;
     pub const SHOT_EXT: u32 = 165;
-    pub const FILE_EXISTS: u32 = 166;
     pub const SHOT_SAVE: u32 = 167;
     pub const GAME_INT: u32 = 168;
     pub const GAME_FLOAT: u32 = 169;
     pub const LOG_CFG: u32 = 170;
-}
-
-/// Set while the C++ dump tick scripts the handler: gui sends are only logged then.
-static SCRIPTED: AtomicBool = AtomicBool::new(false);
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_in_set_scripted(on: bool) {
-    SCRIPTED.store(on, Ordering::Relaxed);
 }
 
 const MSG_MOUSE_DOWN: i32 = 1;
@@ -749,19 +739,31 @@ struct CEnv(Host);
 
 impl InEnv for CEnv {
     fn trig(&self, kind: i32, action: i32) -> bool {
+        if script::scripted() {
+            return script::trig(kind, action);
+        }
         self.0
             .b(hop::TRIG, &[ai(i64::from(kind)), ai(i64::from(action))])
     }
     fn val(&self, what: i32, idx: i32) -> f64 {
+        if script::scripted() {
+            return script::value(what, idx);
+        }
         self.0
             .go(hop::VAL, &[ai(i64::from(what)), ai(i64::from(idx))])
             .d
     }
     fn q(&self, q: i32) -> bool {
+        if script::scripted() {
+            return script::query(q);
+        }
         self.0.b(hop::Q, &[ai(i64::from(q))])
     }
     fn fx(&self, op: i32, a: i32, b: i32, f: f32) {
-        if !SCRIPTED.load(Ordering::Relaxed) && gui_fx(op, a, b) {
+        if script::scripted() {
+            return script::effect(op, a, b, f);
+        }
+        if gui_fx(op, a, b) {
             return;
         }
         self.0.go(
@@ -770,15 +772,18 @@ impl InEnv for CEnv {
         );
     }
     fn shot_dir(&self) -> Vec<u32> {
-        self.0.go(hop::SHOT_DIR, &[]).wide
+        script::shot_dir()
     }
     fn shot_ext(&self) -> Vec<u8> {
         self.0.go(hop::SHOT_EXT, &[]).bytes
     }
     fn file_exists(&self, path: &[u32]) -> bool {
-        self.0.b(hop::FILE_EXISTS, &[aw(path)])
+        script::file_exists(path)
     }
     fn shot_save(&self, path: &[u32]) {
+        if script::scripted() {
+            return script::shot_save(path);
+        }
         self.0.go(hop::SHOT_SAVE, &[aw(path)]);
     }
     fn game_cfg_int(&self, section: &[u8], key: &[u8], default: i32) -> i32 {
@@ -884,6 +889,9 @@ fn with_env(bits: u64, f: impl FnOnce(&InputHandler, &CEnv)) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ohpl_in_update(bits: u64) {
+    if script::ohpl_in_dump_enabled() && !script::scripted() {
+        return;
+    }
     with_env(bits, |h, e| h.update(e));
 }
 
