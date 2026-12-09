@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.46
+Version:        1.4.47
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,9 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.47-1
+- Ported cLuxPlayerStateVars::SetupInteraction and its interaction state to rust/src/luxplayer (a3_def
+
 * Tue Dec 08 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.46-1
 - Host statics (temp strings, entity list, temp string/matrix/axes buffers, achievement table) moved t
 - TEMP_STR and MAP_ENTITY_NTH ops removed
