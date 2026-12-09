@@ -13,6 +13,8 @@
 
 #include "math/MathTypes.h"
 #include "system/String.h"
+#include "resources/Resources.h"
+#include "graphics/Color.h"
 
 using namespace hpl;
 
@@ -160,6 +162,36 @@ static void TestMatchesWildcard()
 
 //-----------------------------------------------------------------------
 
+static void TestResourceVars()
+{
+	cResourceVarsObject vars;
+	vars.AddVarBool("b", true);
+	vars.AddVarInt("i", -7);
+	vars.AddVarFloat("f", 1.5f);
+	vars.AddVarVector2f("v2", cVector2f(1, 2.5f));
+	vars.AddVarVector3f("v3", cVector3f(1, 2, 3));
+	vars.AddVarColor("c", cColor(0.25f, 0.5f, 0.75f, 1));
+	vars.AddVarString("s", "x y");
+	vars.SetUserVariable("u", "4");
+
+	CHECK(vars.GetVarBool("b", false));
+	CHECK(vars.GetVarInt("i", 0) == -7);
+	CHECK(vars.GetVarFloat("f", 0) == 1.5f);
+	CHECK(vars.GetVarInt("u", 0) == 4);
+	CHECK_EQ_STR(vars.GetVarString("v2"), "1.000000   2.500000");
+	CHECK_EQ_STR(vars.GetVarString("s"), "x y");
+	CHECK(vars.GetVarVector2f("v2", 0) == cVector2f(1, 2.5f));
+	CHECK(vars.GetVarVector3f("v3", 0) == cVector3f(1, 2, 3));
+	CHECK(vars.GetVarColor("c", cColor(9, 9)) == cColor(0.25f, 0.5f, 0.75f, 1));
+
+	CHECK(vars.GetVarVector2f("v3", cVector2f(7, 8)) == cVector2f(7, 8));
+	CHECK(vars.GetVarVector3f("missing", cVector3f(4, 5, 6)) == cVector3f(4, 5, 6));
+	CHECK(vars.GetVarColor("s", cColor(0.1f, 0.2f, 0.3f, 0.4f)) == cColor(0.1f, 0.2f, 0.3f, 0.4f));
+	CHECK(vars.GetVarInt("missing", 9) == 9);
+	CHECK(vars.GetVarFloat("missing", 2.5f) == 2.5f);
+	CHECK(!vars.GetVarBool("missing", false));
+}
+
 int hplMain(const tString&)
 {
 	TestFileExtensions();
@@ -169,6 +201,7 @@ int hplMain(const tString&)
 	TestNumericConversions();
 	TestVecParsing();
 	TestMatchesWildcard();
+	TestResourceVars();
 
 	if (gFailures > 0)
 	{

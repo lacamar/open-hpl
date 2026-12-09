@@ -1,7 +1,9 @@
 //! `cResourceVarsObject` (H2 pass 2): the name/value map and its typed accessors.
 
+use crate::physics::cxx::{CxxStr, cxx, ptr_member};
 use crate::string;
 use crate::string_ffi::{Sink, emit, units};
+use crate::types::{Color, Vector2f, Vector3f};
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 
@@ -112,20 +114,6 @@ pub unsafe extern "C" fn ohpl_h2_vars_clear(v: *mut Vars) {
 /// # Safety
 /// `v` live; pointers valid for their lengths.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_set(
-    v: *mut Vars,
-    n: *const u8,
-    nn: usize,
-    val: *const u8,
-    vn: usize,
-) {
-    // SAFETY: caller contract.
-    unsafe { (&mut *v).set(units(n, nn), units(val, vn)) }
-}
-
-/// # Safety
-/// `v` live; pointers valid for their lengths.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_h2_vars_insert(
     v: *mut Vars,
     n: *const u8,
@@ -156,100 +144,90 @@ pub unsafe extern "C" fn ohpl_h2_vars_get(
     }
 }
 
-/// # Safety
-/// `v` live; `n` valid for `nn` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_add_bool(v: *mut Vars, n: *const u8, nn: usize, x: bool) {
-    // SAFETY: caller contract.
-    unsafe { (&mut *v).add_bool(units(n, nn), x) }
+const VARS_OFFSET: usize = 0;
+
+unsafe fn vars<'a>(this: *const u8) -> &'a mut Vars {
+    unsafe { ptr_member(this, VARS_OFFSET) }
 }
 
-/// # Safety
-/// `v` live; `n` valid for `nn` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_add_int(v: *mut Vars, n: *const u8, nn: usize, x: i32) {
-    // SAFETY: caller contract.
-    unsafe { (&mut *v).add_int(units(n, nn), x) }
+unsafe fn name<'a>(n: *const CxxStr) -> &'a [u8] {
+    unsafe { CxxStr::bytes(n) }
 }
 
-/// # Safety
-/// `v` live; `n` valid for `nn` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_add_float(v: *mut Vars, n: *const u8, nn: usize, x: f32) {
-    // SAFETY: caller contract.
-    unsafe { (&mut *v).add_float(units(n, nn), x) }
-}
-
-/// # Safety
-/// `v` live; `n` valid for `nn` bytes; `x` valid for `count` floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_add_floats(
-    v: *mut Vars,
-    n: *const u8,
-    nn: usize,
-    x: *const f32,
-    count: usize,
-) {
-    // SAFETY: caller contract.
-    unsafe { (&mut *v).add_floats(units(n, nn), units(x, count)) }
-}
-
-/// # Safety
-/// `v` live; `n` valid for `nn` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_get_bool(
-    v: *const Vars,
-    n: *const u8,
-    nn: usize,
-    d: bool,
-) -> bool {
-    // SAFETY: caller contract.
-    unsafe { (&*v).get_bool(units(n, nn), d) }
-}
-
-/// # Safety
-/// `v` live; `n` valid for `nn` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_get_int(
-    v: *const Vars,
-    n: *const u8,
-    nn: usize,
-    d: i32,
-) -> i32 {
-    // SAFETY: caller contract.
-    unsafe { (&*v).get_int(units(n, nn), d) }
-}
-
-/// # Safety
-/// `v` live; `n` valid for `nn` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_get_float(
-    v: *const Vars,
-    n: *const u8,
-    nn: usize,
-    d: f32,
-) -> f32 {
-    // SAFETY: caller contract.
-    unsafe { (&*v).get_float(units(n, nn), d) }
-}
-
-/// True and `out` filled when the variable holds exactly `count` numbers.
-///
-/// # Safety
-/// `v` live; `n` valid for `nn` bytes; `out` valid for `count` floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_vars_get_floats(
-    v: *const Vars,
-    n: *const u8,
-    nn: usize,
-    out: *mut f32,
-    count: usize,
-) -> bool {
-    // SAFETY: caller contract.
-    unsafe {
-        let out = std::slice::from_raw_parts_mut(out, count);
-        (&*v).get_floats(units(n, nn), out)
+fn floats_or<const N: usize>(v: &Vars, n: &[u8], default: [f32; N]) -> [f32; N] {
+    let mut out = [0.0; N];
+    if v.get_floats(n, &mut out) {
+        out
+    } else {
+        default
     }
+}
+
+cxx! { vars;
+    "_ZN3hpl19cResourceVarsObject15SetUserVariableERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_" set_user_variable[this, v](n: *const CxxStr, x: *const CxxStr) => v.set(name(n), CxxStr::bytes(x));
+    "_ZN3hpl19cResourceVarsObject12AddVarStringERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_" add_var_string[this, v](n: *const CxxStr, x: *const CxxStr) => v.set(name(n), CxxStr::bytes(x));
+    "_ZN3hpl19cResourceVarsObject10AddVarBoolERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEb" add_var_bool[this, v](n: *const CxxStr, x: bool) => v.add_bool(name(n), x);
+    "_ZN3hpl19cResourceVarsObject9AddVarIntERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEi" add_var_int[this, v](n: *const CxxStr, x: i32) => v.add_int(name(n), x);
+    "_ZN3hpl19cResourceVarsObject11AddVarFloatERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEf" add_var_float[this, v](n: *const CxxStr, x: f32) => v.add_float(name(n), x);
+    "_ZN3hpl19cResourceVarsObject14AddVarVector2fERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKNS_8cVector2IfEE" add_var_vector2f[this, v](n: *const CxxStr, x: *const Vector2f) => v.add_floats(name(n), &[(*x).x, (*x).y]);
+    "_ZN3hpl19cResourceVarsObject14AddVarVector3fERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKNS_8cVector3IfEE" add_var_vector3f[this, v](n: *const CxxStr, x: *const Vector3f) => v.add_floats(name(n), &[(*x).x, (*x).y, (*x).z]);
+    "_ZN3hpl19cResourceVarsObject11AddVarColorERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKNS_6cColorE" add_var_color[this, v](n: *const CxxStr, x: *const Color) => v.add_floats(name(n), &[(*x).r, (*x).g, (*x).b, (*x).a]);
+    "_ZN3hpl19cResourceVarsObject10GetVarBoolERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEb" get_var_bool[this, v](n: *const CxxStr, d: bool) -> bool => v.get_bool(name(n), d);
+    "_ZN3hpl19cResourceVarsObject9GetVarIntERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEi" get_var_int[this, v](n: *const CxxStr, d: i32) -> i32 => v.get_int(name(n), d);
+    "_ZN3hpl19cResourceVarsObject11GetVarFloatERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEf" get_var_float[this, v](n: *const CxxStr, d: f32) -> f32 => v.get_float(name(n), d);
+    "_ZN3hpl19cResourceVarsObject11GetVarColorERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKNS_6cColorE" get_var_color[this, v](n: *const CxxStr, d: *const Color) -> Color => {
+        let d = *d;
+        let [r, g, b, a] = floats_or(v, name(n), [d.r, d.g, d.b, d.a]);
+        Color { r, g, b, a }
+    };
+}
+
+unsafe extern "C" fn get_var_vector2f(
+    this: *const u8,
+    n: *const CxxStr,
+    d: *const Vector2f,
+    out: *mut Vector2f,
+) -> *mut Vector2f {
+    unsafe {
+        let [x, y] = floats_or(vars(this), name(n), [(*d).x, (*d).y]);
+        out.write(Vector2f { x, y });
+    }
+    out
+}
+
+unsafe extern "C" fn get_var_vector3f(
+    this: *const u8,
+    n: *const CxxStr,
+    d: *const Vector3f,
+    out: *mut Vector3f,
+) -> *mut Vector3f {
+    unsafe {
+        let [x, y, z] = floats_or(vars(this), name(n), [(*d).x, (*d).y, (*d).z]);
+        out.write(Vector3f { x, y, z });
+    }
+    out
+}
+
+macro_rules! sret {
+    ($($sym:literal => $imp:ident as $shim:ident;)*) => {$(
+        #[cfg(target_arch = "aarch64")]
+        #[unsafe(naked)]
+        #[unsafe(export_name = $sym)]
+        unsafe extern "C" fn $shim() {
+            std::arch::naked_asm!("mov x3, x8", "b {imp}", imp = sym $imp)
+        }
+
+        #[cfg(not(target_arch = "aarch64"))]
+        #[unsafe(export_name = $sym)]
+        unsafe extern "C" fn $shim(out: *mut u8, this: *const u8, n: *const CxxStr, d: *const u8) -> *mut u8 {
+            unsafe { $imp(this, n, d.cast(), out.cast()).cast() }
+        }
+    )*};
+}
+
+sret! {
+    "_ZN3hpl19cResourceVarsObject14GetVarVector2fERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKNS_8cVector2IfEE" => get_var_vector2f as get_var_vector2f_sret;
+    "_ZN3hpl19cResourceVarsObject14GetVarVector3fERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKNS_8cVector3IfEE" => get_var_vector3f as get_var_vector3f_sret;
 }
 
 #[cfg(test)]
@@ -274,5 +252,16 @@ mod tests {
         assert!(!v.get_floats(b"s", &mut [0.0; 3]));
         assert_eq!(v.get_int(b"missing", 9), 9);
         assert!(!v.get_bool(b"i", true));
+    }
+
+    #[test]
+    fn floats_or_falls_back_on_count_mismatch() {
+        let mut v = Vars::default();
+        v.add_floats(b"c", &[0.25, 0.5, 0.75, 1.0]);
+        v.add_floats(b"v", &[1.0, 2.0, 3.0]);
+        assert_eq!(floats_or(&v, b"c", [1.0; 4]), [0.25, 0.5, 0.75, 1.0]);
+        assert_eq!(floats_or(&v, b"v", [7.0, 8.0]), [7.0, 8.0]);
+        assert_eq!(floats_or(&v, b"v", [0.0; 3]), [1.0, 2.0, 3.0]);
+        assert_eq!(floats_or(&v, b"missing", [4.0, 5.0, 6.0]), [4.0, 5.0, 6.0]);
     }
 }

@@ -70,17 +70,8 @@ extern "C" {
 	void ohpl_h2_vars_free(OhplH2Vars*);
 	OhplH2Vars* ohpl_h2_vars_clone(const OhplH2Vars*);
 	void ohpl_h2_vars_clear(OhplH2Vars*);
-	void ohpl_h2_vars_set(OhplH2Vars*, const uint8_t* n, size_t nn, const uint8_t* v, size_t vn);
 	void ohpl_h2_vars_insert(OhplH2Vars*, const uint8_t* n, size_t nn, const uint8_t* v, size_t vn);
 	bool ohpl_h2_vars_get(const OhplH2Vars*, const uint8_t* n, size_t nn, void (*sink)(void*, const uint8_t*, size_t), void* ctx);
-	void ohpl_h2_vars_add_bool(OhplH2Vars*, const uint8_t* n, size_t nn, bool x);
-	void ohpl_h2_vars_add_int(OhplH2Vars*, const uint8_t* n, size_t nn, int32_t x);
-	void ohpl_h2_vars_add_float(OhplH2Vars*, const uint8_t* n, size_t nn, float x);
-	void ohpl_h2_vars_add_floats(OhplH2Vars*, const uint8_t* n, size_t nn, const float* x, size_t count);
-	bool ohpl_h2_vars_get_bool(const OhplH2Vars*, const uint8_t* n, size_t nn, bool d);
-	int32_t ohpl_h2_vars_get_int(const OhplH2Vars*, const uint8_t* n, size_t nn, int32_t d);
-	float ohpl_h2_vars_get_float(const OhplH2Vars*, const uint8_t* n, size_t nn, float d);
-	bool ohpl_h2_vars_get_floats(const OhplH2Vars*, const uint8_t* n, size_t nn, float* out, size_t count);
 }
 
 #endif

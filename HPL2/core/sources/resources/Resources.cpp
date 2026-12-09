@@ -116,6 +116,7 @@ namespace hpl {
 
 	cResourceVarsObject::cResourceVarsObject() : mpVarsRs(ohpl_h2_vars_new())
 	{
+		static_assert(offsetof(cResourceVarsObject, mpVarsRs) == 0 && sizeof(tString) == 32, "rust/src/resources/vars.rs VARS_OFFSET, CxxStr");
 	}
 
 	cResourceVarsObject::cResourceVarsObject(const cResourceVarsObject &aOther) : mpVarsRs(ohpl_h2_vars_clone(aOther.mpVarsRs))
@@ -155,13 +156,6 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 
-	void cResourceVarsObject::SetUserVariable(const tString& asName, const tString& asValue)
-	{
-		ohpl_h2_vars_set(mpVarsRs, RM_STR(asName), RM_STR(asValue));
-	}
-
-	//-----------------------------------------------------------------------
-
 	tString* cResourceVarsObject::GetUserVariable(const tString& asName)
 	{
 		msVarScratch.clear();
@@ -169,79 +163,6 @@ namespace hpl {
 		return &msVarScratch;
 	}
 	//-----------------------------------------------------------------------
-
-	void cResourceVarsObject::AddVarBool(const tString& asName, bool abDefault)
-	{
-		ohpl_h2_vars_add_bool(mpVarsRs, RM_STR(asName), abDefault);
-	}
-
-	void cResourceVarsObject::AddVarInt(const tString& asName, int alDefault)
-	{
-		ohpl_h2_vars_add_int(mpVarsRs, RM_STR(asName), alDefault);
-	}
-
-	void cResourceVarsObject::AddVarFloat(const tString& asName, float afDefault)
-	{
-		ohpl_h2_vars_add_float(mpVarsRs, RM_STR(asName), afDefault);
-	}
-
-	void cResourceVarsObject::AddVarVector2f(const tString& asName, const cVector2f& avDefault)
-	{
-		float vF[2] = { avDefault.x, avDefault.y };
-		ohpl_h2_vars_add_floats(mpVarsRs, RM_STR(asName), vF, 2);
-	}
-
-	void cResourceVarsObject::AddVarVector3f(const tString& asName, const cVector3f& avDefault)
-	{
-		float vF[3] = { avDefault.x, avDefault.y, avDefault.z };
-		ohpl_h2_vars_add_floats(mpVarsRs, RM_STR(asName), vF, 3);
-	}
-
-	void cResourceVarsObject::AddVarColor(const tString& asName, const cColor& aDefault)
-	{
-		float vF[4] = { aDefault.r, aDefault.g, aDefault.b, aDefault.a };
-		ohpl_h2_vars_add_floats(mpVarsRs, RM_STR(asName), vF, 4);
-	}
-
-	void cResourceVarsObject::AddVarString(const tString& asName, const tString& asDefault)
-	{
-		ohpl_h2_vars_set(mpVarsRs, RM_STR(asName), RM_STR(asDefault));
-	}
-
-	//-----------------------------------------------------------------------
-
-	bool cResourceVarsObject::GetVarBool(const tString& asName, bool abDefault)
-	{
-		return ohpl_h2_vars_get_bool(mpVarsRs, RM_STR(asName), abDefault);
-	}
-
-	int cResourceVarsObject::GetVarInt(const tString& asName, int alDefault)
-	{
-		return ohpl_h2_vars_get_int(mpVarsRs, RM_STR(asName), alDefault);
-	}
-
-	float cResourceVarsObject::GetVarFloat(const tString& asName, float afDefault)
-	{
-		return ohpl_h2_vars_get_float(mpVarsRs, RM_STR(asName), afDefault);
-	}
-
-	cVector2f cResourceVarsObject::GetVarVector2f(const tString& asName, const cVector2f& avDefault)
-	{
-		float vF[2];
-		return ohpl_h2_vars_get_floats(mpVarsRs, RM_STR(asName), vF, 2) ? cVector2f(vF[0], vF[1]) : avDefault;
-	}
-
-	cVector3f cResourceVarsObject::GetVarVector3f(const tString& asName, const cVector3f& avDefault)
-	{
-		float vF[3];
-		return ohpl_h2_vars_get_floats(mpVarsRs, RM_STR(asName), vF, 3) ? cVector3f(vF[0], vF[1], vF[2]) : avDefault;
-	}
-
-	cColor cResourceVarsObject::GetVarColor(const tString& asName, const cColor& aDefault)
-	{
-		float vF[4];
-		return ohpl_h2_vars_get_floats(mpVarsRs, RM_STR(asName), vF, 4) ? cColor(vF[0], vF[1], vF[2], vF[3]) : aDefault;
-	}
 
 	tString cResourceVarsObject::GetVarString(const tString& asName, const tString& asDefault)
 	{

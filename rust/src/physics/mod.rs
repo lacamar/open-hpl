@@ -8,7 +8,7 @@ mod char_collide;
 pub(crate) mod char_conn;
 pub mod character;
 pub mod controller;
-mod cxx;
+pub(crate) mod cxx;
 pub(crate) mod cxx_body;
 mod cxx_char;
 pub(crate) mod cxx_newton;
