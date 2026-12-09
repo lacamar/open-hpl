@@ -32,6 +32,9 @@ mod mmap_ffi;
 pub mod mshell;
 
 mod a7b_dump;
+pub mod abody;
+#[cfg(test)]
+mod abody_tests;
 pub mod aupd;
 mod aupd_ffi;
 

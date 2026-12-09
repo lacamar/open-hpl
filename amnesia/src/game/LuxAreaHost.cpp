@@ -42,6 +42,37 @@ struct OhplAreaHost
 			if(pSound) pSound->SetPosition(vEffectPos);
 		}
 	}
+	static void AreaOp(OhplA13A *a)
+	{
+		iLuxArea *pArea = (iLuxArea*)a->p[0];
+		cWorld *pWorld = (cWorld*)a->p[1];
+		switch(a->i[0])
+		{
+		case 0:
+		{
+			cLuxMap *pMap = gpBase->mpCurrentMapLoading;
+			if(pMap == NULL) break;
+			cLuxAreaRs *pNew = hplNew(cLuxAreaRs, (tString((const char*)a->s[0].p, a->s[0].n), a->i[2], pMap, (eLuxAreaType)a->i[1]));
+			a->r = (uintptr_t)static_cast<iLuxArea*>(pNew);
+			a->p[1] = (uintptr_t)pNew->mpA7Area;
+			break;
+		}
+		case 1:
+		{
+			iPhysicsWorld *pPhysics = pWorld->GetPhysicsWorld();
+			iPhysicsBody *pBody = pPhysics->CreateBody(pArea->GetName(), pPhysics->CreateBoxShape(cVector3f(a->f[0], a->f[1], a->f[2]), NULL));
+			pBody->SetCollide(false);
+			pBody->SetCollideCharacter(false);
+			pBody->SetMatrix(*reinterpret_cast<const cMatrixf*>(a->m));
+			pBody->SetUserData(pArea);
+			pArea->mpBody = pBody;
+			break;
+		}
+		case 2: static_cast<cLuxAreaRs*>(pArea)->LoadVars((iAreaLoader*)a->p[2], pWorld); break;
+		case 3: pArea->GetMap()->AddEntity(pArea); break;
+		case 4: pArea->SetupAfterLoad(pWorld); break;
+		}
+	}
 	static void Op(int32_t alOp, OhplA13A *a)
 	{
 		static std::vector<iPhysicsBody*> vBodies;
@@ -196,6 +227,9 @@ struct OhplAreaHost
 			gpBase->mpPlayer->GetHelperFlashback()->Start(tString((const char*)a->s[0].p, a->s[0].n), tString((const char*)a->s[1].p, a->s[1].n));
 			break;
 		}
+		case 133:
+			AreaOp(a);
+			break;
 		case 130:
 		{
 			iLuxArea *pArea = static_cast<iLuxArea*>((iLuxEntity*)a->p[0]);

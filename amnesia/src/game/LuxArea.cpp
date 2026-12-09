@@ -31,57 +31,6 @@
 #include "LuxMapHandler.h"
 
 //////////////////////////////////////////////////////////////////////////
-// LOADER
-//////////////////////////////////////////////////////////////////////////
-
-//-----------------------------------------------------------------------
-
-void iLuxAreaLoader::Load(const tString &asName, int alID, bool abActive, const cVector3f &avSize, const cMatrixf &a_mtxTransform,cWorld *apWorld)
-{
-	cLuxMap *pMap = gpBase->mpCurrentMapLoading;
-	if(pMap==NULL) return;
-
-	iLuxArea *pArea = CreateArea(asName, alID,pMap);
-
-	//////////////////////////////
-	// Create and set body
-	iPhysicsWorld *pPhysicsWorld = apWorld->GetPhysicsWorld();
-	iCollideShape* pShape = pPhysicsWorld->CreateBoxShape(avSize, NULL);
-	iPhysicsBody* pBody = pPhysicsWorld->CreateBody(asName,pShape);
-
-	pBody->SetCollide(false);
-	pBody->SetCollideCharacter(false);
-	pBody->SetMatrix(a_mtxTransform);
-	pBody->SetUserData(pArea);
-	
-	pArea->mpBody = pBody;
-
-	//////////////////////////////
-	// Load base properties
-	pArea->mvSize = avSize;
-	pArea->m_mtxTransform = a_mtxTransform;
-
-	//////////////////
-	//Load variables
-	LoadVariables(pArea, apWorld);
-
-	//////////////////////////////
-	// Load type specific properties
-	SetupArea(pArea, apWorld);
-
-	pMap->AddEntity(pArea);
-
-	pArea->SetActive(abActive);
-
-	pArea->SetupAfterLoad(apWorld);
-}
-
-//-----------------------------------------------------------------------
-
-
-//-----------------------------------------------------------------------
-
-//////////////////////////////////////////////////////////////////////////
 // CONSTRUCTORS
 //////////////////////////////////////////////////////////////////////////
 
@@ -578,16 +527,6 @@ namespace
 		OhplA7Vt vt = { apCtx, VarF, VarI, VarB, VarS, CfgF, CfgS, PreloadSnd, PreloadPS, MatFind, MatName, BodyIds, FindBody, MaxFocus, Callback, DocOpen, DocF, DocS, DocClose };
 		return vt;
 	}
-}
-
-iLuxArea *cLuxAreaLoaderRs::CreateArea(const tString& asName, int alID, cLuxMap *apMap)
-{
-	return hplNew(cLuxAreaRs, (asName, alID, apMap, mAreaType));
-}
-
-void cLuxAreaLoaderRs::LoadVariables(iLuxArea *apArea, cWorld *apWorld)
-{
-	static_cast<cLuxAreaRs*>(apArea)->LoadVars(this, apWorld);
 }
 
 cLuxAreaRs::cLuxAreaRs(const tString &asName, int alID, cLuxMap *apMap, eLuxAreaType aAreaType) : iLuxArea(asName, alID, apMap, aAreaType)

@@ -56,7 +56,6 @@ public:
 class iLuxArea : public iLuxEntity
 {
 typedef iLuxEntity super_class;
-friend class iLuxAreaLoader;
 friend class iLuxArea_SaveData;
 friend struct OhplAreaHost;
 public:	
@@ -121,26 +120,10 @@ protected:
 
 //----------------------------------------------
 
-class iLuxAreaLoader : public iAreaLoader
-{
-public:
-	iLuxAreaLoader(const tString& asName) : iAreaLoader(asName){}
-	virtual ~iLuxAreaLoader(){}
-
-	void Load(const tString &asName, int alID, bool abActive, const cVector3f &avSize, const cMatrixf &a_mtxTransform,cWorld *apWorld);
-
-	virtual iLuxArea *CreateArea(const tString& asName, int alID, cLuxMap *apMap)=0;
-	virtual void LoadVariables(iLuxArea *apArea, cWorld *apWorld)=0;
-	virtual void SetupArea(iLuxArea *apAre, cWorld *apWorld)=0;
-};
-
-//----------------------------------------------
-
-// Every area type but rope: all state and logic is Rust (A7Area).
 class cLuxAreaRs : public iLuxArea
 {
 typedef iLuxArea super_class;
-friend class cLuxAreaLoaderRs;
+friend struct OhplAreaHost;
 public:
 	cLuxAreaRs(const tString &asName, int alID, cLuxMap *apMap, eLuxAreaType aAreaType);
 	virtual ~cLuxAreaRs();
@@ -175,14 +158,15 @@ private:
 	void LoadVars(iAreaLoader *apLoader, cWorld *apWorld);
 };
 
-class cLuxAreaLoaderRs : public iLuxAreaLoader
+class cLuxAreaLoaderRs : public iAreaLoader
 {
 public:
-	cLuxAreaLoaderRs(const tString& asName, eLuxAreaType aAreaType) : iLuxAreaLoader(asName), mAreaType(aAreaType){}
+	cLuxAreaLoaderRs(const tString& asName, eLuxAreaType aAreaType) : iAreaLoader(asName), mAreaType(aAreaType){}
 
-	iLuxArea *CreateArea(const tString& asName, int alID, cLuxMap *apMap);
-	void LoadVariables(iLuxArea *apArea, cWorld *apWorld);
-	void SetupArea(iLuxArea *apArea, cWorld *apWorld){}
+	void Load(const tString &asName, int alID, bool abActive, const cVector3f &avSize, const cMatrixf &a_mtxTransform, cWorld *apWorld)
+	{
+		ohpl_a7_area_loader_load(this, apWorld, mAreaType, asName.data(), asName.size(), alID, abActive, &avSize, &a_mtxTransform);
+	}
 
 private:
 	eLuxAreaType mAreaType;

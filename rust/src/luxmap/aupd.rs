@@ -41,6 +41,7 @@ pub mod aop {
     pub const DUMP_AREA: i32 = 130;
     pub const DUMP_ROPE: i32 = 131;
     pub const DUMP_PLAYER: i32 = 132;
+    pub const AREA: i32 = 133;
 }
 
 /// `cLuxArea_Sticky::mbAllowAttachment`: set by `ohpl_ga5_sticky_name` and by the script `SetAllowAttachment`.

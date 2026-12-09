@@ -132,6 +132,7 @@ extern "C" {
 
 	OhplA7Area *ohpl_a7_area_new(OhplA7Ctx *m, int kind);
 	void ohpl_a7_area_free(OhplA7Ctx *m, OhplA7Area *a);
+	void ohpl_a7_area_loader_load(void *loader, void *world, int areaType, const char *name, size_t n, int id, bool active, const void *size, const void *mtx);
 	size_t ohpl_a7_area_pod_len(const OhplA7Area *a);
 	OhplA7Base *ohpl_a7_area_base(OhplA7Area *a);
 	void *ohpl_a7_area_pod(OhplA7Area *a);
