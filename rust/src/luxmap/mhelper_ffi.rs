@@ -1,14 +1,8 @@
 //! C ABI of the map helper, mirrored in `amnesia/src/game/RustLuxMapA13.h`.
 
 use super::mhelper::{self, DamageArgs};
-use super::mhost::{self, OpFn};
 use crate::string_ffi::units;
 use crate::types::Vector3f;
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_a13_set_host(f: Option<OpFn>) {
-    mhost::set_host(f);
-}
 
 /// # Safety
 /// Vectors are readable.

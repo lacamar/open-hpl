@@ -37,8 +37,7 @@ class cLuxMap
 friend class cLuxSavedMap;
 friend class cLuxSavedGameMap;
 public:
-	cLuxMap(const tString& asName);
-	~cLuxMap();
+	cLuxMap(const tString& asName, OhplA7Ctx *apA7) : msName(asName), mpA7(apA7){}
 
 	const tString& GetName(){ return msName;}
 	const tString& GetFileName(){ return msFileName;}

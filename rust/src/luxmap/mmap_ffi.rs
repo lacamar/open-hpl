@@ -36,14 +36,6 @@ pub struct MapState {
 }
 
 /// # Safety
-/// `c` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a13_map_init(c: *mut Ctx, cmap: usize) {
-    // SAFETY: caller contract.
-    unsafe { m(c).init(cmap) };
-}
-
-/// # Safety
 /// `c` live; `file` readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_a13_map_load(c: *mut Ctx, file: *const u8, n: usize, entities: bool) {
@@ -325,8 +317,6 @@ pub unsafe extern "C" fn ohpl_a13_map_add_lamp(
     unsafe { m(c).add_lamp_light_connection(lamp, light, amount, on_color, spec) }
 }
 
-/// Frees the world and the script, then every object the map owns.
-///
 /// # Safety
 /// `c` live.
 #[unsafe(no_mangle)]

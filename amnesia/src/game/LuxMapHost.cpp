@@ -42,12 +42,12 @@ enum
 	kOp_SET_LOADING, kOp_LOAD_CFG, kOp_FILE_EXISTS, kOp_SCRIPT_CREATE, kOp_SCRIPT_DESTROY, kOp_SCRIPT_RUN, kOp_WORLD_LOAD, kOp_WORLD_DESTROY,
 	kOp_LOG, kOp_HARD_MODE, kOp_ENT_KIND, kOp_ENT_CALL, kOp_ENT_DELETE, kOp_ENEMY, kOp_DOOR, kOp_STICKY, kOp_PROP_BODY, kOp_COLLIDER,
 	kOp_BODY_PAIR, kOp_PLAYER, kOp_FADE_IN, kOp_MUSIC, kOp_COMPLETION_SHOW, kOp_QUEST_VALUE, kOp_DISSOLVE_NEW, kOp_DISSOLVE_ALPHA,
-	kOp_LAMP_NEW, kOp_LAMP_ADD, kOp_LAMP_UPDATE, kOp_WORLD_CREATE_ENTITY, kOp_LOADING_MAP, kOp_IS_CURRENT_MAP, kOp_UPDATE_HOOKS,
+	kOp_WORLD_CREATE_ENTITY = 51, kOp_LOADING_MAP, kOp_IS_CURRENT_MAP, kOp_UPDATE_HOOKS,
 	kOp_SHOW_ENTITY_INFO, kOp_SHOW_COMMENTARY,
 	kOp_MAP_NEW = 57, kOp_MAP_NAME, kOp_MAP_CTX, kOp_SET_CURRENT, kOp_MODULE_MSG, kOp_VIEW, kOp_PLAY_GUI_SOUND, kOp_FADE, kOp_PLAYER_ACTIVE,
 	kOp_SAVE_PENDING, kOp_CLEANUP_DATA, kOp_LOCK, kOp_LOADSCREEN, kOp_SAVED, kOp_WORLD_SOUNDS_FADE, kOp_ACHIEVEMENT, kOp_PLAYER_SANITY,
 	kOp_TIME, kOp_SOUND_ALL, kOp_WORLD_ACTIVE, kOp_VIEWPORT_ACTIVE, kOp_STOP_COMMENTARY, kOp_FOLDER, kOp_SAVED_RESET, kOp_DATACACHE_DESTROY,
-	kOp_QUIT, kOp_CLEAR_RENDER_LISTS, kOp_MAP_LOAD
+	kOp_QUIT, kOp_CLEAR_RENDER_LISTS, kOp_MAP_LOAD, kOp_DROP
 };
 
 enum { kEnt_AFTER_WORLD_LOAD, kEnt_ON_MAP_ENTER, kEnt_UPDATE_LOGIC, kEnt_RENDER_SOLID, kEnt_BEFORE_DESTRUCTION, kEnt_DESTROY_ME, kEnt_SET_ACTIVE,
@@ -80,7 +80,9 @@ cMatrixf Mtx(const float *apM)
 
 cVector3f Vec(const float *apV){ return cVector3f(apV[0], apV[1], apV[2]);}
 
-void Host(int32_t alOp, OhplA13A *a)
+}
+
+void OhplMapHostOp(int32_t alOp, OhplA13A *a)
 {
 	static std::vector<OhplGa5SubMesh> vSubMeshes;
 	static std::vector<iPhysicsBody*> vBodies;
@@ -551,15 +553,6 @@ void Host(int32_t alOp, OhplA13A *a)
 	case kOp_DISSOLVE_ALPHA:
 		((cLuxDissolveEntity*)a->p[0])->mpEntity->SetCoverageAmount(a->f[0]);
 		break;
-	case kOp_LAMP_NEW:
-		a->r = (uintptr_t)ohpl_lampconn_new((size_t)static_cast<iEntity3D*>((iLight*)a->p[0]));
-		break;
-	case kOp_LAMP_ADD:
-		ohpl_lampconn_add((OhplLampConn*)a->p[0], (OhplPropRs*)a->p[1], a->f[0], a->i[0] != 0, a->i[1] != 0);
-		break;
-	case kOp_LAMP_UPDATE:
-		ohpl_lampconn_update((OhplLampConn*)a->p[0]);
-		break;
 	case kOp_WORLD_CREATE_ENTITY:
 		((cWorld*)a->p[0])->CreateEntity(tString((const char*)a->s[0].p, a->s[0].n), Mtx(a->m), tString((const char*)a->s[1].p, a->s[1].n), a->i[0], true, Vec(&a->f[0]));
 		break;
@@ -591,7 +584,7 @@ void Host(int32_t alOp, OhplA13A *a)
 		a->i[0] = gpBase->mpMapHandler->GetShowCommentary();
 		break;
 	case kOp_MAP_NEW:
-		a->r = (uintptr_t)hplNew(cLuxMap, (tString((const char*)a->s[0].p, a->s[0].n)));
+		a->r = (uintptr_t)hplNew(cLuxMap, (tString((const char*)a->s[0].p, a->s[0].n), (OhplA7Ctx*)a->p[0]));
 		break;
 	case kOp_MAP_LOAD:
 		((cLuxMap*)a->p[0])->LoadFromFile(tString((const char*)a->s[0].p, a->s[0].n), a->i[0] != 0);
@@ -723,42 +716,19 @@ void Host(int32_t alOp, OhplA13A *a)
 	case kOp_CLEAR_RENDER_LISTS:
 		gpBase->mpEffectRenderer->ClearRenderLists();
 		break;
+	case kOp_DROP:
+		switch(a->i[0])
+		{
+		case kOhplA7Entity: hplDelete((iLuxEntity*)a->p[0]); break;
+		case kOhplA7Dissolve: hplDelete((cLuxDissolveEntity*)a->p[0]); break;
+		case kOhplA7Start: hplDelete((cLuxNode_PlayerStart*)a->p[0]); break;
+		case kOhplA7Pos: hplDelete((cLuxNode_Pos*)a->p[0]); break;
+		case kOhplA7UseItem: hplDelete((cLuxUseItemCallback*)a->p[0]); break;
+		case kOhplA7Map: hplDelete((cLuxMap*)a->p[0]); break;
+		}
+		break;
 	default:
 		OhplAreaHostOp(alOp, a);
 		break;
 	}
-}
-
-void A7DropEntity(void *p){ hplDelete(static_cast<iLuxEntity*>(p)); }
-void A7DropDissolve(void *p){ hplDelete(static_cast<cLuxDissolveEntity*>(p)); }
-void A7DropLamp(void *p){ ohpl_lampconn_free(static_cast<OhplLampConn*>(p)); }
-void A7DropStart(void *p){ hplDelete(static_cast<cLuxNode_PlayerStart*>(p)); }
-void A7DropPos(void *p){ hplDelete(static_cast<cLuxNode_Pos*>(p)); }
-void A7DropUse(void *p){ hplDelete(static_cast<cLuxUseItemCallback*>(p)); }
-
-struct cRegister
-{
-	cRegister(){ ohpl_a13_set_host(Host);}
-};
-cRegister gRegister;
-
-}
-
-cLuxMap::cLuxMap(const tString& asName)
-{
-	msName = asName;
-	mpA7 = ohpl_a7_new();
-	ohpl_a7_set_drop(mpA7, kOhplA7Entity, A7DropEntity);
-	ohpl_a7_set_drop(mpA7, kOhplA7Dissolve, A7DropDissolve);
-	ohpl_a7_set_drop(mpA7, kOhplA7Lamp, A7DropLamp);
-	ohpl_a7_set_drop(mpA7, kOhplA7Start, A7DropStart);
-	ohpl_a7_set_drop(mpA7, kOhplA7Pos, A7DropPos);
-	ohpl_a7_set_drop(mpA7, kOhplA7UseItem, A7DropUse);
-	ohpl_a13_map_init(mpA7, (uintptr_t)this);
-}
-
-cLuxMap::~cLuxMap()
-{
-	ohpl_a13_map_teardown(mpA7);
-	ohpl_a7_free(mpA7);
 }

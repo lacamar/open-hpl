@@ -41,7 +41,7 @@ enum
 	kOhplA7Script, kOhplA7Examine, kOhplA7Insanity, kOhplA7Flashback, kOhplA7Sign,
 	kOhplA7Ladder, kOhplA7Liquid, kOhplA7Sticky, kOhplA7Slime, kOhplA7Rope,
 };
-enum { kOhplA7Entity, kOhplA7Dissolve, kOhplA7Lamp, kOhplA7Start, kOhplA7Pos, kOhplA7UseItem };
+enum { kOhplA7Entity, kOhplA7Dissolve, kOhplA7Lamp, kOhplA7Start, kOhplA7Pos, kOhplA7UseItem, kOhplA7Map };
 enum { kOhplA7Entities, kOhplA7Enemies, kOhplA7Doomed, kOhplA7StickyList };
 
 // Engine thunks the Rust area code calls while it initialises, loads and saves one area (a7_shell.rs).
@@ -73,14 +73,10 @@ struct OhplA7Vt
 enum { kOhplA7sExDescCat = 0, kOhplA7sExInsaneCat = 2, kOhplA7sExSound = 4, kOhplA7sExInsaneSound = 5, kOhplA7sSignCat = 0, kOhplA7sLadderMaterial = 0,
 	kOhplA7sRopeEndPosNode = 0, kOhplA7sRopeStartBody = 1, kOhplA7sRopeEndBody = 2, kOhplA7sRopeMaterial = 3, kOhplA7sRopeSound = 4 };
 
-typedef void (*OhplA7DropFn)(void *);
 typedef void (*OhplA7DissolveFn)(void *, void *, float, bool);
 typedef void (*OhplA7PtrFn)(void *, void *);
 
 extern "C" {
-	OhplA7Ctx *ohpl_a7_new();
-	void ohpl_a7_free(OhplA7Ctx *m);
-	void ohpl_a7_set_drop(OhplA7Ctx *m, unsigned kind, OhplA7DropFn f);
 	void ohpl_a7_teardown(OhplA7Ctx *m);
 	void ohpl_a7_destroy_entities(OhplA7Ctx *m);
 	void ohpl_a7_destroy_all(OhplA7Ctx *m);

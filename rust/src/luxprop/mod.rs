@@ -42,4 +42,7 @@ mod vars;
 mod wheel;
 
 pub use ops::{Op, Ops, Pod, Probe, op};
+pub(crate) use shell::lampsh::{
+    LampConn, lampconn_add, lampconn_free, lampconn_new, lampconn_update,
+};
 pub use vars::Vars;

@@ -5,4 +5,6 @@
 #include "RustLuxMap.h"
 #include "RustLuxMapA13.h"
 
+void OhplMapHostOp(int32_t alOp, OhplA13A *a);
+
 #endif

@@ -219,10 +219,6 @@ extern "C"
 	void ohpl_prs_lamp_set(OhplPropRs *p, int which, bool v);
 	void ohpl_prs_lamp_set_conn(OhplPropRs *p, OhplLampConn *conn);
 	void ohpl_prs_lamp_fade(OhplPropRs *p, const float *rgba, float radius, float time, const OhplGa4Sink *sink);
-	OhplLampConn *ohpl_lampconn_new(size_t light);
-	void ohpl_lampconn_free(OhplLampConn *c);
-	void ohpl_lampconn_add(OhplLampConn *c, OhplPropRs *prs, float amount, bool use_on_color, bool use_spec);
-	void ohpl_lampconn_update(OhplLampConn *c);
 }
 
 #endif

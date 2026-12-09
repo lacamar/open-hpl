@@ -1,18 +1,27 @@
 //! Map handler against a fake host: call order of a map change, current-map switch and pause bookkeeping.
 
 use super::a7_ffi::Ctx;
+use super::a7_map::{K_DISSOLVE, K_ENTITY, K_MAP, K_POS, K_START, K_USEITEM};
 use super::mhandler::{H, Handler, hop};
+use super::mhandler_ffi::ohpl_a13_handler_new;
 use super::mhost::{self, A, op};
+use super::mmap::{M, new_ctx};
 use std::sync::Mutex;
 
 static LOG: Mutex<Vec<i32>> = Mutex::new(Vec::new());
 static CTX: Mutex<usize> = Mutex::new(0);
+static ARGS: Mutex<Vec<(i32, usize, i32)>> = Mutex::new(Vec::new());
 
 unsafe extern "C" fn fake(o: i32, a: *mut A) {
     let a = unsafe { &mut *a };
     LOG.lock().unwrap().push(o);
+    ARGS.lock().unwrap().push((o, a.p[0], a.i[0]));
     match o {
         hop::MAP_CTX => a.r = *CTX.lock().unwrap(),
+        hop::MAP_NEW => {
+            *CTX.lock().unwrap() = a.p[0];
+            a.r = 0x77;
+        }
         hop::FADE if a.i[0] == 2 => a.i[0] = 0,
         op::LOG => {}
         _ => {}
@@ -23,6 +32,7 @@ fn setup() -> (H, std::sync::MutexGuard<'static, ()>) {
     let g = mhost::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     mhost::set_host(Some(fake));
     LOG.lock().unwrap().clear();
+    ARGS.lock().unwrap().clear();
     *CTX.lock().unwrap() = Box::into_raw(Box::<Ctx>::default()) as usize;
     let h = Handler::create();
     // SAFETY: just created, leaked for the test.
@@ -78,4 +88,50 @@ fn no_change_pending_does_not_start_a_map_change() {
     let o = ops();
     assert_eq!(o.first(), Some(&hop::CLEAR_RENDER_LISTS));
     assert!(!o.contains(&hop::SAVE_PENDING));
+}
+
+fn drops() -> Vec<(usize, i32)> {
+    std::mem::take(&mut *ARGS.lock().unwrap())
+        .into_iter()
+        .filter(|(o, _, _)| *o == op::DROP)
+        .map(|(_, p, k)| (p, k))
+        .collect()
+}
+
+#[test]
+fn map_context_drops_engine_objects_through_the_host() {
+    let (_h, _g) = setup();
+    let ctx = new_ctx();
+    for kind in [K_ENTITY, K_DISSOLVE, K_START, K_POS, K_USEITEM] {
+        let f = unsafe { &*ctx }.map.foreign(kind);
+        unsafe { f.destroy(0x40 + kind) };
+    }
+    assert_eq!(
+        drops(),
+        [(0x40, 0), (0x41, 1), (0x43, 3), (0x44, 4), (0x45, 5)]
+    );
+    drop(unsafe { Box::from_raw(ctx) });
+}
+
+#[test]
+fn load_map_hands_the_new_context_to_the_map_and_destroy_frees_it() {
+    let (h, _g) = setup();
+    let cmap = h.load_map(b"01_cellar.map", false);
+    assert_eq!(cmap, 0x77);
+    let ctx = *CTX.lock().unwrap() as *mut Ctx;
+    assert_eq!(unsafe { M::new(ctx) }.cmap_ptr(), 0x77);
+    ops();
+    h.destroy_map(cmap, false);
+    assert!(ops().contains(&op::WORLD_DESTROY));
+    assert_eq!(drops(), [(0x77, K_MAP as i32)]);
+}
+
+#[test]
+fn handler_new_installs_the_host() {
+    let _g = mhost::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    mhost::set_host(None);
+    LOG.lock().unwrap().clear();
+    let h = ohpl_a13_handler_new(0x99, Some(fake));
+    unsafe { H::new(h) }.pause_sounds();
+    assert_eq!(ops(), [hop::SOUND_ALL]);
 }

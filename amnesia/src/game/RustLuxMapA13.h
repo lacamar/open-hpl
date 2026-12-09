@@ -47,14 +47,12 @@ struct OhplA7Ctx;
 struct OhplA13H;
 
 extern "C" {
-	void ohpl_a13_set_host(void (*op)(int32_t, OhplA13A *));
 	bool ohpl_a13_check_los(const float *start, const float *end, bool shadows);
 	bool ohpl_a13_closest_entity(const float *start, const float *dir, float len, float *dist, void **body, void **entity);
 	bool ohpl_a13_closest_char(const float *start, const float *dir, float len, float *dist, float *normal, void **body);
 	float ohpl_a13_light_level(const float *pos, const void *const *skip, size_t n, bool hasSkip, float radiusAdd);
 	bool ohpl_a13_shape_damage(const OhplA13Damage *args, bool *hitPlayer);
 
-	void ohpl_a13_map_init(OhplA7Ctx *c, uintptr_t cmap);
 	void ohpl_a13_map_load(OhplA7Ctx *c, const char *file, size_t n, bool entities);
 	void ohpl_a13_map_after_world_load(OhplA7Ctx *c);
 	void ohpl_a13_map_update_doomed(OhplA7Ctx *c, bool useCallbacks);
@@ -81,14 +79,13 @@ extern "C" {
 	void ohpl_a13_map_add_completion(OhplA7Ctx *c, int32_t amount, float delay);
 	void ohpl_a13_map_add_dissolve(OhplA7Ctx *c, void *mesh, float time);
 	void *ohpl_a13_map_add_lamp(OhplA7Ctx *c, void *lamp, void *light, float amount, bool onColor, bool spec);
-	void ohpl_a13_map_teardown(OhplA7Ctx *c);
 	void *ohpl_a13_map_world(OhplA7Ctx *c);
 	void *ohpl_a13_map_phys(OhplA7Ctx *c);
 	void ohpl_a13_map_get(OhplA7Ctx *c, OhplA13MapState *out);
 	void ohpl_a13_map_set(OhplA7Ctx *c, const OhplA13MapState *s);
 	void ohpl_a13_map_set_quests(OhplA7Ctx *c, int32_t n);
 
-	OhplA13H *ohpl_a13_handler_new(uintptr_t cpp);
+	OhplA13H *ohpl_a13_handler_new(uintptr_t cpp, void (*op)(int32_t, OhplA13A *));
 	void ohpl_a13_handler_free(OhplA13H *h);
 	OhplA7Ctx *ohpl_a13_handler_maps(OhplA13H *h);
 	void ohpl_a13_handler_teardown(OhplA13H *h);

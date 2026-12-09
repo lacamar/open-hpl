@@ -19,6 +19,7 @@
 
 #include "LuxMapHandler.h"
 #include "LuxMap.h"
+#include "LuxMapHost.h"
 
 #include "LuxPlayer.h"
 #include "LuxEffectRenderer.h"
@@ -84,13 +85,10 @@ void cLuxDebugRenderCallback::OnPostTranslucentDraw(cRendererCallbackFunctions* 
 	gpBase->mpEffectRenderer->RenderTrans(apFunctions);
 }
 
-static void A7DropMap(void *p){ hplDelete(static_cast<cLuxMap*>(p)); }
-
 cLuxMapHandler::cLuxMapHandler() : iLuxUpdateable("LuxMapHandler")
 {
 	mpCurrentMap = NULL;
-	mpR = ohpl_a13_handler_new((uintptr_t)this);
-	ohpl_a7_set_drop(ohpl_a13_handler_maps(mpR), kOhplA7Entity, A7DropMap);
+	mpR = ohpl_a13_handler_new((uintptr_t)this, OhplMapHostOp);
 
 	//////////////////////////
 	//Create and setup view port

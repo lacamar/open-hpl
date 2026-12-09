@@ -3,14 +3,52 @@
 //! No reference to the context is held across a host op: entity code re-enters through the same context.
 
 use super::a7_ffi::{Ctx, ohpl_a7_ent_add, ohpl_a7_ent_unlink, ohpl_a7_teardown};
-use super::a7_map::{A7Map, W_DOOMED, W_ENEMIES, W_ENTITIES, W_STICKY};
+use super::a7_map::{
+    A7Map, K_DISSOLVE, K_ENTITY, K_LAMP, K_POS, K_START, K_USEITEM, W_DOOMED, W_ENEMIES,
+    W_ENTITIES, W_STICKY,
+};
 use super::mhost::{self, A, S, op};
 use super::{area, map};
+use crate::luxprop::{LampConn, lampconn_add, lampconn_free, lampconn_new, lampconn_update};
 use crate::math::dist3;
 use crate::math::dot3;
+use crate::obj::{DropFn, Foreign};
 use crate::string;
 use crate::types::Vector3f;
 use std::ffi::c_void;
+
+pub(super) unsafe extern "C" fn host_drop<const K: usize>(p: *mut c_void) {
+    host(op::DROP, |a| {
+        a.p[0] = p as usize;
+        a.i[0] = K as i32;
+    });
+}
+
+unsafe extern "C" fn lamp_drop(p: *mut c_void) {
+    unsafe { lampconn_free(p.cast()) };
+}
+
+pub fn new_ctx() -> *mut Ctx {
+    let mut c = Box::<Ctx>::default();
+    let drops: [(usize, DropFn); 6] = [
+        (K_ENTITY, host_drop::<K_ENTITY>),
+        (K_DISSOLVE, host_drop::<K_DISSOLVE>),
+        (K_LAMP, lamp_drop),
+        (K_START, host_drop::<K_START>),
+        (K_POS, host_drop::<K_POS>),
+        (K_USEITEM, host_drop::<K_USEITEM>),
+    ];
+    for (kind, drop) in drops {
+        c.map.set_foreign(
+            kind,
+            Foreign {
+                drop: Some(drop),
+                ..Foreign::default()
+            },
+        );
+    }
+    Box::into_raw(c)
+}
 
 #[derive(Default)]
 pub struct Props {
@@ -346,7 +384,7 @@ impl M {
             }
         });
         self.update_doomed(true);
-        self.update_lamps(step);
+        self.update_lamps();
     }
 
     pub fn render_solid(&self, functions: usize) {
@@ -410,12 +448,9 @@ impl M {
         self.map().timers_end();
     }
 
-    fn update_lamps(&self, step: f32) {
+    fn update_lamps(&self) {
         for conn in self.map().lamp_snapshot() {
-            host(op::LAMP_UPDATE, |a| {
-                a.p[0] = conn;
-                a.f[0] = step;
-            });
+            unsafe { lampconn_update(conn as *mut LampConn) };
         }
     }
 
@@ -868,20 +903,19 @@ impl M {
     ) -> usize {
         let mut conn = self.map().lamp_find(light);
         if conn == 0 {
-            conn = host(op::LAMP_NEW, |a| a.p[0] = light).r;
+            conn = unsafe { lampconn_new(light) } as usize;
             self.map().lamp_add(conn, light);
         }
-        host(op::LAMP_ADD, |a| {
-            a.p[0] = conn;
-            a.p[1] = lamp;
-            a.f[0] = amount;
-            a.i[0] = i32::from(use_on_color);
-            a.i[1] = i32::from(use_spec);
-        });
-        host(op::LAMP_UPDATE, |a| {
-            a.p[0] = conn;
-            a.f[0] = 0.001;
-        });
+        unsafe {
+            lampconn_add(
+                conn as *mut LampConn,
+                lamp as *mut _,
+                amount,
+                use_on_color,
+                use_spec,
+            );
+            lampconn_update(conn as *mut LampConn);
+        }
         conn
     }
 

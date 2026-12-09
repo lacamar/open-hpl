@@ -227,16 +227,14 @@ pub struct LampConn {
     lamps: Vec<ConnLamp>,
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_lampconn_new(light: usize) -> *mut LampConn {
+pub unsafe fn lampconn_new(light: usize) -> *mut LampConn {
     Box::into_raw(Box::new(LampConn {
         light: unsafe { Light::from_entity(light) },
         lamps: Vec::new(),
     }))
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_lampconn_free(c: *mut LampConn) {
+pub unsafe fn lampconn_free(c: *mut LampConn) {
     if c.is_null() {
         return;
     }
@@ -246,8 +244,7 @@ pub unsafe extern "C" fn ohpl_lampconn_free(c: *mut LampConn) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_lampconn_add(
+pub unsafe fn lampconn_add(
     c: *mut LampConn,
     prs: *mut PropRs,
     amount: f32,
@@ -270,8 +267,7 @@ pub(super) fn conn_remove(conn: usize, prs: *mut PropRs) {
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_lampconn_update(c: *mut LampConn) {
+pub unsafe fn lampconn_update(c: *mut LampConn) {
     let conn = unsafe { &*c };
     let links: Vec<LampLink> = conn
         .lamps

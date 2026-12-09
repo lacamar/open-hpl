@@ -138,15 +138,13 @@ pub mod op {
     pub const QUEST_VALUE: i32 = 45;
     pub const DISSOLVE_NEW: i32 = 46;
     pub const DISSOLVE_ALPHA: i32 = 47;
-    pub const LAMP_NEW: i32 = 48;
-    pub const LAMP_ADD: i32 = 49;
-    pub const LAMP_UPDATE: i32 = 50;
     pub const WORLD_CREATE_ENTITY: i32 = 51;
     pub const LOADING_MAP: i32 = 52;
     pub const IS_CURRENT_MAP: i32 = 53;
     pub const UPDATE_HOOKS: i32 = 54;
     pub const SHOW_ENTITY_INFO: i32 = 55;
     pub const SHOW_COMMENTARY: i32 = 56;
+    pub const DROP: i32 = 85;
 }
 
 pub mod body {

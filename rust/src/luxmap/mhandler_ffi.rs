@@ -2,6 +2,7 @@
 
 use super::a7_ffi::Ctx;
 use super::mhandler::{H, Handler};
+use super::mhost::{self, OpFn};
 use crate::string_ffi::units;
 use crate::types::Vector3f;
 
@@ -13,7 +14,8 @@ unsafe fn hd(h: *mut Handler) -> H {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_a13_handler_new(cpp: usize) -> *mut Handler {
+pub extern "C" fn ohpl_a13_handler_new(cpp: usize, host: Option<OpFn>) -> *mut Handler {
+    mhost::set_host(host);
     let h = Handler::create();
     // SAFETY: `h` was just created.
     unsafe { hd(h).init(cpp) };

@@ -2,9 +2,11 @@
 //! sound callback. Viewport, post effects, save collection and the other modules are reached through [`mhost`].
 
 use super::a7_ffi::{Ctx, ohpl_a7_destroy_entities, ohpl_a7_list_add, ohpl_a7_list_destroy};
+use super::a7_map::{K_ENTITY, K_MAP};
 use super::mhost::{self, A, S};
-use super::mmap::{M, log};
+use super::mmap::{M, host_drop, log, new_ctx};
 use super::{handler, map};
+use crate::obj::Foreign;
 use crate::types::Vector3f;
 use std::ffi::c_void;
 
@@ -71,6 +73,15 @@ fn host(o: i32, f: impl FnOnce(&mut A)) -> A {
     f(&mut a);
     mhost::call(o, &mut a);
     a
+}
+
+unsafe extern "C" fn drop_map(p: *mut c_void) {
+    let ctx = host(hop::MAP_CTX, |a| a.p[0] = p as usize).r as *mut Ctx;
+    if !ctx.is_null() {
+        unsafe { M::new(ctx) }.teardown();
+        drop(unsafe { Box::from_raw(ctx) });
+    }
+    unsafe { host_drop::<K_MAP>(p) };
 }
 
 #[derive(Clone, Copy)]
@@ -247,7 +258,14 @@ impl H {
         let name = handler::map_name(file);
         let folder = self.h(hop::FOLDER, |a| a.i[0] = 0).ret_bytes(0);
         let path = [folder.as_slice(), file].concat();
-        let cmap = self.h(hop::MAP_NEW, |a| a.s[0] = S::of(&name)).r;
+        let ctx = new_ctx();
+        let cmap = self
+            .h(hop::MAP_NEW, |a| {
+                a.s[0] = S::of(&name);
+                a.p[0] = ctx as usize;
+            })
+            .r;
+        unsafe { M::new(ctx) }.init(cmap);
         self.h(hop::MAP_LOAD, |a| {
             a.p[0] = cmap;
             a.s[0] = S::of(&path);
@@ -485,6 +503,14 @@ fn note_error(file: &[u8]) {
 
 impl Handler {
     pub fn create() -> *mut Handler {
-        Box::into_raw(Box::default())
+        let mut h = Box::<Handler>::default();
+        h.maps.map.set_foreign(
+            K_ENTITY,
+            Foreign {
+                drop: Some(drop_map),
+                ..Foreign::default()
+            },
+        );
+        Box::into_raw(h)
     }
 }

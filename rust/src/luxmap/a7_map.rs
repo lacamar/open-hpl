@@ -15,6 +15,7 @@ pub const K_LAMP: usize = 2;
 pub const K_START: usize = 3;
 pub const K_POS: usize = 4;
 pub const K_USEITEM: usize = 5;
+pub const K_MAP: usize = 6;
 const KINDS: usize = 6;
 
 pub const W_ENTITIES: u32 = 0;

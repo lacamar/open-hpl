@@ -20,7 +20,6 @@ pub struct Ctx {
     pub props: super::mmap::Props,
 }
 
-type DropFn = unsafe extern "C" fn(*mut c_void);
 type DissolveCb = unsafe extern "C" fn(*mut c_void, *mut c_void, f32, bool);
 type PtrCb = unsafe extern "C" fn(*mut c_void, *mut c_void);
 
@@ -36,32 +35,6 @@ macro_rules! mp {
         // SAFETY: caller contract on `m`.
         unsafe { &mut cx($m).map }
     };
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_a7_new() -> *mut Ctx {
-    Box::into_raw(Box::default())
-}
-
-/// # Safety
-/// `m` came from `ohpl_a7_new`, is not used afterwards, and `ohpl_a7_teardown` has run.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_free(m: *mut Ctx) {
-    if !m.is_null() {
-        // SAFETY: caller contract.
-        drop(unsafe { Box::from_raw(m) });
-    }
-}
-
-/// # Safety
-/// `m` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_set_drop(m: *mut Ctx, kind: u32, f: DropFn) {
-    let fr = Foreign {
-        drop: Some(f),
-        ..Foreign::default()
-    };
-    mp!(m).set_foreign(kind as usize, fr);
 }
 
 /// Runs the thunk for each address; the map is not borrowed while it runs.
