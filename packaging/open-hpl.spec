@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.52
+Version:        1.4.53
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.53-1
+- EN2-b: iLuxEnemy ctor defaults, queue, nav, node container/A*, start position moved to Rust ohpl_ae_
+- 7 seams retired
+- 399 changed lines
+- lint, test, test-release, ctest, quick gate pass
+
 * Wed Dec 09 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.52-1
 - Sound callback (hearables load in ctor, OnStart), debug render callback draw passes, Load/SaveUserCo
 - seams add_hearable, sound_started, set_show_commentary retired
