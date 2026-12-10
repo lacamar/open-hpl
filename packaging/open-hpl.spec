@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.53
+Version:        1.4.54
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.54-1
+- SSV-b: cReadCtx name pools (others, particles, sounds) and dummy sinks moved into Rust Pool
+- C++ only lists and applies
+- 399-line diff
+- lint, just test, soma save round trip (13 diffs), quick gate pass
+
 * Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.53-1
 - EN2-b: iLuxEnemy ctor defaults, queue, nav, node container/A*, start position moved to Rust ohpl_ae_
 - 7 seams retired
