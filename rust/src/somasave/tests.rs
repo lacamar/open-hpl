@@ -4,7 +4,7 @@ use super::header::{self, HeaderOut, LoadStatus};
 use super::names::{self, Date, NameState, NamesHost};
 use super::rec::*;
 use super::script::{self, Addr, Kind, ScriptHost};
-use super::world::{self, ReadHost, WriteHost};
+use super::world::{self, Pool, ReadHost, WriteHost};
 use std::collections::HashSet;
 
 fn rng(seed: &mut u64) -> u64 {
@@ -650,7 +650,11 @@ struct Log {
     particles: usize,
     sounds: usize,
     agents: usize,
-    has_list: Vec<bool>,
+    rest: Vec<Vec<usize>>,
+    pool: Vec<(&'static [u8], usize, bool)>,
+    handles: Vec<usize>,
+    missing_entities: bool,
+    entity_calls: usize,
     health: Option<f32>,
     display: Vec<u8>,
     camera: bool,
@@ -702,12 +706,13 @@ impl ReadHost for Log {
             );
         }
         self.entities.push(name.to_vec());
-        self.entities.len()
+        self.entities.len() * usize::from(!self.missing_entities)
     }
     fn entity_head(&mut self, _h: usize, e: &EntityHead) {
         if std::env::var_os("OHPL_GS4_DUMP").is_some() {
             eprintln!("ENTSHAPE {} {}", e.bodies.get().len(), e.joints.get().len());
         }
+        self.entity_calls += 1;
         self.bodies += e.bodies.get().len();
         self.joints += e.joints.get().len();
     }
@@ -716,23 +721,20 @@ impl ReadHost for Log {
         None
     }
     fn entity_tail(&mut self, _h: usize, _e: &EntityHead, t: &EntityTail) {
+        self.entity_calls += 1;
         self.tail_vars += t.vars.get().len();
         self.anims += t.anims.get().len();
     }
     fn entities_done(&mut self, saved: &[Str]) {
         self.ents_done = saved.len();
     }
-    fn other_begin(&mut self, k: &[u8]) -> usize {
-        if std::env::var_os("OHPL_GS4_DUMP").is_some() {
-            eprintln!(
-                "OTHER {}",
-                k.iter().map(|b| format!("{b:02x}")).collect::<String>()
-            );
-        }
-        self.others += 1;
-        0
+    fn others(&mut self, pool: &mut Pool) {
+        pool.add(b"key|Cls", 7, false);
     }
-    fn other_timers(&mut self, _h: usize, _t: &Timers) {}
+    fn other_timers(&mut self, h: usize, _t: &Timers) {
+        self.handles.push(h);
+        self.others += 1;
+    }
     fn other_reset(&mut self, _h: usize) {}
     fn other_script(&mut self, _h: usize) -> Option<Addr> {
         self.ctx = "OTHERSCRIPT";
@@ -741,19 +743,27 @@ impl ReadHost for Log {
     fn light(&mut self, _l: &Light) {
         self.lights += 1;
     }
-    fn particles_begin(&mut self) {}
-    fn particle(&mut self, _p: &Particle) {
+    fn particles_begin(&mut self, pool: &mut Pool) {
+        for &(n, h, o) in &self.pool {
+            pool.add(n, h, o);
+        }
+    }
+    fn particle(&mut self, h: usize, _p: &Particle) {
+        self.handles.push(h);
         self.particles += 1;
     }
-    fn particles_end(&mut self, h: bool) {
-        self.has_list.push(h);
+    fn particles_end(&mut self, rest: &[usize]) {
+        self.rest.push(rest.to_vec());
     }
-    fn sounds_begin(&mut self) {}
-    fn sound(&mut self, _s: &Sound) {
+    fn sounds_begin(&mut self, pool: &mut Pool) {
+        self.particles_begin(pool);
+    }
+    fn sound(&mut self, h: usize, _s: &Sound) {
+        self.handles.push(h);
         self.sounds += 1;
     }
-    fn sounds_end(&mut self, h: bool) {
-        self.has_list.push(h);
+    fn sounds_end(&mut self, rest: &[usize]) {
+        self.rest.push(rest.to_vec());
     }
     fn billboard(&mut self, _b: &Billboard) {
         self.billboards += 1;
@@ -893,7 +903,58 @@ fn world_roundtrip_counts() {
     assert_eq!(l.underwater, Some(true));
     assert!(l.camera && l.tone && l.player && l.fog);
     assert_eq!(l.display, b"disp");
-    assert_eq!(l.has_list, [true, true]);
+    assert_eq!(l.rest, [Vec::<usize>::new(), Vec::new()]);
+    assert_eq!(l.handles, [7, 7]);
+}
+
+#[test]
+fn pool_matches_saved_names_first_in_first_out() {
+    let mut p = Pool::default();
+    p.add(b"b", 1, false);
+    p.add(b"a", 2, false);
+    p.add(b"a", 3, false);
+    p.add(b"a", 4, true);
+    let got = (
+        p.first(b"a", false),
+        p.take(b"a", false),
+        p.take(b"a", true),
+    );
+    assert_eq!(got, (Some(2), Some(2), Some(4)));
+    assert_eq!(p.rest(), [3, 1]);
+}
+
+#[test]
+fn read_world_routes_pooled_handles_and_skips_missing() {
+    let ps = [(&b"fx"[..], false), (b"own", true), (b"new", false)].map(|(n, owned)| Particle {
+        name: Str::new(n),
+        owned,
+        ..zero()
+    });
+    let ss = [Sound {
+        name: Str::new(b"fx"),
+        ..zero()
+    }];
+    let mut wd = zero::<World>();
+    wd.entity_count = 1;
+    wd.particles = Slice::new(&ps);
+    wd.sounds = Slice::new(&ss);
+    let mut src = EntSrc {
+        heads: vec![zero()],
+        tails: vec![zero()],
+    };
+    let mut o = Out::default();
+    world::write_world(&mut o, &wd, &mut src);
+    let mut l = Log {
+        pool: vec![(b"fx", 5, false), (b"fx", 6, false), (b"own", 9, false)],
+        missing_entities: true,
+        ..Log::default()
+    };
+    let mut i = In::new(&o.s);
+    world::read_world(&mut i, 31, &mut l);
+    assert!(i.ok && !i.left());
+    assert_eq!((l.entities.len(), l.entity_calls), (1, 0));
+    assert_eq!(l.handles, [5, 0, 5]);
+    assert_eq!(l.rest, [vec![6, 9], vec![6, 9]]);
 }
 
 /// `OHPL_GS4_SAVES=<dir of copied .sav files>`: every real save parses to its last byte.

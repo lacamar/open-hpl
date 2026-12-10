@@ -385,12 +385,6 @@ namespace
 	{
 		cSomaLuxMap *mpMap = NULL;
 		std::unique_ptr<cScriptCtx> mpScript;
-		std::unique_ptr<cSomaLuxEntity> mpDummyEnt;
-		std::unique_ptr<cSomaLuxScriptable> mpDummyOther;
-		std::map<tString, cSomaLuxScriptable *> mmapOther;
-		bool mbOtherBuilt = false;
-		std::multimap<tString, cParticleSystem *> mmapPS, mmapOwnedPS;
-		std::multimap<tString, cSoundEntity *> mmapSounds;
 	};
 }
 
@@ -890,20 +884,12 @@ public:
 		pMap->mlNextId = std::max(pMap->mlNextId, id.mB + 1);
 	}
 
-	static size_t REntityBegin(void *c, OhplGs4Str aName)
-	{
-		cReadCtx *r = R(c);
-		cSomaLuxEntity *p = r->mpMap->GetEntity(FromRS(aName));
-		if (p == NULL)
-			r->mpDummyEnt.reset(new cSomaLuxEntity);
-		return (size_t)p;
-	}
+	static size_t REntityBegin(void *c, OhplGs4Str aName) { return (size_t)R(c)->mpMap->GetEntity(FromRS(aName)); }
 
 	static void REntityHead(void *c, size_t h, const OhplGs4EntityHead *e)
 	{
 		cReadCtx *r = R(c);
-		cSomaLuxEntity *p = (cSomaLuxEntity *)h;
-		cSomaLuxEntity *t = p ? p : r->mpDummyEnt.get();
+		cSomaLuxEntity *p = (cSomaLuxEntity *)h, *t = p;
 		cSomaLuxMap *apMap = r->mpMap;
 		t->mpCore->mbInteractionDisabled = e->interaction_disabled;
 		t->mpCore->mbInteractedWith = e->interacted_with;
@@ -1005,18 +991,11 @@ public:
 		ApplyTimers(t, &e->timers);
 	}
 
-	static size_t REntityScript(void *c, size_t h)
-	{
-		cReadCtx *r = R(c);
-		cSomaLuxEntity *t = h ? (cSomaLuxEntity *)h : r->mpDummyEnt.get();
-		return RObj(r, t->GetScript());
-	}
+	static size_t REntityScript(void *c, size_t h) { return RObj(R(c), ((cSomaLuxEntity *)h)->GetScript()); }
 
 	static void REntityTail(void *c, size_t h, const OhplGs4EntityHead *e, const OhplGs4EntityTail *x)
 	{
-		cReadCtx *r = R(c);
-		cSomaLuxEntity *p = (cSomaLuxEntity *)h;
-		cSomaLuxEntity *t = p ? p : r->mpDummyEnt.get();
+		cSomaLuxEntity *p = (cSomaLuxEntity *)h, *t = p;
 		if (glPendingVersion >= 12)
 		{
 			t->ClearVars();
@@ -1067,7 +1046,6 @@ public:
 		t->mpCore->mbEffectsActive = bEffects;
 		if (p && p->mpCore->mbActive != bActive)
 			p->SetActive(bActive);
-		r->mpDummyEnt.reset();
 	}
 
 	static void REntitiesDone(void *c, const OhplGs4Str *apSaved, size_t alCount)
@@ -1082,43 +1060,21 @@ public:
 				pMap->DestroyEntity(p);
 	}
 
-	static size_t ROtherBegin(void *c, OhplGs4Str aKey)
+	typedef void (*tPoolAdd)(void *, OhplGs4Str, size_t, bool);
+	static void ROthers(void *, void *apPool, tPoolAdd aAdd)
 	{
-		cReadCtx *r = R(c);
-		if (r->mbOtherBuilt == false)
-		{
-			r->mbOtherBuilt = true;
-			for (cSomaLuxScriptable *p : cSomaLuxScriptable::GetAll())
-				if (dynamic_cast<cSomaLuxEntity *>(p) == NULL && p->GetScript() && p->mbSaved)
-					r->mmapOther.emplace(ScriptableKey(p), p);
-		}
-		auto it = r->mmapOther.find(FromRS(aKey));
-		if (it != r->mmapOther.end())
-			return (size_t)it->second;
-		r->mpDummyOther.reset(new cSomaLuxScriptable);
-		return 0;
+		for (cSomaLuxScriptable *p : cSomaLuxScriptable::GetAll())
+			if (dynamic_cast<cSomaLuxEntity *>(p) == NULL && p->GetScript() && p->mbSaved)
+				aAdd(apPool, RS(ScriptableKey(p)), (size_t)p, false);
 	}
-	static void ROtherTimers(void *c, size_t h, const OhplGs4Timers *t)
+	static void ROtherTimers(void *, size_t h, const OhplGs4Timers *t) { ApplyTimers((cSomaLuxScriptable *)h, t); }
+	static void ROtherReset(void *, size_t h)
 	{
-		cReadCtx *r = R(c);
-		ApplyTimers(h ? (cSomaLuxScriptable *)h : r->mpDummyOther.get(), t);
-	}
-	static void ROtherReset(void *c, size_t h)
-	{
-		cReadCtx *r = R(c);
-		cSomaLuxScriptable *p = h ? (cSomaLuxScriptable *)h : r->mpDummyOther.get();
+		cSomaLuxScriptable *p = (cSomaLuxScriptable *)h;
 		if (dynamic_cast<cSomaLuxModule *>(p))
 			ResetNoSave(p->GetScript());
 	}
-	static size_t ROtherScript(void *c, size_t h)
-	{
-		cReadCtx *r = R(c);
-		cSomaLuxScriptable *p = h ? (cSomaLuxScriptable *)h : r->mpDummyOther.get();
-		size_t lObj = RObj(r, p->GetScript());
-		if (h == 0)
-			r->mpDummyOther.reset();
-		return lObj;
-	}
+	static size_t ROtherScript(void *c, size_t h) { return RObj(R(c), ((cSomaLuxScriptable *)h)->GetScript()); }
 
 	static void RLight(void *c, const OhplGs4Light *x)
 	{
@@ -1135,17 +1091,16 @@ public:
 		l->SetFlickerActive(x->flicker);
 	}
 
-	static void RParticlesBegin(void *c)
+	static void RParticlesBegin(void *c, void *apPool, tPoolAdd aAdd)
 	{
-		cReadCtx *r = R(c);
-		cParticleSystemIterator psIt = r->mpMap->GetWorld()->GetParticleSystemIterator();
+		cParticleSystemIterator psIt = R(c)->mpMap->GetWorld()->GetParticleSystemIterator();
 		while (psIt.HasNext())
 			if (cParticleSystem *ps = psIt.Next(); ps->IsSaved() && ps->GetParent() == NULL && ps->GetEntityParent() == NULL)
-				r->mmapPS.emplace(ps->GetName(), ps);
+				aAdd(apPool, RS(ps->GetName()), (size_t)ps, false);
 			else if (ps->IsSaved() && ps->GetEntityParent())
-				r->mmapOwnedPS.emplace(ps->GetName(), ps);
+				aAdd(apPool, RS(ps->GetName()), (size_t)ps, true);
 	}
-	static void RParticle(void *c, const OhplGs4Particle *x)
+	static void RParticle(void *c, size_t h, const OhplGs4Particle *x)
 	{
 		cReadCtx *r = R(c);
 		tString sName = FromRS(x->name), sData = FromRS(x->data);
@@ -1155,14 +1110,8 @@ public:
 		FromF(m, x->mtx);
 		cColor col;
 		FromF(col, x->color);
-		cParticleSystem *ps = NULL;
-		auto &mapSrc = x->owned ? r->mmapOwnedPS : r->mmapPS;
-		if (auto it = mapSrc.find(sName); it != mapSrc.end())
-		{
-			ps = it->second;
-			mapSrc.erase(it);
-		}
-		else if (x->owned || (ps = r->mpMap->GetWorld()->CreateParticleSystem(sName, sData, vSize)) == NULL)
+		cParticleSystem *ps = h ? (cParticleSystem *)h : r->mpMap->GetWorld()->CreateParticleSystem(sName, sData, vSize);
+		if (ps == NULL)
 			return;
 		ps->SetMatrix(m);
 		ps->SetColor(col);
@@ -1178,34 +1127,27 @@ public:
 			if (x->dead & (1u << e))
 				ps->GetEmitter(e)->KillInstantly();
 	}
-	static void RParticlesEnd(void *c, bool abHas)
+	static void RParticlesEnd(void *, const size_t *apRest, size_t alCount)
 	{
-		if (abHas)
-			for (auto &it : R(c)->mmapPS)
-				it.second->KillInstantly();
+		for (size_t i = 0; i < alCount; ++i)
+			((cParticleSystem *)apRest[i])->KillInstantly();
 	}
 
-	static void RSoundsBegin(void *c)
+	static void RSoundsBegin(void *c, void *apPool, tPoolAdd aAdd)
 	{
-		cReadCtx *r = R(c);
-		cSoundEntityIterator sIt = r->mpMap->GetWorld()->GetSoundEntityIterator();
+		cSoundEntityIterator sIt = R(c)->mpMap->GetWorld()->GetSoundEntityIterator();
 		while (sIt.HasNext())
 			if (cSoundEntity *s = sIt.Next(); s->IsSaved() && s->GetParent() == NULL && s->GetEntityParent() == NULL)
-				r->mmapSounds.emplace(s->GetName(), s);
+				aAdd(apPool, RS(s->GetName()), (size_t)s, false);
 	}
-	static void RSound(void *c, const OhplGs4Sound *x)
+	static void RSound(void *c, size_t h, const OhplGs4Sound *x)
 	{
 		cReadCtx *r = R(c);
 		tString sName = FromRS(x->name), sData = FromRS(x->data);
 		cVector3f vPos;
 		FromF(vPos, x->pos);
-		cSoundEntity *s = NULL;
-		if (auto it = r->mmapSounds.find(sName); it != r->mmapSounds.end())
-		{
-			s = it->second;
-			r->mmapSounds.erase(it);
-		}
-		else if ((s = r->mpMap->GetWorld()->CreateSoundEntity(sName, sData, x->remove)) == NULL)
+		cSoundEntity *s = h ? (cSoundEntity *)h : r->mpMap->GetWorld()->CreateSoundEntity(sName, sData, x->remove);
+		if (s == NULL)
 			return;
 		s->SetActive(x->active);
 		s->SetMinDistance(x->min_dist);
@@ -1222,11 +1164,10 @@ public:
 		if (x->stopped)
 			s->Stop(false);
 	}
-	static void RSoundsEnd(void *c, bool abHas)
+	static void RSoundsEnd(void *, const size_t *apRest, size_t alCount)
 	{
-		if (abHas)
-			for (auto &it : R(c)->mmapSounds)
-				it.second->Stop(false);
+		for (size_t i = 0; i < alCount; ++i)
+			((cSoundEntity *)apRest[i])->Stop(false);
 	}
 
 	static void RBillboard(void *c, const OhplGs4Billboard *x)
@@ -1383,7 +1324,7 @@ public:
 								REntityScript,
 								REntityTail,
 								REntitiesDone,
-								ROtherBegin,
+								ROthers,
 								ROtherTimers,
 								ROtherReset,
 								ROtherScript,

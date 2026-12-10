@@ -9,7 +9,7 @@ use super::rec::{
     MapTimer, OwnedLight, Particle, Player, Slice, Sound, Spawned, Str, Timers, Tone, World,
 };
 use super::script::{self, Addr, Kind, ScriptHost};
-use super::world::{self, ReadHost, WriteHost};
+use super::world::{self, Pool, ReadHost, WriteHost};
 use crate::backend::sdl::fs::{self, create_folder, folder_exists};
 use crate::platform::{Kind as PathKind, SystemEnv, special_path};
 use crate::resources::config::{Config, Status};
@@ -958,17 +958,17 @@ pub struct OhplGs4ReadHost {
     pub entity_script: unsafe extern "C" fn(Ctx, usize) -> usize,
     pub entity_tail: unsafe extern "C" fn(Ctx, usize, *const EntityHead, *const EntityTail),
     pub entities_done: unsafe extern "C" fn(Ctx, *const Str, usize),
-    pub other_begin: unsafe extern "C" fn(Ctx, Str) -> usize,
+    pub others: unsafe extern "C" fn(Ctx, *mut Pool, PoolAdd),
     pub other_timers: unsafe extern "C" fn(Ctx, usize, *const Timers),
     pub other_reset: unsafe extern "C" fn(Ctx, usize),
     pub other_script: unsafe extern "C" fn(Ctx, usize) -> usize,
     pub light: unsafe extern "C" fn(Ctx, *const Light),
-    pub particles_begin: unsafe extern "C" fn(Ctx),
-    pub particle: unsafe extern "C" fn(Ctx, *const Particle),
-    pub particles_end: unsafe extern "C" fn(Ctx, bool),
-    pub sounds_begin: unsafe extern "C" fn(Ctx),
-    pub sound: unsafe extern "C" fn(Ctx, *const Sound),
-    pub sounds_end: unsafe extern "C" fn(Ctx, bool),
+    pub particles_begin: unsafe extern "C" fn(Ctx, *mut Pool, PoolAdd),
+    pub particle: unsafe extern "C" fn(Ctx, usize, *const Particle),
+    pub particles_end: unsafe extern "C" fn(Ctx, *const usize, usize),
+    pub sounds_begin: unsafe extern "C" fn(Ctx, *mut Pool, PoolAdd),
+    pub sound: unsafe extern "C" fn(Ctx, usize, *const Sound),
+    pub sounds_end: unsafe extern "C" fn(Ctx, *const usize, usize),
     pub billboard: unsafe extern "C" fn(Ctx, *const Billboard),
     pub player_apply: unsafe extern "C" fn(Ctx, *const Player),
     pub health: unsafe extern "C" fn(Ctx, f32),
@@ -982,6 +982,12 @@ pub struct OhplGs4ReadHost {
     pub camera: unsafe extern "C" fn(Ctx, *const Camera),
     pub owned_light: unsafe extern "C" fn(Ctx, *const OwnedLight),
     pub tone: unsafe extern "C" fn(Ctx, *const Tone),
+}
+
+type PoolAdd = unsafe extern "C" fn(*mut Pool, Str, usize, bool);
+
+unsafe extern "C" fn pool_add(p: *mut Pool, name: Str, handle: usize, owned: bool) {
+    unsafe { (*p).add(name.get(), handle, owned) }
 }
 
 struct CRead<'a> {
@@ -1031,8 +1037,8 @@ impl ReadHost for CRead<'_> {
     fn entities_done(&mut self, saved: &[Str]) {
         unsafe { (self.t.entities_done)(self.t.ctx, saved.as_ptr(), saved.len()) }
     }
-    fn other_begin(&mut self, key: &[u8]) -> usize {
-        unsafe { (self.t.other_begin)(self.t.ctx, Str::new(key)) }
+    fn others(&mut self, pool: &mut Pool) {
+        unsafe { (self.t.others)(self.t.ctx, pool, pool_add) }
     }
     fn other_timers(&mut self, h: usize, t: &Timers) {
         unsafe { (self.t.other_timers)(self.t.ctx, h, t) }
@@ -1046,23 +1052,23 @@ impl ReadHost for CRead<'_> {
     fn light(&mut self, l: &Light) {
         unsafe { (self.t.light)(self.t.ctx, l) }
     }
-    fn particles_begin(&mut self) {
-        unsafe { (self.t.particles_begin)(self.t.ctx) }
+    fn particles_begin(&mut self, pool: &mut Pool) {
+        unsafe { (self.t.particles_begin)(self.t.ctx, pool, pool_add) }
     }
-    fn particle(&mut self, p: &Particle) {
-        unsafe { (self.t.particle)(self.t.ctx, p) }
+    fn particle(&mut self, h: usize, p: &Particle) {
+        unsafe { (self.t.particle)(self.t.ctx, h, p) }
     }
-    fn particles_end(&mut self, has_list: bool) {
-        unsafe { (self.t.particles_end)(self.t.ctx, has_list) }
+    fn particles_end(&mut self, rest: &[usize]) {
+        unsafe { (self.t.particles_end)(self.t.ctx, rest.as_ptr(), rest.len()) }
     }
-    fn sounds_begin(&mut self) {
-        unsafe { (self.t.sounds_begin)(self.t.ctx) }
+    fn sounds_begin(&mut self, pool: &mut Pool) {
+        unsafe { (self.t.sounds_begin)(self.t.ctx, pool, pool_add) }
     }
-    fn sound(&mut self, s: &Sound) {
-        unsafe { (self.t.sound)(self.t.ctx, s) }
+    fn sound(&mut self, h: usize, s: &Sound) {
+        unsafe { (self.t.sound)(self.t.ctx, h, s) }
     }
-    fn sounds_end(&mut self, has_list: bool) {
-        unsafe { (self.t.sounds_end)(self.t.ctx, has_list) }
+    fn sounds_end(&mut self, rest: &[usize]) {
+        unsafe { (self.t.sounds_end)(self.t.ctx, rest.as_ptr(), rest.len()) }
     }
     fn billboard(&mut self, b: &Billboard) {
         unsafe { (self.t.billboard)(self.t.ctx, b) }

@@ -5,6 +5,35 @@ use super::codec::{In, Out};
 use super::rec::*;
 use super::script::{self, Addr, ScriptHost};
 use crate::string;
+use std::collections::{BTreeMap, VecDeque};
+
+#[derive(Default)]
+pub struct Pool(BTreeMap<(bool, Vec<u8>), VecDeque<usize>>);
+
+impl Pool {
+    pub fn add(&mut self, name: &[u8], handle: usize, owned: bool) {
+        self.0
+            .entry((owned, name.to_vec()))
+            .or_default()
+            .push_back(handle);
+    }
+
+    pub fn first(&self, name: &[u8], owned: bool) -> Option<usize> {
+        self.0.get(&(owned, name.to_vec()))?.front().copied()
+    }
+
+    pub fn take(&mut self, name: &[u8], owned: bool) -> Option<usize> {
+        self.0.get_mut(&(owned, name.to_vec()))?.pop_front()
+    }
+
+    pub fn rest(&self) -> Vec<usize> {
+        self.0
+            .iter()
+            .filter(|((owned, _), _)| !owned)
+            .flat_map(|(_, v)| v.iter().copied())
+            .collect()
+    }
+}
 
 pub trait WriteHost {
     fn map_script(&mut self, o: &mut Out);
@@ -305,17 +334,17 @@ pub trait ReadHost {
     fn entity_tail(&mut self, h: usize, e: &EntityHead, t: &EntityTail);
     /// Lower-cased names of the saved entities; called only when the read stayed ok.
     fn entities_done(&mut self, saved: &[Str]);
-    fn other_begin(&mut self, key: &[u8]) -> usize;
+    fn others(&mut self, pool: &mut Pool);
     fn other_timers(&mut self, h: usize, t: &Timers);
     fn other_reset(&mut self, h: usize);
     fn other_script(&mut self, h: usize) -> Option<Addr>;
     fn light(&mut self, l: &Light);
-    fn particles_begin(&mut self);
-    fn particle(&mut self, p: &Particle);
-    fn particles_end(&mut self, has_list: bool);
-    fn sounds_begin(&mut self);
-    fn sound(&mut self, s: &Sound);
-    fn sounds_end(&mut self, has_list: bool);
+    fn particles_begin(&mut self, pool: &mut Pool);
+    fn particle(&mut self, h: usize, p: &Particle);
+    fn particles_end(&mut self, rest: &[usize]);
+    fn sounds_begin(&mut self, pool: &mut Pool);
+    fn sound(&mut self, h: usize, s: &Sound);
+    fn sounds_end(&mut self, rest: &[usize]);
     fn billboard(&mut self, b: &Billboard);
     fn player_apply(&mut self, p: &Player);
     fn health(&mut self, h: f32);
@@ -487,9 +516,11 @@ fn read_entity(i: &mut In, version: i32, h: &mut dyn ReadHost) -> Vec<u8> {
         timers: Slice::new(&timers),
         faders: Slice::new(&faders),
     };
-    h.entity_head(handle, &e);
+    if handle != 0 {
+        h.entity_head(handle, &e);
+    }
 
-    let obj = h.entity_script(handle);
+    let obj = (handle != 0).then(|| h.entity_script(handle)).flatten();
     script::read_script(h.script(), i, version, obj);
 
     let mut t = EntityTail {
@@ -583,7 +614,9 @@ fn read_entity(i: &mut In, version: i32, h: &mut dyn ReadHost) -> Vec<u8> {
         }
     }
     t.conns = Slice::new(&conns);
-    h.entity_tail(handle, &e, &t);
+    if handle != 0 {
+        h.entity_tail(handle, &e, &t);
+    }
     string::to_lower(name)
 }
 
@@ -673,21 +706,24 @@ pub fn read_world(i: &mut In, version: i32, h: &mut dyn ReadHost) {
     }
 
     let n = i.u32();
+    let mut others = Pool::default();
+    h.others(&mut others);
     let mut k = 0;
     while k < n && i.ok {
-        let key = i.str();
-        let handle = h.other_begin(key);
+        let handle = others.first(i.str(), false);
         let (mut timers, mut faders) = (Vec::new(), Vec::new());
         read_timers(i, &mut timers, &mut faders);
-        h.other_timers(
-            handle,
-            &Timers {
-                timers: Slice::new(&timers),
-                faders: Slice::new(&faders),
-            },
-        );
-        h.other_reset(handle);
-        let obj = h.other_script(handle);
+        let obj = handle.and_then(|handle| {
+            h.other_timers(
+                handle,
+                &Timers {
+                    timers: Slice::new(&timers),
+                    faders: Slice::new(&faders),
+                },
+            );
+            h.other_reset(handle);
+            h.other_script(handle)
+        });
         script::read_script(h.script(), i, version, obj);
         k += 1;
     }
@@ -716,7 +752,8 @@ pub fn read_world(i: &mut In, version: i32, h: &mut dyn ReadHost) {
         k += 1;
     }
 
-    h.particles_begin();
+    let mut pool = Pool::default();
+    h.particles_begin(&mut pool);
     let n = i.u32();
     let has = i.ok;
     let mut k = 0;
@@ -736,7 +773,12 @@ pub fn read_world(i: &mut In, version: i32, h: &mut dyn ReadHost) {
         if !i.ok {
             break;
         }
-        h.particle(&Particle {
+        let found = pool.take(name.get(), owned);
+        if found.is_none() && owned {
+            k += 1;
+            continue;
+        }
+        let x = Particle {
             name,
             data,
             size,
@@ -749,12 +791,16 @@ pub fn read_world(i: &mut In, version: i32, h: &mut dyn ReadHost) {
             visible,
             fade_at_distance,
             owned,
-        });
+        };
+        h.particle(found.unwrap_or(0), &x);
         k += 1;
     }
-    h.particles_end(has);
+    if has {
+        h.particles_end(&pool.rest());
+    }
 
-    h.sounds_begin();
+    let mut pool = Pool::default();
+    h.sounds_begin(&mut pool);
     let n = i.u32();
     let has = i.ok;
     let mut k = 0;
@@ -778,7 +824,7 @@ pub fn read_world(i: &mut In, version: i32, h: &mut dyn ReadHost) {
         if !i.ok {
             break;
         }
-        h.sound(&Sound {
+        let x = Sound {
             name,
             data,
             params: Slice::new(&params),
@@ -791,10 +837,13 @@ pub fn read_world(i: &mut In, version: i32, h: &mut dyn ReadHost) {
             remove,
             active,
             stopped,
-        });
+        };
+        h.sound(pool.take(name.get(), false).unwrap_or(0), &x);
         k += 1;
     }
-    h.sounds_end(has);
+    if has {
+        h.sounds_end(&pool.rest());
+    }
 
     let n = i.u32();
     let mut k = 0;
