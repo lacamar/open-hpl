@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.55
+Version:        1.4.56
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.56-1
+- Headless command table, request parsing and replies moved to Rust (h22_hc game handlers + luxbase di
+- C++ in LuxBase.cpp/AmfpBase.cpp reduced to a stateless engine-op host registered by ohpl_ga9_headles
+- deleted the C++ dispatcher, wrappers, Req/Resp ops and eOhplGa9Cmd
+- retired ohpl_ga9_headless. Bead scope narrowed per its notes (custom story code in open-hpl-smj.22.9
+
 * Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.55-1
 - Area open/close in Rust (ohpl_a7_area_open/close)
 - retired ohpl_a7_area_new/free/base/pod
