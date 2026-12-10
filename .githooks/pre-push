@@ -1,3 +1,6 @@
 #!/bin/sh
-[ -x .beads/hooks/pre-push ] && { .beads/hooks/pre-push "$@" || exit; }
-just test && exec just script-check
+refs=$(cat)
+[ -x .beads/hooks/pre-push ] && { printf '%s\n' "$refs" | .beads/hooks/pre-push "$@" || exit; }
+pushed=$(printf '%s\n' "$refs" | awk 'NF == 4 && $2 !~ /^0+$/ { print $2 }')
+scripts/tested-tree.sh check $pushed || just test || exit
+exec just script-check

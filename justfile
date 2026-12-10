@@ -4,10 +4,15 @@ default:
     @just --list
 
 test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tree=$(scripts/tested-tree.sh worktree)
     [ -d {{build}} ] || cmake -S amnesia/src -B {{build}} -DCMAKE_BUILD_TYPE=RelWithDebInfo
     make -C {{build}} -j$(nproc) Soma PhysicsNewtonTests CStringTests PlatformXdgPathTests HpslTranspilerTests GlslToVulkanTests TraceRecorderTests >/dev/null
     ctest --test-dir {{build}} --output-on-failure -Q
     just test-release
+    scripts/tested-tree-test.sh
+    if [ "$(scripts/tested-tree.sh worktree)" = "$tree" ]; then scripts/tested-tree.sh stamp "$tree"; fi
 
 # the RPM %check runs cargo test with these flags; NaN sign and FMA can differ from dev builds
 test-release:
