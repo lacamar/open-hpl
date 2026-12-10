@@ -3,6 +3,8 @@
 //! `start_map`) and of the AMFP scaffold (`camera_state`, `set_camera`). Command and reply text
 //! is what `scripts/hpl_control.py` and the test tools parse.
 
+use crate::engine::h22_hc::{Request, Response};
+
 pub trait Req {
     fn has(&self, key: &[u8]) -> bool;
     fn string(&self, key: &[u8], def: &[u8]) -> Vec<u8>;
@@ -18,6 +20,45 @@ pub trait Resp {
     fn set_float(&mut self, key: &[u8], v: f32);
     fn set_bool(&mut self, key: &[u8], v: bool);
     fn set_raw(&mut self, key: &[u8], v: &[u8]);
+}
+
+impl Req for Request {
+    fn has(&self, key: &[u8]) -> bool {
+        self.has_key(key)
+    }
+    fn string(&self, key: &[u8], def: &[u8]) -> Vec<u8> {
+        self.get_string(key, def)
+    }
+    fn int(&self, key: &[u8], def: i32) -> i32 {
+        self.get_int(key, def)
+    }
+    fn float(&self, key: &[u8], def: f32) -> f32 {
+        self.get_float(key, def)
+    }
+    fn bool(&self, key: &[u8], def: bool) -> bool {
+        self.get_bool(key, def)
+    }
+}
+
+impl Resp for Response {
+    fn error(&mut self, msg: &[u8]) {
+        self.set_error(msg);
+    }
+    fn set_str(&mut self, key: &[u8], v: &[u8]) {
+        Response::set_str(self, key, v);
+    }
+    fn set_int(&mut self, key: &[u8], v: i32) {
+        Response::set_int(self, key, v);
+    }
+    fn set_float(&mut self, key: &[u8], v: f32) {
+        Response::set_float(self, key, v);
+    }
+    fn set_bool(&mut self, key: &[u8], v: bool) {
+        Response::set_bool(self, key, v);
+    }
+    fn set_raw(&mut self, key: &[u8], v: &[u8]) {
+        Response::set_raw(self, key, v);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -6,9 +6,11 @@
 
 use super::cfg::Cfg;
 use super::{amfp, base, config, debug, headless, input};
+use crate::engine::h22_hc::{Request, Response, register_game_handler};
 use crate::luxmap::mhost::slice_of as bytes_of;
 use crate::luxmap::mhost::slice_of as units;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 type Ctx = *mut c_void;
 
@@ -165,17 +167,6 @@ pub(super) mod op {
     pub const A_COUNT: u32 = 63;
     pub const A_TYPE: u32 = 64;
     pub const A_INPUT: u32 = 65;
-    pub const Q_HAS: u32 = 100;
-    pub const Q_STR: u32 = 101;
-    pub const Q_INT: u32 = 102;
-    pub const Q_FLOAT: u32 = 103;
-    pub const Q_BOOL: u32 = 104;
-    pub const P_ERROR: u32 = 110;
-    pub const P_STR: u32 = 111;
-    pub const P_INT: u32 = 112;
-    pub const P_FLOAT: u32 = 113;
-    pub const P_BOOL: u32 = 114;
-    pub const P_RAW: u32 = 115;
     pub const H_MAP_LOADED: u32 = 120;
     pub const H_RUN_SCRIPT: u32 = 121;
     pub const H_SET_GBUFFER: u32 = 122;
@@ -1417,45 +1408,6 @@ pub unsafe extern "C" fn ohpl_ga9_debug_add_message(
 
 struct HeadlessHost(Host);
 
-impl headless::Req for HeadlessHost {
-    fn has(&self, key: &[u8]) -> bool {
-        self.0.b(op::Q_HAS, &[astr(key)])
-    }
-    fn string(&self, key: &[u8], def: &[u8]) -> Vec<u8> {
-        self.0.go(op::Q_STR, &[astr(key), astr(def)]).bytes
-    }
-    fn int(&self, key: &[u8], def: i32) -> i32 {
-        self.0.i(op::Q_INT, &[astr(key), ai(i64::from(def))]) as i32
-    }
-    fn float(&self, key: &[u8], def: f32) -> f32 {
-        self.0.f(op::Q_FLOAT, &[astr(key), af(def)])
-    }
-    fn bool(&self, key: &[u8], def: bool) -> bool {
-        self.0.b(op::Q_BOOL, &[astr(key), ab(def)])
-    }
-}
-
-impl headless::Resp for HeadlessHost {
-    fn error(&mut self, msg: &[u8]) {
-        self.0.go(op::P_ERROR, &[astr(msg)]);
-    }
-    fn set_str(&mut self, key: &[u8], v: &[u8]) {
-        self.0.go(op::P_STR, &[astr(key), astr(v)]);
-    }
-    fn set_int(&mut self, key: &[u8], v: i32) {
-        self.0.go(op::P_INT, &[astr(key), ai(i64::from(v))]);
-    }
-    fn set_float(&mut self, key: &[u8], v: f32) {
-        self.0.go(op::P_FLOAT, &[astr(key), af(v)]);
-    }
-    fn set_bool(&mut self, key: &[u8], v: bool) {
-        self.0.go(op::P_BOOL, &[astr(key), ab(v)]);
-    }
-    fn set_raw(&mut self, key: &[u8], v: &[u8]) {
-        self.0.go(op::P_RAW, &[astr(key), astr(v)]);
-    }
-}
-
 impl headless::Env for HeadlessHost {
     fn map_loaded(&mut self) -> bool {
         self.0.b(op::H_MAP_LOADED, &[])
@@ -1568,28 +1520,65 @@ impl headless::Env for HeadlessHost {
     }
 }
 
-/// Runs headless command `cmd`: 0 run_script, 1 set_debug_gbuffer, 2 read_gbuffer_stats,
-/// 3 state, 4 render_stats, 5 save_game, 6 load_game, 7 teleport, 8 start_map, 9 camera_state
-/// (AMFP), 10 set_camera (AMFP).
-///
-/// # Safety
-/// `ctx`/`call` as in the module docs (request, response and engine ops).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga9_headless(cmd: u32, ctx: Ctx, call: Call) {
-    let mk = || HeadlessHost(Host { ctx, call });
-    match cmd {
-        0 => headless::run_script(&mk(), &mut mk(), &mut mk()),
-        1 => headless::set_debug_gbuffer(&mk(), &mut mk()),
-        2 => headless::read_gbuffer_stats(&mk(), &mut mk(), &mut mk()),
-        3 => headless::state(&mk(), &mut mk(), &mut mk()),
-        4 => headless::render_stats(&mk(), &mut mk(), &mut mk()),
-        5 => headless::save_game(&mk(), &mut mk(), &mut mk()),
-        6 => headless::load_game(&mk(), &mut mk(), &mut mk()),
-        7 => headless::teleport(&mk(), &mut mk(), &mut mk()),
-        8 => headless::start_map(&mk(), &mut mk(), &mut mk()),
-        9 => headless::camera_state(&mut mk(), &mut mk()),
-        10 => headless::set_camera(&mk(), &mut mk(), &mut mk()),
+static HEADLESS_CALL: AtomicUsize = AtomicUsize::new(0);
+
+fn headless_host() -> Option<HeadlessHost> {
+    let raw = HEADLESS_CALL.load(Ordering::Acquire);
+    (raw != 0).then(|| {
+        let call = unsafe { std::mem::transmute::<usize, Call>(raw) };
+        HeadlessHost(Host {
+            ctx: std::ptr::null_mut(),
+            call,
+        })
+    })
+}
+
+pub(super) fn run_headless(r: &Request, p: &mut Response) {
+    let Some(mut h) = headless_host() else {
+        return p.set_error(b"no game host");
+    };
+    let e = &mut h;
+    match r.cmd().as_slice() {
+        b"run_script" => headless::run_script(r, p, e),
+        b"set_debug_gbuffer" => headless::set_debug_gbuffer(r, e),
+        b"read_gbuffer_stats" => headless::read_gbuffer_stats(r, p, e),
+        b"state" => headless::state(r, p, e),
+        b"render_stats" => headless::render_stats(r, p, e),
+        b"camera_state" => headless::camera_state(p, e),
+        b"teleport" => headless::teleport(r, p, e),
+        b"save_game" => headless::save_game(r, p, e),
+        b"load_game" => headless::load_game(r, p, e),
+        b"start_map" => headless::start_map(r, p, e),
+        b"set_camera" => headless::set_camera(r, p, e),
         _ => {}
+    }
+}
+
+pub(super) const HEADLESS_CMDS: [&[u8]; 10] = [
+    b"run_script",
+    b"set_debug_gbuffer",
+    b"read_gbuffer_stats",
+    b"state",
+    b"render_stats",
+    b"camera_state",
+    b"teleport",
+    b"save_game",
+    b"load_game",
+    b"start_map",
+];
+
+pub(super) const AMFP_HEADLESS_CMDS: [&[u8]; 2] = [b"camera_state", b"set_camera"];
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_ga9_headless_register(call: Option<Call>, amfp: bool) {
+    HEADLESS_CALL.store(call.map_or(0, |c| c as usize), Ordering::Release);
+    let cmds: &[&'static [u8]] = if amfp {
+        &AMFP_HEADLESS_CMDS
+    } else {
+        &HEADLESS_CMDS
+    };
+    for &name in cmds {
+        register_game_handler(name, run_headless);
     }
 }
 

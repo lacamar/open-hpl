@@ -70,17 +70,6 @@ enum eOhplGa9Op
 	eOhplGa9Op_ActionCount = 63,
 	eOhplGa9Op_ActionType = 64,
 	eOhplGa9Op_ActionInput = 65,
-	eOhplGa9Op_ReqHas = 100,
-	eOhplGa9Op_ReqStr = 101,
-	eOhplGa9Op_ReqInt = 102,
-	eOhplGa9Op_ReqFloat = 103,
-	eOhplGa9Op_ReqBool = 104,
-	eOhplGa9Op_RespError = 110,
-	eOhplGa9Op_RespStr = 111,
-	eOhplGa9Op_RespInt = 112,
-	eOhplGa9Op_RespFloat = 113,
-	eOhplGa9Op_RespBool = 114,
-	eOhplGa9Op_RespRaw = 115,
 	eOhplGa9Op_MapLoaded = 120,
 	eOhplGa9Op_RunScript = 121,
 	eOhplGa9Op_SetGBuffer = 122,
@@ -111,21 +100,6 @@ enum eOhplGa9Op
 	eOhplGa9Op_SetCameraPos = 148,
 	eOhplGa9Op_SetPitch = 149,
 	eOhplGa9Op_SetYaw = 150,
-};
-
-enum eOhplGa9Cmd
-{
-	eOhplGa9Cmd_RunScript = 0,
-	eOhplGa9Cmd_SetDebugGBuffer = 1,
-	eOhplGa9Cmd_ReadGBufferStats = 2,
-	eOhplGa9Cmd_State = 3,
-	eOhplGa9Cmd_RenderStats = 4,
-	eOhplGa9Cmd_SaveGame = 5,
-	eOhplGa9Cmd_LoadGame = 6,
-	eOhplGa9Cmd_Teleport = 7,
-	eOhplGa9Cmd_StartMap = 8,
-	eOhplGa9Cmd_CameraState = 9,
-	eOhplGa9Cmd_SetCamera = 10,
 };
 
 // Emit tags.
@@ -299,7 +273,7 @@ extern "C"
 	int32_t ohpl_dbg_root(OhplGa9Debug *d, int32_t which);
 	uint64_t ohpl_dbg_inspect(OhplGa9Debug *d);
 
-	void ohpl_ga9_headless(uint32_t cmd, void *ctx, OhplGa9Call call);
+	void ohpl_ga9_headless_register(OhplGa9Call call, bool amfp);
 	void ohpl_ga9_amfp_init_config_file(const unsigned char *cmd, size_t n, OhplGa9Emit emit, void *ectx);
 	bool ohpl_ga9_amfp_load_vars(void *ctx, OhplGa9Call call, bool loaded, const uint32_t *file, size_t n, OhplGa9Emit emit, void *ectx);
 	void ohpl_ga9_amfp_text(int32_t kind, const unsigned char *name, size_t n, OhplGa9Emit emit, void *ectx);

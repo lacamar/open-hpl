@@ -862,3 +862,49 @@ fn amfp_vars() {
         w("config/main_init.cfg")
     );
 }
+
+#[test]
+fn headless_commands_match_the_cpp_registration() {
+    let lux: [&[u8]; 10] = [
+        b"run_script",
+        b"set_debug_gbuffer",
+        b"read_gbuffer_stats",
+        b"state",
+        b"render_stats",
+        b"camera_state",
+        b"teleport",
+        b"save_game",
+        b"load_game",
+        b"start_map",
+    ];
+    assert_eq!(super::ffi::HEADLESS_CMDS, lux);
+    let amfp: [&[u8]; 2] = [b"camera_state", b"set_camera"];
+    assert_eq!(super::ffi::AMFP_HEADLESS_CMDS, amfp);
+}
+
+#[test]
+fn request_and_response_drive_headless_handlers() {
+    use crate::engine::h22_hc::{Request, Response, game_reply, register_game_handler};
+    register_game_handler(b"lux_test_start_map", |r, p| {
+        headless::start_map(r, p, &mut HEnv::default());
+    });
+    let mut r = Request::default();
+    r.fields
+        .insert(b"cmd".to_vec(), b"lux_test_start_map".to_vec());
+    r.fields.insert(b"map".to_vec(), b"m.hpm".to_vec());
+    let reply = game_reply(&r).unwrap();
+    assert_eq!(reply, br#"{"ok":false,"error":"InitUserConfig() failed"}"#);
+    let mut p = Response::default();
+    headless::camera_state(&mut p, &mut HEnv::default());
+    assert_eq!(p.to_json(), br#"{"ok":false,"error":"no camera yet"}"#);
+    r.fields
+        .insert(b"cmd".to_vec(), b"lux_test_unknown".to_vec());
+    assert!(game_reply(&r).is_none());
+}
+
+#[test]
+fn headless_command_without_host_reports_an_error() {
+    let mut p = crate::engine::h22_hc::Response::default();
+    super::ffi::run_headless(&crate::engine::h22_hc::Request::default(), &mut p);
+    assert_eq!(p.to_json(), br#"{"ok":false,"error":"no game host"}"#);
+}

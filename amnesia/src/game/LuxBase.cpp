@@ -351,29 +351,17 @@ cLuxBase::~cLuxBase()
 //-----------------------------------------------------------------------
 
 
-static void cLuxBase_RunHeadless(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp, uint32_t alCmd)
+static void cLuxBase_HeadlessCall(void *, uint32_t op, const OhplGa9Arg *a, size_t, OhplGa9Ret *r)
 {
-	cLuxBase *pBase = (cLuxBase*)apUserData;
-	iCharacterBody *pBody = NULL;
-	cVector3f vPos, vVel;
+	cLuxBase *pBase = gpBase;
+	static iCharacterBody *pBody = NULL;
+	static cVector3f vPos, vVel;
 	std::vector<float> vPixels;
-	iTexture *pTex = NULL;
+	static iTexture *pTex = NULL;
 
-	auto call = [&](uint32_t op, const OhplGa9Arg *a, size_t, OhplGa9Ret *r)
 	{
 		switch(op)
 		{
-		case eOhplGa9Op_ReqHas: r->i = aReq.HasKey(OhplGa9GetS(a[0])); break;
-		case eOhplGa9Op_ReqStr: OhplGa9RetS(r, aReq.GetString(OhplGa9GetS(a[0]), OhplGa9GetS(a[1]))); break;
-		case eOhplGa9Op_ReqInt: r->i = aReq.GetInt(OhplGa9GetS(a[0]), (int)a[1].i); break;
-		case eOhplGa9Op_ReqFloat: r->f = aReq.GetFloat(OhplGa9GetS(a[0]), a[1].f); break;
-		case eOhplGa9Op_ReqBool: r->i = aReq.GetBool(OhplGa9GetS(a[0]), a[1].i != 0); break;
-		case eOhplGa9Op_RespError: aResp.SetError(OhplGa9GetS(a[0])); break;
-		case eOhplGa9Op_RespStr: aResp.Set(OhplGa9GetS(a[0]), OhplGa9GetS(a[1])); break;
-		case eOhplGa9Op_RespInt: aResp.Set(OhplGa9GetS(a[0]), (int)a[1].i); break;
-		case eOhplGa9Op_RespFloat: aResp.Set(OhplGa9GetS(a[0]), a[1].f); break;
-		case eOhplGa9Op_RespBool: aResp.Set(OhplGa9GetS(a[0]), a[1].i != 0); break;
-		case eOhplGa9Op_RespRaw: aResp.SetRaw(OhplGa9GetS(a[0]), OhplGa9GetS(a[1])); break;
 
 		case eOhplGa9Op_MapLoaded: r->i = pBase->mpMapHandler->MapIsLoaded(); break;
 		case eOhplGa9Op_RunScript: pBase->mpMapHandler->GetCurrentMap()->RunScript(OhplGa9GetS(a[0])); break;
@@ -393,7 +381,7 @@ static void cLuxBase_RunHeadless(void *apUserData, const cHeadlessRequest &aReq,
 			}
 			break;
 		case eOhplGa9Op_GBufferPixels:
-			r->i = pTex->GetRawPixelsRGBAFloat(vPixels);
+			r->i = pTex && pTex->GetRawPixelsRGBAFloat(vPixels);
 			if(r->i) ohpl_ga9_ret_bytes(r, (const unsigned char*)vPixels.data(), vPixels.size() * sizeof(float));
 			break;
 		case eOhplGa9Op_MapName: OhplGa9RetS(r, pBase->mpMapHandler->GetCurrentMap()->GetName()); break;
@@ -460,58 +448,7 @@ static void cLuxBase_RunHeadless(void *apUserData, const cHeadlessRequest &aReq,
 			break;
 		case eOhplGa9Op_StartGame: r->i = pBase->StartGame(OhplGa9GetS(a[0]), "", OhplGa9GetS(a[1])); break;
 		}
-	};
-	ohpl_ga9_headless(alCmd, &call, OhplGa9CallOf<decltype(call)>::Fn());
-}
-
-static void cLuxBase_HeadlessCmd_RunScript(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_RunScript);
-}
-
-static void cLuxBase_HeadlessCmd_SetDebugGbuffer(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_SetDebugGBuffer);
-}
-
-static void cLuxBase_HeadlessCmd_ReadGbufferStats(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_ReadGBufferStats);
-}
-
-static void cLuxBase_HeadlessCmd_State(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_State);
-}
-
-static void cLuxBase_HeadlessCmd_RenderStats(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_RenderStats);
-}
-
-static void cLuxBase_HeadlessCmd_CameraState(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_CameraState);
-}
-
-static void cLuxBase_HeadlessCmd_SaveGame(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_SaveGame);
-}
-
-static void cLuxBase_HeadlessCmd_LoadGame(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_LoadGame);
-}
-
-static void cLuxBase_HeadlessCmd_Teleport(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_Teleport);
-}
-
-static void cLuxBase_HeadlessCmd_StartMap(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cLuxBase_RunHeadless(apUserData, aReq, aResp, eOhplGa9Cmd_StartMap);
+	}
 }
 
 
@@ -605,18 +542,8 @@ bool cLuxBase::Init(const tString &asCommandline)
 		case eOhplGa13bOp_Headless:
 			if(mpEngine->GetHeadlessControl())
 			{
-				cHeadlessControlServer *pCtrl = mpEngine->GetHeadlessControl();
 				OhplA13bLog("headless handlers run_script set_debug_gbuffer read_gbuffer_stats state render_stats teleport save_game load_game start_map");
-				pCtrl->RegisterHandler("run_script", cLuxBase_HeadlessCmd_RunScript, this);
-				pCtrl->RegisterHandler("set_debug_gbuffer", cLuxBase_HeadlessCmd_SetDebugGbuffer, this);
-				pCtrl->RegisterHandler("read_gbuffer_stats", cLuxBase_HeadlessCmd_ReadGbufferStats, this);
-				pCtrl->RegisterHandler("state", cLuxBase_HeadlessCmd_State, this);
-				pCtrl->RegisterHandler("render_stats", cLuxBase_HeadlessCmd_RenderStats, this);
-				pCtrl->RegisterHandler("camera_state", cLuxBase_HeadlessCmd_CameraState, this);
-				pCtrl->RegisterHandler("teleport", cLuxBase_HeadlessCmd_Teleport, this);
-				pCtrl->RegisterHandler("save_game", cLuxBase_HeadlessCmd_SaveGame, this);
-				pCtrl->RegisterHandler("load_game", cLuxBase_HeadlessCmd_LoadGame, this);
-				pCtrl->RegisterHandler("start_map", cLuxBase_HeadlessCmd_StartMap, this);
+				ohpl_ga9_headless_register(cLuxBase_HeadlessCall, false);
 			}
 			break;
 		case eOhplGa13bOp_Flags:

@@ -242,6 +242,29 @@ impl Response {
     }
 }
 
+pub type GameHandler = fn(&Request, &mut Response);
+
+static GAME_HANDLERS: Mutex<Vec<(&'static [u8], GameHandler)>> = Mutex::new(Vec::new());
+
+pub fn register_game_handler(name: &'static [u8], f: GameHandler) {
+    let mut h = lock(&GAME_HANDLERS);
+    match h.iter_mut().find(|(n, _)| *n == name) {
+        Some(e) => e.1 = f,
+        None => h.push((name, f)),
+    }
+}
+
+pub fn game_reply(req: &Request) -> Option<Vec<u8>> {
+    let cmd = req.cmd();
+    let f = lock(&GAME_HANDLERS)
+        .iter()
+        .find(|(n, _)| *n == cmd.as_slice())
+        .map(|(_, f)| *f)?;
+    let mut resp = Response::default();
+    f(req, &mut resp);
+    Some(resp.to_json())
+}
+
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
@@ -510,6 +533,10 @@ impl HcServer {
         let slot = lock(&self.handlers).iter().position(|n| *n == cmd);
         if let Some(slot) = slot {
             send_line(&p.client, &host.call_handler(slot, req));
+            return;
+        }
+        if let Some(json) = game_reply(req) {
+            send_line(&p.client, &json);
             return;
         }
         let mut resp = Response::default();
