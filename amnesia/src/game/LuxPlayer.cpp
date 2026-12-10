@@ -252,21 +252,16 @@ void cLuxPlayer::OnStart()
 
 //-----------------------------------------------------------------------
 
-void OhplMovPre(cLuxPlayer *apPlayer, float afTimeStep);
-void OhplMovPost(cLuxPlayer *apPlayer);
-
 void cLuxPlayer::Update(float afTimeStep)
 {
 	if(OhplA2bTick(this)) return;
 	OhplA2cPre(this, afTimeStep);
-	OhplMovPre(this, afTimeStep);
 
 	OhplA2Host h = {this, A2HostOp, A2HostQuery};
 	OhplA2dHost dh = DispHost();
 	ohpl_a2d_update(&mCore, &mD, &h, &dh, afTimeStep);
 
 	OhplA2cPost(this);
-	OhplMovPost(this);
 }
 
 //-----------------------------------------------------------------------
