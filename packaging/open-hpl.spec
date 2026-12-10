@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.54
+Version:        1.4.55
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,13 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.55-1
+- Area open/close in Rust (ohpl_a7_area_open/close)
+- retired ohpl_a7_area_new/free/base/pod
+- body destroyed from Rust via area sub-op 5
+- type->kind mapping in Rust
+- dead iLuxArea overrides deleted
+
 * Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.54-1
 - SSV-b: cReadCtx name pools (others, particles, sounds) and dummy sinks moved into Rust Pool
 - C++ only lists and applies
