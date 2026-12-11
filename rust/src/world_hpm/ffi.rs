@@ -273,10 +273,8 @@ pub unsafe extern "C" fn ohpl_hpm_parse(vt: *const Vt, base: *const u32, n: usiz
     };
     parse_map(&mut b, base);
     std::mem::take(&mut b.report).publish();
-    drive::finish(
-        &mut b,
-        std::env::var_os("OPENHPL_NO_MESH_COMBINE").is_some(),
-    );
+    let no_mesh_combine = std::env::var_os("OPENHPL_NO_MESH_COMBINE").is_some();
+    drive::finish(&mut b, no_mesh_combine);
 }
 
 fn walk(el: &El, s: &TreeSink) {

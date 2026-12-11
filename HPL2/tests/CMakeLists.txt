@@ -96,6 +96,12 @@ AddTestTarget(SceneH13Tests
     SceneH13Tests.cpp
 )
 
+AddTestTarget(HpmVtTests
+    HpmVtTests.cpp
+)
+add_test(NAME HpmVtTests COMMAND HpmVtTests)
+add_dependencies(CStringTests HpmVtTests)
+
 AddTestTarget(PhysicsH15Tests
     PhysicsH15Tests.cpp
 )

@@ -17,21 +17,11 @@ fn v3([x, y, z]: [f32; 3]) -> Vector3f {
 
 pub(crate) fn detail_meshes(h: &mut impl Host, d: &abi::DetailMeshes) -> i32 {
     let n = usize::try_from(d.num).unwrap_or(0);
-    let (rot, pos, radii) = unsafe {
-        (
-            slice(d.rotations, n * 4),
-            slice(d.positions, n * 3),
-            slice(d.radii, d.num_radii),
-        )
-    };
+    let rot = unsafe { slice(d.rotations, n * 4) }.as_chunks::<4>().0;
+    let pos = unsafe { slice(d.positions, n * 3) }.as_chunks::<3>().0;
+    let radii = unsafe { slice(d.radii, d.num_radii) };
     let mut mesh_radius = 0.0;
-    for (i, (q, p)) in rot
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(pos.as_chunks::<3>().0)
-        .enumerate()
-    {
+    for (i, (q, p)) in rot.iter().zip(pos).enumerate() {
         let mesh = h.create_mesh(d.file);
         if mesh.is_null() {
             return i as i32;
@@ -103,5 +93,6 @@ mod tests {
         );
         finish(&mut h, true);
         assert_eq!(h.3, plan::finish_steps(true));
+        assert_eq!(h.3.last(), Some(&FinishStep::CompileWorld));
     }
 }
