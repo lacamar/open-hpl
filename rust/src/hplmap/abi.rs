@@ -4,6 +4,7 @@
 use super::cache::{ELEMENT_KINDS, FORMAT_BYTE, compression_of, read_cache, write_cache};
 use super::document::{Document, load_document};
 use super::parse::parse_map;
+use super::statics::{BoxTreeParams, STATIC_BOX_TREE, visit_leaves};
 use super::{
     BillboardLink, BodyOut, Builder, CacheArray, CacheBody, CacheMesh, CacheShape, CacheSource,
     CacheSummary, Decal, Entity, Fog, LightBillboard, MeshOut, NodeKind, Options, Parsed, Phase,
@@ -12,6 +13,8 @@ use super::{
 use crate::backend::gl_res::vb::{VBS, Vb};
 use crate::binary_buffer::BinaryBuffer;
 use crate::ffi::slice;
+use crate::scene::boxtree_dyn::Handle;
+use crate::scene::boxtree_dyn_ffi::{FfiHost, HostVt};
 use crate::scene::wd::{World, ohpl_wd_set_skybox, ohpl_wd_set_skybox_color};
 use crate::types::{Color, Matrixf, Vector2f, Vector3f};
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
@@ -90,7 +93,7 @@ pub struct MapBuilder {
     set_skybox: Option<extern "C" fn(*mut c_void, bool, Color, Str)>,
     world: *mut World,
     cube_map: Option<extern "C" fn(*mut c_void, Str) -> *mut c_void>,
-    static_begin: extern "C" fn(*mut c_void),
+    static_begin: Option<extern "C" fn(*mut c_void, *const BoxTreeParams)>,
     static_object:
         extern "C" fn(*mut c_void, Str, Str, Vector3f, Vector3f, Vector3f, bool, bool, c_int),
     static_plane: extern "C" fn(
@@ -110,7 +113,10 @@ pub struct MapBuilder {
     static_decal: extern "C" fn(*mut c_void, Str, Color, c_int, Str, Node),
     static_loading_done: extern "C" fn(*mut c_void),
     static_combo: extern "C" fn(*mut c_void, c_int, *const c_int, usize),
-    static_compile: extern "C" fn(*mut c_void),
+    static_compile: Option<extern "C" fn(*mut c_void) -> Handle>,
+    container_host: *const HostVt,
+    static_leaf: Option<extern "C" fn(*mut c_void, Handle)>,
+    static_end: Option<extern "C" fn(*mut c_void, *mut i32)>,
     set_fastload_material: extern "C" fn(*mut c_void, bool),
     entity: extern "C" fn(
         *mut c_void,
@@ -322,6 +328,14 @@ const PHASE_TEXTS: [&str; 6] = [
     "  Entities",
 ];
 
+fn log_ms(text: &str, ms: i32) {
+    engine_log(LogKind::Log, format!("{text}: {ms} ms\n").as_bytes());
+}
+
+fn elapsed(start: u32) -> i32 {
+    ticks().wrapping_sub(start).cast_signed()
+}
+
 struct CBuilder<'a>(&'a MapBuilder, [u32; 6]);
 
 impl<'a> CBuilder<'a> {
@@ -379,8 +393,7 @@ impl Builder<Node> for CBuilder<'_> {
             *start = now;
             return;
         }
-        let ms = now.wrapping_sub(*start).cast_signed();
-        engine_log(LogKind::Log, format!("{text}: {ms} ms\n").as_bytes());
+        log_ms(text, now.wrapping_sub(*start).cast_signed());
     }
 
     fn set_fog(&mut self, fog: Fog) {
@@ -423,7 +436,9 @@ impl Builder<Node> for CBuilder<'_> {
     }
 
     fn static_begin(&mut self) {
-        (self.0.static_begin)(self.0.ctx);
+        if let Some(begin) = self.0.static_begin {
+            begin(self.0.ctx, &STATIC_BOX_TREE);
+        }
     }
 
     fn static_object(&mut self, o: &StaticObject) {
@@ -477,7 +492,27 @@ impl Builder<Node> for CBuilder<'_> {
     }
 
     fn static_compile(&mut self) {
-        (self.0.static_compile)(self.0.ctx);
+        let Some(compile) = self.0.static_compile else {
+            return;
+        };
+        let start = ticks();
+        let root = compile(self.0.ctx);
+        log_ms("    Compilation", elapsed(start));
+
+        let start = ticks();
+        let host = unsafe { FfiHost::new(self.0.container_host, std::ptr::null_mut()) };
+        if let (Some(leaf), Some(mut host)) = (self.0.static_leaf, host.filter(|_| root != 0)) {
+            visit_leaves(&mut host, root, &mut |node| leaf(self.0.ctx, node));
+        }
+        let combining = elapsed(start);
+        let mut totals = [0; 3];
+        if let Some(end) = self.0.static_end {
+            end(self.0.ctx, totals.as_mut_ptr());
+        }
+        log_ms("    Combining", combining);
+        log_ms("     Sorting", totals[0]);
+        log_ms("     Meshes", totals[1]);
+        log_ms("     Bodies", totals[2]);
     }
 
     fn set_fastload_material(&mut self, on: bool) {
@@ -846,6 +881,7 @@ pub unsafe extern "C" fn ohpl_map_load_document(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::boxtree_dyn::{NodeBase, PtrVec};
 
     #[test]
     fn vertex_arrays_follow_element_order_and_width() {
@@ -1012,5 +1048,94 @@ mod tests {
         let pod = unsafe { &(*w).pod };
         assert!(!pod.sky_active && pod.auto_destroy_sky);
         assert_eq!(pod.sky_tex as usize, CUBE_MAP);
+    }
+
+    struct Leaves {
+        nodes: Vec<Handle>,
+        events: Vec<String>,
+    }
+
+    fn leaves<'a>(c: *mut c_void) -> &'a mut Leaves {
+        unsafe { &mut *c.cast() }
+    }
+
+    extern "C" fn begin(c: *mut c_void, p: *const BoxTreeParams) {
+        let p = unsafe { &*p };
+        let text = format!("begin {} {}", p.min_leaf_objects, p.max_side_length);
+        leaves(c).events.push(text);
+    }
+
+    extern "C" fn compile(c: *mut c_void) -> Handle {
+        TICKS.set(TICKS.get() + 4);
+        leaves(c).events.push("compile".into());
+        leaves(c).nodes[0]
+    }
+
+    extern "C" fn leaf(c: *mut c_void, node: Handle) {
+        let index = leaves(c).nodes.iter().position(|&n| n == node).unwrap();
+        leaves(c).events.push(format!("leaf {index}"));
+    }
+
+    extern "C" fn end(c: *mut c_void, totals: *mut i32) {
+        unsafe { totals.copy_from([1, 2, 3].as_ptr(), 3) };
+        leaves(c).events.push("end".into());
+    }
+
+    unsafe extern "C" fn base(_: *mut c_void, node: Handle) -> *mut NodeBase {
+        node as *mut NodeBase
+    }
+
+    fn tree_node(children: &[Handle], objects: usize) -> Handle {
+        let mut b = Box::new(NodeBase::new(false));
+        b.children = Box::into_raw(Box::new(PtrVec(children.to_vec())));
+        b.objects = Box::into_raw(Box::new(PtrVec(vec![1; objects])));
+        Box::into_raw(b) as Handle
+    }
+
+    #[test]
+    fn static_compile_combines_leaves_children_first_and_logs_times() {
+        let a = tree_node(&[], 1);
+        let c3 = tree_node(&[], 2);
+        let b2 = tree_node(&[c3], 0);
+        let root = tree_node(&[a, b2], 1);
+        let mut rec = Leaves {
+            nodes: vec![root, a, b2, c3],
+            events: Vec::new(),
+        };
+        let mut vt: HostVt = unsafe { std::mem::zeroed() };
+        vt.base = Some(base);
+        let mut b = engine_builder(std::ptr::null_mut());
+        b.ctx = (&raw mut rec).cast();
+        b.static_begin = Some(begin);
+        b.static_compile = Some(compile);
+        b.container_host = &vt;
+        b.static_leaf = Some(leaf);
+        b.static_end = Some(end);
+        let mut c = CBuilder::new(&b);
+        c.static_begin();
+        TICKS.set(0);
+        c.static_compile();
+        assert_eq!(
+            rec.events,
+            [
+                "begin 200 30",
+                "compile",
+                "leaf 1",
+                "leaf 3",
+                "leaf 0",
+                "end"
+            ]
+        );
+        assert_eq!(
+            engine_log_taken(),
+            [
+                "    Compilation: 4 ms\n",
+                "    Combining: 0 ms\n",
+                "     Sorting: 1 ms\n",
+                "     Meshes: 2 ms\n",
+                "     Bodies: 3 ms\n"
+            ]
+            .map(|l| (LogKind::Log, l.as_bytes().to_vec()))
+        );
     }
 }

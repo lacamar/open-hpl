@@ -511,7 +511,7 @@ OhplMapBuilder MakeBuilder(Trace *t)
 	b.set_fog = [](void *c, bool a, OhplF4 col, float fe, float st, float en, bool cull) noexcept
 	{ T(c)->Line("fog " + N(a) + " " + V4(col) + " " + B(fe) + " " + B(st) + " " + B(en) + " " + N(cull)); };
 	b.set_skybox = [](void *c, bool a, OhplF4 col, OhplStr tex) noexcept { T(c)->Line("sky " + N(a) + " " + V4(col) + " " + S(tex)); };
-	b.static_begin = [](void *c) noexcept { T(c)->Line("sbegin"); };
+	b.static_begin = [](void *c, const OhplMapBoxTreeParams*) noexcept { T(c)->Line("sbegin"); };
 	b.static_object = [](void *c, OhplStr name, OhplStr file, OhplF3 pos, OhplF3 rot, OhplF3 scale, bool coll, bool sh, int id) noexcept
 	{ T(c)->Line("obj " + S(name) + " " + S(file) + " " + V3(pos) + " " + V3(rot) + " " + V3(scale) + " " + N(coll) + " " + N(sh) + " " + N(id)); };
 	b.static_plane = [](void *c, OhplStr name, OhplStr mat, bool sh, bool coll, int id, OhplF3 pos, OhplF3 scale, OhplF3 rot,
@@ -531,7 +531,7 @@ OhplMapBuilder MakeBuilder(Trace *t)
 		for(size_t i=0; i<n; ++i) s += " " + N(ids[i]);
 		T(c)->Line(s);
 	};
-	b.static_compile = [](void *c) noexcept { T(c)->Line("scompile"); };
+	b.static_compile = [](void *c) noexcept -> uintptr_t { T(c)->Line("scompile"); return 0; };
 	b.set_fastload_material = [](void*, bool) noexcept {};
 	b.attach_billboard = [](void*, OhplStr, int) noexcept { return 0; };
 	b.area_loader = [](void*, OhplStr) noexcept { return 1; };

@@ -130,8 +130,6 @@ namespace hpl {
 
 		void FillBuilder(OhplMapBuilder *apBuilder);
 
-		void StaticBegin();
-		void StaticCompile();
 		void BuildCombinedStaticMeshes(cRenderableContainer_BoxTree *apContainer);
 		void CreateStaticObjectEntity(	const tString& asName, const tString& asFileName, const cVector3f& avPosition,
 										const cVector3f& avRotation, const cVector3f& avScale, bool abCollides,
@@ -147,7 +145,6 @@ namespace hpl {
 		void CreateStaticObjectCombo(	int alGroupID, const int *apObjIds, size_t alObjIdNum, tMeshEntityList& alstMeshEntities,
 										cRenderableContainer_BoxTree *apContainer);
 
-		void IterateLeafNodesAndBuildMeshes(iRenderableContainerNode *apNode);
 		void CombineAndCreateMeshesAndPhysics(tRenderableList *apObjectList);
 		void CombineObjectsAndCreateMeshEntity(tRenderableVec &avObjects, int alFirstIdx, int alLastIdx);
 		void CombineObjectsAndCreatePhysics(std::vector<cHplMapPhysicsObject> &avObjects, int alFirstIdx, int alLastIdx);

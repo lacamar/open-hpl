@@ -294,7 +294,20 @@ namespace hpl {
 			return ((T*)c)->mpResources->GetTextureManager()->CreateCubeMap(S(texture), false);
 		};
 
-		apB->static_begin = [](void *c) noexcept{ ((T*)c)->StaticBegin(); };
+		apB->static_begin = [](void *c, const OhplMapBoxTreeParams *p) noexcept
+		{
+			T *t = (T*)c;
+			t->mpStaticContainer = hplNew( cRenderableContainer_BoxTree, () );
+			t->mpStaticContainer->SetMinLeafObjects(p->minLeafObjects);
+			t->mpStaticContainer->SetMinSideLength(p->minSideLength);
+			t->mpStaticContainer->SetMaxSideLength(p->maxSideLength);
+			t->mpStaticContainer->SetMaxIntersectionAmount(p->maxIntersectionAmount);
+			t->mpStaticContainer->SetMaxVolumeCalcObjects(p->maxVolumeCalcObjects);
+			t->mpStaticContainer->SetMinForceIntersectionRelativeSize(p->minForceIntersectionRelativeSize);
+			t->mlstStaticTempEntities.clear();
+			t->mlCombinedMeshNameCount = 0;
+			t->mlCombinedBodyNameCount = 0;
+		};
 		apB->static_object = [](void *c, OhplStr name, OhplStr file, OhplF3 pos, OhplF3 rot, OhplF3 scale, bool bCollides, bool bCasts, int lID) noexcept
 		{
 			T *t = (T*)c;
@@ -327,7 +340,28 @@ namespace hpl {
 			T *t = (T*)c;
 			t->CreateStaticObjectCombo(lGroupID, pIds, lNum, t->mlstStaticTempEntities, t->mpStaticContainer);
 		};
-		apB->static_compile = [](void *c) noexcept{ ((T*)c)->StaticCompile(); };
+		apB->static_compile = [](void *c) noexcept -> uintptr_t
+		{
+			T *t = (T*)c;
+			t->mpStaticContainer->Compile();
+			return (uintptr_t)t->mpStaticContainer->GetRoot();
+		};
+		apB->containerHost = OhplContainerHost();
+		apB->static_leaf = [](void *c, uintptr_t node) noexcept
+		{
+			((T*)c)->CombineAndCreateMeshesAndPhysics(((iRenderableContainerNode*)node)->GetObjectList());
+		};
+		apB->static_end = [](void *c, int32_t *timeTotals) noexcept
+		{
+			T *t = (T*)c;
+			timeTotals[0] = t->mlSortingTimeTotal;
+			timeTotals[1] = t->mlCombineMeshTimeTotal;
+			timeTotals[2] = t->mlCombineBodyTimeTotal;
+			STLDeleteAll(t->mlstStaticTempEntities);
+			STLDeleteAll(t->mlstTempStaticUserData);
+			hplDelete(t->mpStaticContainer);
+			t->mpStaticContainer = NULL;
+		};
 
 		apB->set_fastload_material = [](void *c, bool bOn) noexcept{ ((T*)c)->mpResources->GetMeshManager()->SetUseFastloadMaterial(bOn); };
 		apB->attach_billboard = [](void *c, OhplStr light, int lBillboardID) noexcept -> int
@@ -615,64 +649,6 @@ namespace hpl {
 	
 	//-----------------------------------------------------------------------
 
-	void cWorldLoaderHplMap::StaticBegin()
-	{
-		mpStaticContainer = hplNew( cRenderableContainer_BoxTree, () );
-
-		//TODO: These vars need to be tweaked!
-		mpStaticContainer->SetMinLeafObjects(200);//12);
-		mpStaticContainer->SetMinSideLength(3);//3.0f);
-		mpStaticContainer->SetMaxSideLength(30);//3.0f);
-		mpStaticContainer->SetMaxIntersectionAmount(0.03f);
-		mpStaticContainer->SetMaxVolumeCalcObjects(400);
-		mpStaticContainer->SetMinForceIntersectionRelativeSize(0.8f);
-
-		mlstStaticTempEntities.clear();
-
-		mlCombinedMeshNameCount =0;
-		mlCombinedBodyNameCount =0;
-
-		if(mlCurrentFlags & eWorldLoadFlag_FastStaticLoad)
-			mpResources->GetMeshManager()->SetUseFastloadMaterial(true);
-	}
-
-	//-----------------------------------------------------------------------
-
-	void cWorldLoaderHplMap::StaticCompile()
-	{
-		unsigned long lStartTime;
-		unsigned long lDeltaTime;
-
-		///////////////////////////////////////
-		//Compile the container
-		lStartTime = cPlatform::GetApplicationTime();
-		mpStaticContainer->Compile();
-		lDeltaTime = cPlatform::GetApplicationTime() - lStartTime;
-		if(gbLogTiming) Log("    Compilation: %d ms\n", lDeltaTime);
-
-		/////////////////////////////////
-		//Go through all leaves of the container, and combine objects found there.
-		lStartTime = cPlatform::GetApplicationTime();
-		IterateLeafNodesAndBuildMeshes(mpStaticContainer->GetRoot());
-		lDeltaTime = cPlatform::GetApplicationTime() - lStartTime;
-		if(gbLogTiming)
-		{
-			Log("    Combining: %d ms\n", lDeltaTime);
-			Log("     Sorting: %d ms\n", mlSortingTimeTotal);
-			Log("     Meshes: %d ms\n", mlCombineMeshTimeTotal);
-			Log("     Bodies: %d ms\n", mlCombineBodyTimeTotal);
-		}
-		
-		/////////////////////////////////
-		//Clean up
-        STLDeleteAll(mlstStaticTempEntities);
-		STLDeleteAll(mlstTempStaticUserData);
-		hplDelete(mpStaticContainer);
-		mpStaticContainer = NULL;
-	}
-
-	//-----------------------------------------------------------------------
-
 	//-----------------------------------------------------------------------
 
 	template<class T> static bool HplMapMaterialBefore(T *apA, T *apB)
@@ -736,30 +712,6 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 	
-	void cWorldLoaderHplMap::IterateLeafNodesAndBuildMeshes(iRenderableContainerNode *apNode)
-	{
-		////////////////////////
-		//Iterate children
-		if(apNode->HasChildNodes())
-		{
-			tRenderableContainerNodeListIt childIt = apNode->GetChildNodeList()->begin();
-			for(; childIt != apNode->GetChildNodeList()->end(); ++childIt)
-			{
-				iRenderableContainerNode *pChildNode = *childIt;
-				IterateLeafNodesAndBuildMeshes(pChildNode);
-			}
-		}
-
-		/////////////////////////////
-		//Iterate objects
-		if(apNode->HasObjects())
-		{
-			CombineAndCreateMeshesAndPhysics(apNode->GetObjectList());
-		}	
-	}
-	
-	//-----------------------------------------------------------------------
-
 	void cWorldLoaderHplMap::CombineAndCreateMeshesAndPhysics(tRenderableList *apObjectList)
 	{
 		unsigned long lStartTime;

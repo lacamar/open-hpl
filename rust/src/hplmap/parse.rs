@@ -204,6 +204,9 @@ impl<X: Xml, B: Builder<X::Node>> Parser<'_, X, B> {
 
     fn load_static_objects(&mut self, contents: X::Node) {
         self.builder.static_begin();
+        if self.flags & FLAG_FAST_STATIC_LOAD != 0 {
+            self.builder.set_fastload_material(true);
+        }
 
         let Some(objects) = self.xml.first_child(contents, b"StaticObjects") else {
             self.abort = true;

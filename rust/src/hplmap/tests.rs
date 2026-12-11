@@ -311,6 +311,8 @@ fn flags_and_cache_skip_stages() {
 
     let (_, events) = parse(MAP, FLAG_FAST_STATIC_LOAD, false);
     assert!(events.iter().all(|e| !e.starts_with("decal")));
+    let begin = events.iter().position(|e| e == "static_begin").unwrap();
+    assert_eq!(events[begin + 1], "fastload true");
 }
 
 #[test]

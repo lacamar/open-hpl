@@ -75,6 +75,16 @@ enum
 
 typedef struct
 {
+	int minLeafObjects;
+	float minSideLength;
+	float maxSideLength;
+	float maxIntersectionAmount;
+	int maxVolumeCalcObjects;
+	float minForceIntersectionRelativeSize;
+} OhplMapBoxTreeParams;
+
+typedef struct
+{
 	void* ctx;
 
 	void (*log)(void*, OhplStr) OHPL_NOEXCEPT;
@@ -88,7 +98,7 @@ typedef struct
 	void* world;
 	void* (*cube_map)(void*, OhplStr texture) OHPL_NOEXCEPT;
 
-	void (*static_begin)(void*) OHPL_NOEXCEPT;
+	void (*static_begin)(void*, const OhplMapBoxTreeParams*) OHPL_NOEXCEPT;
 	void (*static_object)(void*, OhplStr name, OhplStr file, OhplF3 pos, OhplF3 rot, OhplF3 scale,
 							bool collides, bool castShadows, int id) OHPL_NOEXCEPT;
 	void (*static_plane)(void*, OhplStr name, OhplStr material, bool castShadows, bool collides, int id,
@@ -97,7 +107,10 @@ typedef struct
 	void (*static_decal)(void*, OhplStr name, OhplF4 color, int id, OhplStr material, OhplXmlNode decalMesh) OHPL_NOEXCEPT;
 	void (*static_loading_done)(void*) OHPL_NOEXCEPT;
 	void (*static_combo)(void*, int groupId, const int* ids, size_t n) OHPL_NOEXCEPT;
-	void (*static_compile)(void*) OHPL_NOEXCEPT;
+	uintptr_t (*static_compile)(void*) OHPL_NOEXCEPT;
+	const void* containerHost;
+	void (*static_leaf)(void*, uintptr_t node) OHPL_NOEXCEPT;
+	void (*static_end)(void*, int32_t* timeTotals) OHPL_NOEXCEPT;
 
 	void (*set_fastload_material)(void*, bool on) OHPL_NOEXCEPT;
 	void (*entity)(void*, OhplStr name, int id, bool active, OhplF3 pos, OhplF3 rot, OhplF3 scale,

@@ -1,5 +1,36 @@
 use super::abi::Str;
 use crate::ffi::{slice, slice_mut};
+use crate::scene::boxtree_dyn::{Handle, Host};
+
+#[repr(C)]
+pub struct BoxTreeParams {
+    pub(super) min_leaf_objects: i32,
+    min_side_length: f32,
+    pub(super) max_side_length: f32,
+    max_intersection_amount: f32,
+    max_volume_calc_objects: i32,
+    min_force_intersection_relative_size: f32,
+}
+
+pub(super) const STATIC_BOX_TREE: BoxTreeParams = BoxTreeParams {
+    min_leaf_objects: 200,
+    min_side_length: 3.0,
+    max_side_length: 30.0,
+    max_intersection_amount: 0.03,
+    max_volume_calc_objects: 400,
+    min_force_intersection_relative_size: 0.8,
+};
+
+pub(super) fn visit_leaves(host: &mut impl Host, node: Handle, leaf: &mut impl FnMut(Handle)) {
+    let mut children = Vec::new();
+    host.children(node, &mut children);
+    for child in children {
+        visit_leaves(host, child, leaf);
+    }
+    if host.object_count(node) > 0 {
+        leaf(node);
+    }
+}
 
 #[repr(C)]
 pub struct SubMeshIn {
