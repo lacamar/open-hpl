@@ -46,7 +46,6 @@ namespace hpl {
 
 		cHpmWorldBuilder builder(pWorld, pPhysicsWorld, mpResources, mpGraphics, mpObjectDoneCallback, &mpCurrentElement);
 		ParseHpmMap(builder, asFile, pWorld->Rs());
-		builder.Finish();
 
 		const tString sMap = cString::To8Char(cString::GetFileNameW(asFile));
 		ohpl_hpm_report(sMap.data(), sMap.size(), (int)(cPlatform::GetApplicationTime() - lLoadStartTime), [](void*, const char* json, size_t jn, const char* log, size_t ln){

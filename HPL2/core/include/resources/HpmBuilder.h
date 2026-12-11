@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "system/SystemTypes.h"
+#include "math/MathTypes.h"
 
 struct OhplHpmFog
 {
@@ -250,10 +251,13 @@ namespace hpl {
 		virtual bool Decal(const OhplHpmDecal& aDecal, cXmlElement* apMeshElement) = 0;
 
 
-		// Returns how many instances were made; stops at the first mesh that fails to load.
-		virtual int DetailMeshes(const OhplHpmDetailMeshes& aMeshes) = 0;
 		virtual void ExposureArea(const OhplHpmExposureArea& aArea) = 0;
 		virtual void Terrain(const OhplHpmTerrain& aTerrain) = 0;
+
+		virtual void* CreateMesh(const char* asFile) = 0;
+		virtual bool SubMeshBounds(void* apMesh, int alSub, cVector3f* apMinMax) = 0;
+		virtual void DetailEntity(const char* asName, const char* asFile, void* apMesh, const cMatrixf& a_mtxTransform) = 0;
+		virtual void FinishStep(uint32_t alStep) = 0;
 	};
 
 	// Parses the map at asFile and its sidecar files, driving aBuilder.

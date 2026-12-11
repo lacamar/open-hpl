@@ -1,6 +1,7 @@
 //! `.hpm` map parser (SOMA, Rebirth, Bunker): the parse half of `cWorldLoaderHpm`.
 
 pub mod abi;
+mod drive;
 pub mod el;
 mod ffi;
 mod h4_ffi;

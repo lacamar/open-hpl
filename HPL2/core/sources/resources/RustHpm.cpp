@@ -82,15 +82,18 @@ namespace hpl {
 		bool Entity(void* c, const OhplHpmEntity* p, const OhplHpmEl* e) { cTempElement el(e); return B(c).Entity(*p, el.Get()); }
 		bool Area(void* c, const OhplHpmArea* p, const OhplHpmEl* e) { cTempElement el(e); return B(c).Area(*p, el.Get()); }
 		bool Decal(void* c, const OhplHpmDecal* p, const OhplHpmEl* e) { cTempElement el(e); return B(c).Decal(*p, el.Get()); }
-		int DetailMeshes(void* c, const OhplHpmDetailMeshes* p) { return B(c).DetailMeshes(*p); }
 		void ExposureArea(void* c, const OhplHpmExposureArea* p) { B(c).ExposureArea(*p); }
 		void Terrain(void* c, const OhplHpmTerrain* p) { B(c).Terrain(*p); }
+		void* CreateMesh(void* c, const char* f) { return B(c).CreateMesh(f); }
+		bool SubMeshBounds(void* c, void* m, int i, cVector3f* o) { return B(c).SubMeshBounds(m, i, o); }
+		void DetailEntity(void* c, const char* n, const char* f, void* m, const cMatrixf* x) { B(c).DetailEntity(n, f, m, *x); }
+		void FinishStep(void* c, uint32_t s) { B(c).FinishStep(s); }
 	}
 
 	void ParseHpmMap(iHpmBuilder& aBuilder, const tWString& asFile, OhplWdPod* apWorld)
 	{
 		OhplHpmVt vt = {&aBuilder, apWorld, NowMs, ObjectDone, Warn, LogMsg, ReadFile, DirLight, EnvParticles, PostEffects, SkyBox,
-						StaticObject, Plane, Entity, Area, Decal, DetailMeshes, ExposureArea, Terrain};
+						StaticObject, Plane, Entity, Area, Decal, ExposureArea, Terrain, CreateMesh, SubMeshBounds, DetailEntity, FinishStep};
 		ohpl_hpm_parse(&vt, asFile.data(), asFile.size());
 	}
 

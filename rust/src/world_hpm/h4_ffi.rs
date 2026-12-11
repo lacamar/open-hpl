@@ -1,7 +1,7 @@
 //! C ABI of the builder plans (`HPL2/core/include/resources/RustWorldH4.h`). Every `*const [f32; N]`
 //! argument points to N readable floats.
 
-use super::h4_plan::{self as plan, Cand, FinishStep};
+use super::h4_plan::{self as plan, Cand};
 use crate::ffi::slice;
 use crate::types::{Matrixf, Vector3f};
 
@@ -114,59 +114,6 @@ pub unsafe extern "C" fn ohpl_h4_exposure_area(
             half_size: arr(p.half_size),
         }
     };
-}
-
-/// `mins` and `maxs` hold `n` xyz triples, one per submesh.
-///
-/// # Safety
-/// Both arrays hold `3 * n` floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h4_detail_mesh_radius(
-    mins: *const f32,
-    maxs: *const f32,
-    n: usize,
-) -> f32 {
-    // SAFETY: caller contract.
-    let (lo, hi) = unsafe { (slice(mins, n * 3), slice(maxs, n * 3)) };
-    let bounds: Vec<_> = lo
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .zip(hi.as_chunks::<3>().0.iter())
-        .map(|(&[ax, ay, az], &[bx, by, bz])| {
-            (
-                Vector3f {
-                    x: ax,
-                    y: ay,
-                    z: az,
-                },
-                Vector3f {
-                    x: bx,
-                    y: by,
-                    z: bz,
-                },
-            )
-        })
-        .collect();
-    plan::detail_mesh_radius(&bounds)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_h4_detail_scale(has_radius: bool, radius: f32, mesh_radius: f32) -> f32 {
-    plan::detail_scale(has_radius.then_some(radius), mesh_radius)
-}
-
-/// # Safety
-/// `out` is writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h4_detail_matrix(
-    quat_wxyz: *const [f32; 4],
-    pos: *const [f32; 3],
-    scale: f32,
-    out: *mut Matrixf,
-) {
-    // SAFETY: caller contract.
-    unsafe { *out = plan::detail_matrix(*quat_wxyz, v3(pos), scale) };
 }
 
 /// `name` is NUL-terminated.
@@ -289,19 +236,4 @@ pub unsafe extern "C" fn ohpl_h4_combine_plan(
         std::ptr::copy_nonoverlapping(p.group_sizes.as_ptr(), out.group_sizes, p.group_sizes.len());
         std::ptr::copy_nonoverlapping(p.destroy.as_ptr(), out.destroy, p.destroy.len());
     }
-}
-
-/// Writes up to 8 steps (`FinishStep` values) and returns how many.
-///
-/// # Safety
-/// `out` holds 8 entries.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h4_finish_steps(
-    no_mesh_combine: bool,
-    out: *mut FinishStep,
-) -> usize {
-    let s = plan::finish_steps(no_mesh_combine);
-    // SAFETY: caller contract; the plan has at most 5 steps.
-    unsafe { std::ptr::copy_nonoverlapping(s.as_ptr(), out, s.len()) };
-    s.len()
 }

@@ -30,9 +30,6 @@ namespace hpl {
 		cHpmWorldBuilder(cWorld* apWorld, iPhysicsWorld* apPhysicsWorld, cResources* apResources, cGraphics* apGraphics,
 						 void (*apObjectDone)(cWorld*), cXmlElement** appCurrentElement);
 
-		// Static batches, mesh combining and world compile once everything is parsed.
-		void Finish();
-
 		uint64_t NowMs();
 		void ObjectDone();
 		void Warn(const char* asMessage);
@@ -51,9 +48,13 @@ namespace hpl {
 		bool Decal(const OhplHpmDecal& aDecal, cXmlElement* apMeshElement);
 
 
-		int DetailMeshes(const OhplHpmDetailMeshes& aMeshes);
 		void ExposureArea(const OhplHpmExposureArea& aArea);
 		void Terrain(const OhplHpmTerrain& aTerrain);
+
+		void* CreateMesh(const char* asFile);
+		bool SubMeshBounds(void* apMesh, int alSub, cVector3f* apMinMax);
+		void DetailEntity(const char* asName, const char* asFile, void* apMesh, const cMatrixf& a_mtxTransform);
+		void FinishStep(uint32_t alStep);
 
 	private:
 		void CreateTerrainDecals(const OhplHpmTerrain& aTerrain, const std::vector<cSubMeshEntity*>& avPatches);

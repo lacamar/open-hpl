@@ -36,9 +36,12 @@ struct OhplHpmVt
 	bool (*entity)(void*, const OhplHpmEntity*, const OhplHpmEl*);
 	bool (*area)(void*, const OhplHpmArea*, const OhplHpmEl*);
 	bool (*decal)(void*, const OhplHpmDecal*, const OhplHpmEl*);
-	int (*detail_meshes)(void*, const OhplHpmDetailMeshes*);
 	void (*exposure_area)(void*, const OhplHpmExposureArea*);
 	void (*terrain)(void*, const OhplHpmTerrain*);
+	void* (*create_mesh)(void*, const char*);
+	bool (*sub_mesh_bounds)(void*, void*, int, hpl::cVector3f*);
+	void (*detail_entity)(void*, const char*, const char*, void*, const hpl::cMatrixf*);
+	void (*finish_step)(void*, uint32_t);
 };
 
 extern "C" {

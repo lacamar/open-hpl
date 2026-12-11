@@ -2,12 +2,15 @@
 //! table of builder callbacks and gets the map driven through them.
 
 use super::abi::{self, Cstr};
+use super::drive;
 use super::el::El;
+use super::h4_plan::FinishStep;
 use super::parse::{Builder, FileRead, parse_map};
 use super::report::Report;
 use crate::scene::efl_hpm::HpmEnv;
 use crate::scene::wd::World;
-use std::ffi::c_void;
+use crate::types::{Matrixf, Vector3f};
+use std::ffi::{CString, c_void};
 
 type ReadSink = unsafe extern "C" fn(*mut c_void, *const u8, usize);
 
@@ -38,9 +41,13 @@ pub struct Vt {
     entity: unsafe extern "C" fn(*mut c_void, *const abi::Entity, *const El) -> bool,
     area: unsafe extern "C" fn(*mut c_void, *const abi::Area, *const El) -> bool,
     decal: unsafe extern "C" fn(*mut c_void, *const abi::Decal, *const El) -> bool,
-    detail_meshes: unsafe extern "C" fn(*mut c_void, *const abi::DetailMeshes) -> i32,
     exposure_area: unsafe extern "C" fn(*mut c_void, *const abi::ExposureArea),
     terrain: unsafe extern "C" fn(*mut c_void, *const abi::Terrain),
+    create_mesh: unsafe extern "C" fn(*mut c_void, Cstr) -> *mut c_void,
+    sub_mesh_bounds:
+        unsafe extern "C" fn(*mut c_void, *mut c_void, i32, *mut [Vector3f; 2]) -> bool,
+    detail_entity: unsafe extern "C" fn(*mut c_void, Cstr, Cstr, *mut c_void, *const Matrixf),
+    finish_step: unsafe extern "C" fn(*mut c_void, FinishStep),
 }
 
 struct VtBuilder<'a> {
@@ -179,7 +186,7 @@ impl Builder for VtBuilder<'_> {
     }
 
     fn detail_meshes(&mut self, v: &abi::DetailMeshes) -> i32 {
-        unsafe { (self.vt.detail_meshes)(self.vt.ctx, v) }
+        drive::detail_meshes(self, v)
     }
 
     fn exposure_area(&mut self, v: &abi::ExposureArea) {
@@ -224,6 +231,26 @@ impl Builder for VtBuilder<'_> {
     }
 }
 
+impl drive::Host for VtBuilder<'_> {
+    fn create_mesh(&mut self, file: Cstr) -> *mut c_void {
+        unsafe { (self.vt.create_mesh)(self.vt.ctx, file) }
+    }
+
+    fn sub_mesh_bounds(&mut self, mesh: *mut c_void, sub: i32) -> Option<(Vector3f, Vector3f)> {
+        let mut b = [Vector3f::default(); 2];
+        unsafe { (self.vt.sub_mesh_bounds)(self.vt.ctx, mesh, sub, &raw mut b) }
+            .then_some((b[0], b[1]))
+    }
+
+    fn detail_entity(&mut self, name: &CString, file: Cstr, mesh: *mut c_void, mtx: &Matrixf) {
+        unsafe { (self.vt.detail_entity)(self.vt.ctx, name.as_ptr(), file, mesh, mtx) }
+    }
+
+    fn finish_step(&mut self, step: FinishStep) {
+        unsafe { (self.vt.finish_step)(self.vt.ctx, step) }
+    }
+}
+
 /// Parses the map at `base` (a wide path) and its sidecars, driving the builder behind `vt`.
 ///
 /// # Safety
@@ -240,6 +267,10 @@ pub unsafe extern "C" fn ohpl_hpm_parse(vt: *const Vt, base: *const u32, n: usiz
         report: Report::default(),
     };
     parse_map(&mut b, base);
+    drive::finish(
+        &mut b,
+        std::env::var_os("OPENHPL_NO_MESH_COMBINE").is_some(),
+    );
     b.report.publish();
 }
 

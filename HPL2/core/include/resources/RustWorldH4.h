@@ -58,9 +58,6 @@ extern "C"
 	void ohpl_h4_rot_trans(const float* rot, const float* pos, hpl::cMatrixf* out);
 	bool ohpl_h4_is_combine_candidate(bool hasPose, bool poseApplied);
 	void ohpl_h4_exposure_area(const float* rot, const float* worldPos, const float* scale, OhplH4Exposure* out);
-	float ohpl_h4_detail_mesh_radius(const float* mins, const float* maxs, size_t n);
-	float ohpl_h4_detail_scale(bool hasRadius, float radius, float meshRadius);
-	void ohpl_h4_detail_matrix(const float* quatWxyz, const float* pos, float scale, hpl::cMatrixf* out);
 	void ohpl_h4_sub_mesh_plan(const char* name, OhplH4SubMesh* out);
 	bool ohpl_h4_is_collider_name(const char* name);
 	bool ohpl_h4_sub_mesh_batches(bool hasColliderMesh, bool isColliderMesh, const bool* colliderIsChar, size_t n);
@@ -69,7 +66,6 @@ extern "C"
 	void ohpl_h4_body_cell(const float* pos, int32_t* out);
 	void ohpl_h4_combine_plan(const OhplH4Cand* cands, size_t n, const int32_t* layouts, size_t numLayout, const uint32_t* entSubNum,
 							  size_t numEnts, OhplH4CombineOut* out);
-	size_t ohpl_h4_finish_steps(bool noMeshCombine, OhplH4FinishStep* out);
 }
 
 #endif

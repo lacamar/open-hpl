@@ -455,32 +455,23 @@ namespace hpl {
 		mlCombinedMeshes = 0;
 	}
 
-	void cHpmWorldBuilder::Finish()
+	void cHpmWorldBuilder::FinishStep(uint32_t alStep)
 	{
-		const bool bNoCombine = getenv("OPENHPL_NO_MESH_COMBINE") != NULL;
-		OhplH4FinishStep vSteps[8];
-		size_t lSteps = ohpl_h4_finish_steps(bNoCombine, vSteps);
-		for (size_t i = 0; i < lSteps; ++i)
+		switch (alStep)
 		{
-			switch (vSteps[i])
+		case OhplH4Finish_FlushStaticBatches:
+			for (auto& [key, batch] : m_mapStaticBatches)
 			{
-			case OhplH4Finish_FlushStaticBatches:
-				for (auto& [key, batch] : m_mapStaticBatches)
-				{
-					FlushStaticBatch(key, batch);
-					if (mpObjectDoneCallback) mpObjectDoneCallback(mpCurrentWorld);
-				}
-				m_mapStaticBatches.clear();
-				break;
-			case OhplH4Finish_BuildShapeBodies: BuildShapeBodies(); break;
-			case OhplH4Finish_CombineStaticMeshes: CombineStaticMeshes(); mvCombineCandidates.clear(); break;
-			case OhplH4Finish_ObjectDone:
-				if (mpObjectDoneCallback) mpObjectDoneCallback(mpCurrentWorld);
-				break;
-			case OhplH4Finish_CompileWorld: mpCurrentWorld->Compile(true); break;
+				FlushStaticBatch(key, batch);
+				ObjectDone();
 			}
+			m_mapStaticBatches.clear();
+			break;
+		case OhplH4Finish_BuildShapeBodies: BuildShapeBodies(); break;
+		case OhplH4Finish_CombineStaticMeshes: CombineStaticMeshes(); mvCombineCandidates.clear(); break;
+		case OhplH4Finish_ObjectDone: ObjectDone(); break;
+		case OhplH4Finish_CompileWorld: mpCurrentWorld->Compile(true); break;
 		}
-		mvCombineCandidates.clear();
 	}
 
 	void cHpmWorldBuilder::BuildShapeBodies()
@@ -756,37 +747,28 @@ namespace hpl {
 		return true;
 	}
 
-	int cHpmWorldBuilder::DetailMeshes(const OhplHpmDetailMeshes& d)
+	void* cHpmWorldBuilder::CreateMesh(const char* asFile)
 	{
-		float fMeshRadius = 0;
-		for (int i = 0; i < d.num; ++i)
-		{
-			cMesh* pMesh = mpResources->GetMeshManager()->CreateMesh(d.file);
-			if (pMesh == NULL) return i;
+		return mpResources->GetMeshManager()->CreateMesh(asFile);
+	}
 
-			// Instance scale = stored radius / mesh radius (cDetailMesh)
-			if (fMeshRadius == 0)
-			{
-				std::vector<float> vMins, vMaxs;
-				for (int j = 0; j < pMesh->GetSubMeshNum(); ++j)
-				{
-					cBoundingVolume bv = pMesh->GetSubMesh(j)->GetVertexBuffer()->CreateBoundingVolume();
-					for (int k = 0; k < 3; ++k) { vMins.push_back(bv.GetLocalMin().v[k]); vMaxs.push_back(bv.GetLocalMax().v[k]); }
-				}
-				fMeshRadius = ohpl_h4_detail_mesh_radius(vMins.data(), vMaxs.data(), vMins.size() / 3);
-			}
-			float fScale = ohpl_h4_detail_scale(i < (int)d.numRadii, i < (int)d.numRadii ? d.radii[i] : 0, fMeshRadius);
+	bool cHpmWorldBuilder::SubMeshBounds(void* apMesh, int alSub, cVector3f* apMinMax)
+	{
+		cMesh* pMesh = static_cast<cMesh*>(apMesh);
+		if (alSub >= pMesh->GetSubMeshNum()) return false;
+		cBoundingVolume bv = pMesh->GetSubMesh(alSub)->GetVertexBuffer()->CreateBoundingVolume();
+		apMinMax[0] = bv.GetLocalMin();
+		apMinMax[1] = bv.GetLocalMax();
+		return true;
+	}
 
-			cMeshEntity* pEntity = mpCurrentWorld->CreateMeshEntity("DetailMesh_" + cString::ToString(d.firstIndex + i), pMesh, true);
-			pEntity->SetRenderFlagBit(eRenderableFlag_ShadowCaster, false);
-
-			cMatrixf mtxTransform;
-			ohpl_h4_detail_matrix(&d.rotations[i*4], &d.positions[i*3], fScale, &mtxTransform);
-			H4Seq("detail", "DetailMesh_" + cString::ToString(d.firstIndex + i), d.file, &mtxTransform, "-");
-			pEntity->SetMatrix(mtxTransform);
-			mvCombineCandidates.push_back(pEntity);
-		}
-		return d.num;
+	void cHpmWorldBuilder::DetailEntity(const char* asName, const char* asFile, void* apMesh, const cMatrixf& a_mtxTransform)
+	{
+		cMeshEntity* pEntity = mpCurrentWorld->CreateMeshEntity(asName, static_cast<cMesh*>(apMesh), true);
+		pEntity->SetRenderFlagBit(eRenderableFlag_ShadowCaster, false);
+		H4Seq("detail", asName, asFile, &a_mtxTransform, "-");
+		pEntity->SetMatrix(a_mtxTransform);
+		mvCombineCandidates.push_back(pEntity);
 	}
 
 	void cHpmWorldBuilder::ExposureArea(const OhplHpmExposureArea& a)
