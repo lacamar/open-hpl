@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.59
+Version:        1.4.60
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.60-1
+- Ported HcGridProbe (grid nav physics probe), body_contacts contact search and cSomaJointFrameFilter 
+- deleted the C++ bodies. 391 changed lines
+- just lint and just test pass
+- runtime check of nav_path grid and body_contacts OK
+
 * Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.59-1
 - Ported sound_stats headless command to rust/src/somalux/hc.rs
 - Rust reads sound handler entries/channels directly via Handler::records and sound::channel_snapshot
