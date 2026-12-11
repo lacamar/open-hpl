@@ -6,7 +6,7 @@ use super::base::{self, StartMode};
 use super::cfg::Cfg;
 use super::ffi::{Arg, Call, CfgHost, Host, MainNums, af, ai, astr, aw};
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 pub mod bop {
     pub const INIT_BEGIN: u32 = 200;
@@ -386,23 +386,23 @@ pub(super) fn module_message(h: Host, msg: i64, data: *const u8) {
     }
 }
 
-static BOOT_CALL: AtomicUsize = AtomicUsize::new(0);
+static BOOT_CALL: Mutex<Option<Call>> = Mutex::new(None);
 
 fn boot_host() -> Option<Host> {
-    let raw = BOOT_CALL.load(Ordering::Acquire);
-    (raw != 0).then(|| Host {
+    let call = *BOOT_CALL.lock().unwrap_or_else(PoisonError::into_inner);
+    call.map(|call| Host {
         ctx: std::ptr::null_mut(),
-        call: unsafe { std::mem::transmute::<usize, Call>(raw) },
+        call,
     })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ohpl_lux_boot_host(call: Option<Call>) {
-    BOOT_CALL.store(call.map_or(0, |c| c as usize), Ordering::Release);
+    *BOOT_CALL.lock().unwrap_or_else(PoisonError::into_inner) = call;
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_lux_init(cmd: *const u8, n: usize) -> bool {
+pub(crate) unsafe extern "C" fn ohpl_lux_init(cmd: *const u8, n: usize) -> bool {
     boot_host().is_some_and(|h| init(h, crate::luxmap::mhost::slice_of(cmd, n)))
 }
 
@@ -428,7 +428,7 @@ pub extern "C" fn ohpl_lux_reset() {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_lux_module_message(msg: i32, data: *mut c_void) {
+pub(crate) unsafe extern "C" fn ohpl_lux_module_message(msg: i32, data: *mut c_void) {
     if let Some(h) = boot_host() {
         module_message(h, i64::from(msg), data.cast());
     }
@@ -436,10 +436,8 @@ pub extern "C" fn ohpl_lux_module_message(msg: i32, data: *mut c_void) {
 
 type Ctx = *mut c_void;
 
-/// # Safety
-/// As `ohpl_ga13b_init`; `nums` is the live config handler's numbers (or null).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga13b_init_engine(
+pub(crate) unsafe extern "C" fn ohpl_ga13b_init_engine(
     ctx: Ctx,
     call: super::ffi::Call,
     nums: *const MainNums,
@@ -448,9 +446,7 @@ pub unsafe extern "C" fn ohpl_ga13b_init_engine(
     unsafe { nums.as_ref() }.is_some_and(|n| init_engine(Host { ctx, call }, n))
 }
 
-/// # Safety
-/// As `ohpl_ga13b_init`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga13b_init_game(ctx: Ctx, call: super::ffi::Call) -> bool {
+pub(crate) unsafe extern "C" fn ohpl_ga13b_init_game(ctx: Ctx, call: super::ffi::Call) -> bool {
     init_game(Host { ctx, call })
 }

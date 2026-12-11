@@ -350,6 +350,7 @@ cLuxBase::~cLuxBase()
 
 	if(mpCustomStory)
 		hplDelete(mpCustomStory);
+	ohpl_lux_boot_host(NULL);
 }
 
 //-----------------------------------------------------------------------

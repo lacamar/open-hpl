@@ -369,3 +369,29 @@ fn module_message_reaches_every_module_in_order() {
     let p = data.as_ptr();
     assert_eq!(f.seen.take(), [0, 1, 2].map(|i| format!("{i} 10 {p:?}")));
 }
+
+static BOOT_OPS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+unsafe extern "C" fn boot_record(_: *mut c_void, op: u32, _: *const Arg, _: usize, r: *mut Ret) {
+    BOOT_OPS.lock().unwrap().push(op);
+    unsafe { (*r).i = i64::from(op == bop::MODULE_COUNT) };
+}
+
+#[test]
+fn boot_host_exports() {
+    ohpl_lux_boot_host(None);
+    assert!(!unsafe { ohpl_lux_init(std::ptr::null(), 0) });
+    ohpl_lux_run();
+    ohpl_lux_reset();
+    ohpl_lux_exit();
+    assert!(BOOT_OPS.lock().unwrap().is_empty());
+    ohpl_lux_boot_host(Some(boot_record));
+    ohpl_lux_run();
+    ohpl_lux_reset();
+    ohpl_lux_exit();
+    assert!(!unsafe { ohpl_lux_init(std::ptr::null(), 0) });
+    ohpl_lux_boot_host(None);
+    let ops = BOOT_OPS.lock().unwrap();
+    assert_eq!(ops[..3], [bop::RUN, bop::RESET, bop::EXIT_BEGIN]);
+    assert!(ops.ends_with(&[bop::INIT_BEGIN, bop::STEP_PARSE, bop::STEP_APP]));
+}
