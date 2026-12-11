@@ -108,18 +108,6 @@ static void cSomaBase_HeadlessCmd_LuxEntity(void *apUserData, const cHeadlessReq
 
 extern std::string gsSomaExecOutput;
 
-class cSomaJointFrameFilter : public iPhysicsBodyCallback
-{
-public:
-	std::map<iPhysicsBody *, std::set<iPhysicsBody *>> mmapIgnored;
-	bool OnAABBCollide(iPhysicsBody *apBody, iPhysicsBody *apCollideBody) override
-	{
-		auto it = mmapIgnored.find(apBody);
-		return it == mmapIgnored.end() || apBody->GetJointNum() == 0 || it->second.count(apCollideBody) == 0;
-	}
-	void OnBodyCollide(iPhysicsBody *, iPhysicsBody *, cPhysicsContactData *) override {}
-};
-
 static void cSomaBase_HeadlessCmd_ImGuiStats(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
 {
 	cSomaImGui *pHud = SomaHudImGui();
@@ -200,80 +188,10 @@ static void cSomaBase_HeadlessCmd_BodyContacts(void *apUserData, const cHeadless
 	if (pChar)
 		vBodies = {pChar->GetCurrentBody()};
 	tString sOut;
-	for (iPhysicsBody *pBody : vBodies)
-	{
-		cMatrixf mtx = pBody->GetLocalMatrix();
-		if (pChar && aReq.HasKey("x"))
-			mtx.SetTranslation(cVector3f(aReq.GetFloat("x", 0), aReq.GetFloat("y", 0) + pChar->GetSize().y / 2, aReq.GetFloat("z", 0)));
-		cBoundingVolume bv = *pBody->GetBoundingVolume();
-		bv.SetPosition(mtx.GetTranslation());
-		cPhysicsBodyIterator it = pWorld->GetBodyIterator();
-		while (it.HasNext())
-		{
-			iPhysicsBody *pOther = it.Next();
-			if (pOther == pBody || (pChar ? pOther->GetCollideCharacter() : pOther->GetCollide()) == false || cMath::CheckBVIntersection(bv, *pOther->GetBoundingVolume()) == false)
-				continue;
-			cCollideData data;
-			data.SetMaxSize(32);
-			if (pWorld->CheckShapeCollision(pBody->GetShape(), mtx, pOther->GetShape(), pOther->GetLocalMatrix(), data, 32, true))
-			{
-				sOut += pBody->GetName() + " x " + pOther->GetName() + (pOther->IsActive() ? "" : " (inactive)") + "\n";
-				for (int i = 0; i < data.mlNumOfPoints; ++i)
-					sOut += "  depth " + cString::ToString(data.mvContactPoints[i].mfDepth) + " n " + data.mvContactPoints[i].mvNormal.ToString() +
-							" at " + data.mvContactPoints[i].mvPoint.ToString() + "\n";
-			}
-		}
-	}
+	cVector3f vAt(aReq.GetFloat("x", 0), aReq.GetFloat("y", 0) + (pChar ? pChar->GetSize().y / 2 : 0), aReq.GetFloat("z", 0));
+	ohpl_so_body_contacts(pWorld, (void *const *)vBodies.data(), vBodies.size(), pChar != NULL, pChar && aReq.HasKey("x") ? &vAt.x : NULL, &sOut,
+						  +[](void *c, const unsigned char *p, size_t n) { ((tString *)c)->assign((const char *)p, n); });
 	aResp.Set("contacts", sOut);
-}
-
-static tString GridNavPath(const cVector3f &vStart, const cVector3f &avGoal, int alMaxExpand)
-{
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	if (pMap == NULL)
-		return "";
-	struct cProbe : iPhysicsRayCallback
-	{
-		iPhysicsWorld *mpPhys;
-		iPhysicsBody *mpSkip = NULL;
-		tFlag mlFlags;
-		iCollideShape *mpSlab, *mpStand, *mpCrouch;
-		float mfDist;
-		bool OnIntersect(iPhysicsBody *b, cPhysicsRayParams *p) override
-		{
-			if (b->IsCharacter() == false && b->GetCollideCharacter() && iPhysicsBody::CollideFlagsMatch(mlFlags, b->GetCollideFlags()) && p->mfDist < mfDist)
-				mfDist = p->mfDist;
-			return true;
-		}
-		bool Hit(iCollideShape *apShape, const float *v) { return mpPhys->CheckShapeWorldCollision(NULL, apShape, cMath::MatrixTranslate(cVector3f(v[0], v[1], v[2])), mpSkip, false, true, NULL, false, 0, mlFlags); }
-	} probe;
-	probe.mpPhys = pMap->GetWorld()->GetPhysicsWorld();
-	probe.mlFlags = SomaCollideFlag("+player");
-	if (cSomaLuxPlayer::Get() && cSomaLuxPlayer::Get()->GetCharacterBody())
-		probe.mpSkip = cSomaLuxPlayer::Get()->GetCharacterBody()->GetCurrentBody();
-	probe.mpSlab = probe.mpPhys->CreateBoxShape(cVector3f(0.3f, 0.06f, 0.3f), NULL);
-	probe.mpStand = probe.mpPhys->CreateBoxShape(cVector3f(0.5f, 1.55f, 0.5f), NULL);
-	probe.mpCrouch = probe.mpPhys->CreateBoxShape(cVector3f(0.5f, 0.7f, 0.5f), NULL);
-	OhplSoGridHost host = {&probe,
-		+[](void *c, const float *f, const float *t) {
-			cProbe &p = *(cProbe *)c;
-			p.mfDist = 1e9f;
-			p.mpPhys->CastRay(&p, cVector3f(f[0], f[1], f[2]), cVector3f(t[0], t[1], t[2]), true, false, false);
-			return p.mfDist;
-		},
-		+[](void *c, const float *v) { cProbe &p = *(cProbe *)c; return p.Hit(p.mpSlab, v); },
-		+[](void *c, bool abCrouch, const float *v) {
-			cProbe &p = *(cProbe *)c;
-			float fMid = abCrouch ? 0.8f : 1.225f;
-			float w[3] = {v[0], v[1] + fMid, v[2]};
-			return p.Hit(abCrouch ? p.mpCrouch : p.mpStand, w) == false;
-		}};
-	tString sOut;
-	ohpl_so_grid_nav_path(&host, &vStart.x, &avGoal.x, alMaxExpand, &sOut, +[](void *c, const unsigned char *p, size_t n) { ((tString *)c)->assign((const char *)p, n); });
-	probe.mpPhys->DestroyShape(probe.mpStand);
-	probe.mpPhys->DestroyShape(probe.mpCrouch);
-	probe.mpPhys->DestroyShape(probe.mpSlab);
-	return sOut;
 }
 
 static std::string ScriptValueString(asIScriptEngine *apEngine, int alTypeId, void *apAddr)
@@ -813,7 +731,12 @@ static int HcExec(void *, const unsigned char *apCode, size_t alCode, const unsi
 static void HcNav(void *, bool abGrid, const float *apFrom, const float *apTo, int alMax, OhplSoHcSink apSink, void *apCtx)
 {
 	cVector3f vFrom(apFrom[0], apFrom[1], apFrom[2]), vTo(apTo[0], apTo[1], apTo[2]);
-	HcEmit(apSink, apCtx, abGrid ? GridNavPath(vFrom, vTo, alMax) : SomaNavPath(vFrom, vTo));
+	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
+	iCharacterBody *pChar = cSomaLuxPlayer::Get() ? cSomaLuxPlayer::Get()->GetCharacterBody() : NULL;
+	if (abGrid == false)
+		HcEmit(apSink, apCtx, SomaNavPath(vFrom, vTo));
+	else if (pMap)
+		ohpl_so_grid_nav_path(pMap->GetWorld()->GetPhysicsWorld(), pChar ? pChar->GetCurrentBody() : NULL, apFrom, apTo, alMax, apCtx, apSink);
 }
 
 static bool HcLoadMap(void *, const unsigned char *apMap, size_t alMap, const float *apPos, const unsigned char *apPosName, size_t alPosName, OhplSoHcSink apErr, void *apErrCtx)
@@ -1237,10 +1160,6 @@ bool cSomaBase::LoadMap(const tString &asMapFile, const cVector3f &avStartPos, t
 
 	if (pNewWorld->GetPhysicsWorld())
 	{
-		// Doors and drawers are held by their joints; contacts with the static frame they are
-		// mounted in and what rests against it would pin them with friction
-		static cSomaJointFrameFilter gFrameFilter;
-		gFrameFilter.mmapIgnored.clear();
 		std::vector<iPhysicsBody*> vStatic;
 		cVector3f vWorldMin(100), vWorldMax(-100);
 		cPhysicsBodyIterator staticIt = pNewWorld->GetPhysicsWorld()->GetBodyIterator();
@@ -1251,7 +1170,6 @@ bool cSomaBase::LoadMap(const tString &asMapFile, const cVector3f &avStartPos, t
 			vStatic.push_back(pBody);
 			cMath::ExpandAABB(vWorldMin, vWorldMax, pBody->GetBoundingVolume()->GetMin(), pBody->GetBoundingVolume()->GetMax());
 		}
-		// HPL3 sizes the world from static colliders; the renderable bounds include garbage decals (02_03)
 		pNewWorld->GetPhysicsWorld()->SetWorldSize(vWorldMin - 10, vWorldMax + 10);
 		cPhysicsJointIterator frameIt = pNewWorld->GetPhysicsWorld()->GetJointIterator();
 		while (frameIt.HasNext())
@@ -1266,10 +1184,8 @@ bool cSomaBase::LoadMap(const tString &asMapFile, const cVector3f &avStartPos, t
 			{
 				cBoundingVolume *pOther = pStatic->GetBoundingVolume();
 				if (cMath::CheckAABBIntersection(vMin, vMax, pOther->GetMin(), pOther->GetMax()))
-					gFrameFilter.mmapIgnored[pChild].insert(pStatic);
+					ohpl_phy_body_ignore_frame(pChild, pStatic);
 			}
-			if (gFrameFilter.mmapIgnored.count(pChild))
-				pChild->AddBodyCallback(&gFrameFilter);
 		}
 	}
 

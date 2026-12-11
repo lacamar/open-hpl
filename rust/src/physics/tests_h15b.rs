@@ -108,6 +108,19 @@ fn destroy_all_runs_in_the_c_plus_plus_order() {
 }
 
 #[test]
+fn jointed_body_skips_its_frame_bodies() {
+    let mut st: *mut BodyState = std::ptr::null_mut();
+    let b = unsafe { shell::body_new(op, 100, &mut st, 200, 300) };
+    shell::body_ignore_frame(b, 7);
+    assert!(shell::body_on_aabb(b, 100, 7));
+    shell::body_add_joint(b, 40);
+    assert!(!shell::body_on_aabb(b, 100, 7));
+    assert!(shell::body_on_aabb(b, 100, 8));
+    shell::body_destroy(b, 100);
+    shell::body_free(b);
+}
+
+#[test]
 fn body_shell_lists_and_destroy_sequence() {
     let mut st: *mut BodyState = std::ptr::null_mut();
     // SAFETY: `st` is writable; the state is freed by `body_free`.

@@ -108,7 +108,7 @@ impl Body {
         self.ent
     }
 
-    pub(super) fn state<'a>(self) -> &'a mut BodyState {
+    pub(crate) fn state<'a>(self) -> &'a mut BodyState {
         unsafe { &mut *(self.ent.ext() as *mut BodyState) }
     }
 

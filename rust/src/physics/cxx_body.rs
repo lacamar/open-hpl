@@ -14,6 +14,11 @@ pub(crate) fn enable(s: &mut BodyState) {
     nb::ohpl_ntb_set_freeze(s.rust, 0);
 }
 
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_phy_body_ignore_frame(body: *const u8, other: usize) {
+    unsafe { shell::body_ignore_frame(state(body).shell, other) }
+}
+
 super::cxx::cxx! {
     state;
     "_ZN3hpl12iPhysicsBody17SetLinearVelocityERKNS_8cVector3IfEE" set_linear_velocity[this, s](v: *const Vector3f) => nb::ohpl_ntb_set_velocity(s.rust, v);

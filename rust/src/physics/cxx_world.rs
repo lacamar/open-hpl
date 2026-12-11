@@ -26,6 +26,10 @@ unsafe fn handles(this: *const u8) -> Handles {
     }
 }
 
+pub(crate) unsafe fn book(world: usize) -> u64 {
+    unsafe { handles(world as *const u8).book }
+}
+
 unsafe fn find(h: &Handles, kind: usize, n: *const CxxStr) -> usize {
     unsafe { wreg::find_by_name(h.book, kind, CxxStr::bytes(n)) }
 }

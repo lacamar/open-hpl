@@ -244,9 +244,10 @@ pub(crate) unsafe fn cast_ray_rust(
     origin: Vector3f,
     end: Vector3f,
     calc: [bool; 3],
+    prefilter: bool,
 ) {
     let newton = unsafe { val_member(world as *const u8, WORLD_NEWTON) };
-    nw::cast_ray(newton, nw::RayCb::Rust(sink), origin, end, calc, true);
+    nw::cast_ray(newton, nw::RayCb::Rust(sink), origin, end, calc, prefilter);
 }
 
 unsafe fn world_handles(this: *const u8) -> (u64, u64) {

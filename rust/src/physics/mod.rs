@@ -15,7 +15,7 @@ pub(crate) mod cxx_newton;
 mod cxx_physics;
 mod cxx_surface;
 mod cxx_verlet;
-mod cxx_world;
+pub(crate) mod cxx_world;
 mod ffi;
 mod ffi_character;
 mod ffi_h14;

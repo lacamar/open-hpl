@@ -200,6 +200,7 @@ struct BodyShell {
     chars: Vec<usize>,
     callbacks: Vec<usize>,
     verlets: Vec<usize>,
+    frame: Vec<usize>,
 }
 
 #[derive(Default)]
@@ -354,7 +355,14 @@ fn next_cb(bits: u64, cur: Option<usize>) -> Option<(usize, Option<WorldOp>)> {
     .flatten()
 }
 
-/// `OnAABBCollision`: every callback runs, any false vetoes.
+pub fn body_ignore_frame(bits: u64, other: usize) {
+    body(bits, |b| {
+        if !b.frame.contains(&other) {
+            b.frame.push(other);
+        }
+    });
+}
+
 pub fn body_on_aabb(bits: u64, me: usize, other: usize) -> bool {
     let mut ok = true;
     let mut cur = None;
@@ -362,7 +370,7 @@ pub fn body_on_aabb(bits: u64, me: usize, other: usize) -> bool {
         ok &= call(op, BO_CB_AABB, [cb, me, other, 0, 0, 0], 0.0, 0).p[5] != 0;
         cur = Some(cb);
     }
-    ok
+    ok && body(bits, |b| b.joints.is_empty() || !b.frame.contains(&other)).unwrap_or(true)
 }
 
 /// `OnCollide` callbacks.

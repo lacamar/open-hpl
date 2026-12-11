@@ -143,6 +143,12 @@ namespace hpl {
 				a->rv[0] = pt.mvNormal.x; a->rv[1] = pt.mvNormal.y; a->rv[2] = pt.mvNormal.z; a->rf = pt.mfDepth;
 				return 0;
 			}
+			case 41:
+			{
+				const cVector3f &v = P<cCollideData>(a->p[0])->mvContactPoints[a->p[1]].mvPoint;
+				a->rv[0] = v.x; a->rv[1] = v.y; a->rv[2] = v.z;
+				return 0;
+			}
 			case 40: P<iPhysicsWorldCollisionCallback>(a->p[0])->OnCollision(P<iPhysicsBody>(a->p[1]), P<cCollideData>(a->p[2])); return 0;
 			}
 			return 0;

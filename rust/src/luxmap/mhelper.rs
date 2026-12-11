@@ -91,7 +91,7 @@ fn ent_info(e: usize) -> (bool, bool) {
 
 #[cfg(not(test))]
 fn cast(c: &Cur, ray: &mut Ray, start: Vector3f, end: Vector3f, calc: [bool; 3]) {
-    unsafe { crate::physics::cxx_newton::cast_ray_rust(c.phys, ray, start, end, calc) }
+    unsafe { crate::physics::cxx_newton::cast_ray_rust(c.phys, ray, start, end, calc, true) }
 }
 
 #[cfg(test)]

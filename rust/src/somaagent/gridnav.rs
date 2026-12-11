@@ -2,8 +2,14 @@
 #![allow(clippy::indexing_slicing)] // node indices come from the arena built here
 
 use super::dist3;
-use crate::math::{Vector3f, fma, v3};
+use crate::backend::newton::world::RaySink;
+use crate::engine_api::body::Body;
+use crate::math::{Vector3f, fma, matrix_translate, v3};
+use crate::physics::wreg::{self, Query};
+use crate::physics::{cxx_newton, cxx_world};
+use crate::somalux::s9_map::{collide_match, ohpl_s9_collide_flag};
 use crate::string::float_to_string;
+use crate::types::Matrixf;
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BinaryHeap, HashMap};
 use std::ffi::c_void;
@@ -198,71 +204,107 @@ pub fn grid_nav_path<P: Probe>(
     out
 }
 
-#[repr(C)]
-pub struct OhplSoGridHost {
-    pub ctx: *mut c_void,
-    pub floor_dist: unsafe extern "C" fn(*mut c_void, *const f32, *const f32) -> f32,
-    pub slab_hit: unsafe extern "C" fn(*mut c_void, *const f32) -> bool,
-    pub clear: unsafe extern "C" fn(*mut c_void, bool, *const f32) -> bool,
+struct FloorRay<F>(F, f32);
+
+impl<F: FnMut(usize) -> bool> RaySink for FloorRay<F> {
+    fn before(&mut self, _: usize) -> bool {
+        true
+    }
+    fn hit(&mut self, body: usize, dist: f32, _: Vector3f) -> bool {
+        if dist < self.1 && (self.0)(body) {
+            self.1 = dist;
+        }
+        true
+    }
 }
 
-struct CProbe<'a>(&'a OhplSoGridHost);
+unsafe extern "C" {
+    #[link_name = "_ZN3hpl13iPhysicsWorld14CreateBoxShapeERKNS_8cVector3IfEEPNS_7cMatrixIfEE"]
+    fn create_box_shape(world: usize, size: *const Vector3f, offset: *mut Matrixf) -> usize;
+}
 
-impl Probe for CProbe<'_> {
+struct PhysProbe {
+    world: usize,
+    book: u64,
+    q: Query,
+    shapes: [usize; 3],
+}
+
+impl PhysProbe {
+    fn hit(&self, shape: usize, at: Vector3f) -> bool {
+        let (m, push) = (matrix_translate(at), std::ptr::null_mut());
+        unsafe { wreg::shape_world_collision(self.book, push, shape, &m, &self.q, 0) }
+    }
+}
+
+fn floor_blocks(flags: u32, body: usize) -> bool {
+    let s = unsafe { Body::from_entity(body) }.state();
+    !s.is_character && s.collide_character && collide_match(flags, s.collide_flags)
+}
+
+impl Probe for PhysProbe {
     fn floor_dist(&mut self, from: Vector3f, to: Vector3f) -> f32 {
-        // SAFETY: host callbacks contract (read 3 floats each).
-        unsafe {
-            (self.0.floor_dist)(
-                self.0.ctx,
-                [from.x, from.y, from.z].as_ptr(),
-                [to.x, to.y, to.z].as_ptr(),
-            )
-        }
+        let flags = self.q.flags;
+        let mut ray = FloorRay(|b| floor_blocks(flags, b), 1e9);
+        let calc = [true, false, false];
+        unsafe { cxx_newton::cast_ray_rust(self.world, &mut ray, from, to, calc, false) };
+        ray.1
     }
     fn slab_hit(&mut self, at: Vector3f) -> bool {
-        // SAFETY: as above.
-        unsafe { (self.0.slab_hit)(self.0.ctx, [at.x, at.y, at.z].as_ptr()) }
+        self.hit(self.shapes[0], at)
     }
     fn clear(&mut self, crouch: bool, at: Vector3f) -> bool {
-        // SAFETY: as above.
-        unsafe { (self.0.clear)(self.0.ctx, crouch, [at.x, at.y, at.z].as_ptr()) }
+        let (i, mid) = if crouch { (2, 0.8) } else { (1, 1.225) };
+        !self.hit(self.shapes[i], v3(at.x, at.y + mid, at.z))
     }
 }
 
-type Sink = unsafe extern "C" fn(*mut c_void, *const u8, usize);
-
-/// # Safety
-/// `host` valid with working callbacks; `from`/`to` valid for 3 floats; sink accepts `ctx`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_so_grid_nav_path(
-    host: *const OhplSoGridHost,
-    from: *const f32,
-    to: *const f32,
+    world: usize,
+    skip_body: usize,
+    from: *const [f32; 3],
+    to: *const [f32; 3],
     max_expand: i32,
     ctx: *mut c_void,
-    sink: Sink,
+    sink: unsafe extern "C" fn(*mut c_void, *const u8, usize),
 ) {
-    // SAFETY: caller contract.
-    let (host, a, b) = unsafe {
-        (
-            &*host,
-            std::slice::from_raw_parts(from, 3),
-            std::slice::from_raw_parts(to, 3),
-        )
+    let ([ax, ay, az], [bx, by, bz]) = unsafe { (*from, *to) };
+    let flags = unsafe { ohpl_s9_collide_flag(b"+player".as_ptr(), 7) };
+    let shape = |(w, h)| unsafe { create_box_shape(world, &v3(w, h, w), std::ptr::null_mut()) };
+    let mut p = PhysProbe {
+        world,
+        book: unsafe { cxx_world::book(world) },
+        q: Query {
+            skip_body,
+            flags,
+            collide_character: false,
+            is_character: true,
+            skip_static: false,
+            min_push: 0,
+        },
+        shapes: [(0.3, 0.06), (0.5, 1.55), (0.5, 0.7)].map(shape),
     };
-    let out = grid_nav_path(
-        &mut CProbe(host),
-        v3(a[0], a[1], a[2]),
-        v3(b[0], b[1], b[2]),
-        max_expand,
-    );
-    // SAFETY: sink contract.
+    let out = grid_nav_path(&mut p, v3(ax, ay, az), v3(bx, by, bz), max_expand);
+    for i in [1, 2, 0] {
+        wreg::destroy_shape(p.book, p.shapes[i]);
+    }
     unsafe { sink(ctx, out.as_ptr(), out.len()) };
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn floor_ray_keeps_nearest_blocking_hit() {
+        let mut ray = FloorRay(|b| b != 2, 1e9);
+        for (b, d) in [(1, 5.0), (2, 1.0), (3, 3.0), (1, 4.0)] {
+            assert!(ray.hit(b, d, Vector3f::default()));
+        }
+        assert!(ray.before(2));
+        assert_eq!(ray.1, 3.0);
+    }
 
     struct Flat;
     impl Probe for Flat {

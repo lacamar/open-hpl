@@ -352,3 +352,16 @@ fn sound_stats_without_world_or_song_omits_their_keys() {
         "{out}"
     );
 }
+
+#[test]
+fn contact_text_lists_points_and_marks_inactive() {
+    let text = contact_text(
+        b"crate",
+        b"floor",
+        false,
+        &[(0.5, [0.0, 1.0, 0.0], [1.0, 2.0, 3.0])],
+    );
+    let want = "crate x floor (inactive)\n  depth 0.50000000000000000000 n 0.000000 : 1.000000 : 0.000000 at 1.000000 : 2.000000 : 3.000000\n";
+    assert_eq!(String::from_utf8_lossy(&text), want);
+    assert_eq!(contact_text(b"a", b"b", true, &[]), b"a x b\n");
+}

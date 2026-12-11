@@ -53,6 +53,7 @@ pub const WO_CD_COLLIDE: i32 = 37;
 pub const WO_CD_LEN: i32 = 38;
 pub const WO_CD_POINT: i32 = 39;
 pub const WO_CALLBACK: i32 = 40;
+pub const WO_CD_POS: i32 = 41;
 
 /// Argument/result block of one host op; the fields each op reads are listed in `RustPhysBook.h`.
 #[repr(C)]
@@ -538,4 +539,37 @@ pub unsafe fn shape_world_collision(
     ops.r(WO_CD_FREE, [cd, 0, 0, 0, 0, 0]);
     ops.r(WO_BV_FREE, [bv, 0, 0, 0, 0, 0]);
     collide
+}
+
+pub type Contact = (usize, Vec<(f32, [f32; 3], [f32; 3])>);
+
+pub fn shape_contacts(
+    book: u64,
+    body: usize,
+    shape: usize,
+    mtx: &Matrixf,
+    collides: impl Fn(usize) -> bool,
+) -> Vec<Contact> {
+    let Some(ops) = ops(book) else {
+        return Vec::new();
+    };
+    let m = mtx as *const Matrixf as usize;
+    let bv = ops.r(WO_BV_NEW, [ops.me, shape, m, 0, 0, 0]);
+    let cd = ops.r(WO_CD_NEW, [0; 6]);
+    let point = |code, k| ops.raw(code, [cd, k, 0, 0, 0, 0], 0.0, 0);
+    let mut out = Vec::new();
+    for other in (0..len(book, BODY)).map(|i| at(book, BODY, i)) {
+        if other != body
+            && collides(other)
+            && ops.r(WO_BV_INTERSECTS, [bv, other, 0, 0, 0, 0]) != 0
+            && ops.r(WO_CD_COLLIDE, [cd, ops.me, shape, m, other, 0]) != 0
+        {
+            let n = ops.r(WO_CD_LEN, [cd, 0, 0, 0, 0, 0]);
+            let pts = (0..n).map(|k| (point(WO_CD_POINT, k), point(WO_CD_POS, k).rv));
+            out.push((other, pts.map(|(a, p)| (a.rf, a.rv, p)).collect()));
+        }
+    }
+    ops.r(WO_CD_FREE, [cd, 0, 0, 0, 0, 0]);
+    ops.r(WO_BV_FREE, [bv, 0, 0, 0, 0, 0]);
+    out
 }

@@ -1373,3 +1373,54 @@ fn sound_stats(s: &Sound, resp: &mut Response) {
         resp.set_str(b"music_stream", &v);
     }
 }
+
+pub(crate) fn contact_text(
+    body: &[u8],
+    other: &[u8],
+    active: bool,
+    points: &[(f32, [f32; 3], [f32; 3])],
+) -> Vec<u8> {
+    let mut out = cat(&[body, b" x ", other, when(!active, b" (inactive)"), b"\n"]);
+    for &(d, n, p) in points {
+        out.extend(cat(&[b"  depth ", &float_str(d), b" n ", &vec3_str(n)]));
+        out.extend(cat(&[b" at ", &vec3_str(p), b"\n"]));
+    }
+    out
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn ohpl_so_body_contacts(
+    world: usize,
+    bodies: *const usize,
+    n: usize,
+    character: bool,
+    at: *const [f32; 3],
+    ctx: *mut c_void,
+    sink: Sink,
+) {
+    use crate::engine_api::body::Body as Pb;
+    let book = unsafe { crate::physics::cxx_world::book(world) };
+    let mut out = Vec::new();
+    for &b in unsafe { crate::ffi::slice(bodies, n) } {
+        let body = unsafe { Pb::from_entity(b) };
+        let mut m = body.local_matrix();
+        if let Some(&[x, y, z]) = unsafe { at.as_ref() } {
+            (m.m[0][3], m.m[1][3], m.m[2][3]) = (x, y, z);
+        }
+        let collides = |o| {
+            let s = unsafe { Pb::from_entity(o) }.state();
+            if character {
+                s.collide_character
+            } else {
+                s.collide
+            }
+        };
+        for (o, points) in
+            crate::physics::wreg::shape_contacts(book, b, body.state().shape, &m, collides)
+        {
+            let o = unsafe { Pb::from_entity(o) };
+            out.extend(contact_text(&body.name(), &o.name(), o.active(), &points));
+        }
+    }
+    unsafe { sink(ctx, out.as_ptr(), out.len()) };
+}
