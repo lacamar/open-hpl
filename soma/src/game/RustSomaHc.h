@@ -5,6 +5,7 @@
 #include <cstdint>
 
 typedef void (*OhplSoHcSink)(void *, const unsigned char *, size_t);
+typedef void (*OhplSoHcKeySink)(void *, const char *, const unsigned char *, size_t);
 typedef void (*OhplSoHcHitCb)(void *, float, const unsigned char *, size_t, const unsigned char *, size_t, float, int, int);
 typedef void (*OhplSoHcBodyCb)(void *, const unsigned char *, size_t, int, int, const float *, const float *);
 typedef void (*OhplSoHcPhysCb)(void *, const unsigned char *, size_t, int, float);
@@ -43,6 +44,15 @@ struct OhplSoTex
 	const float *pixels;
 };
 
+struct OhplSoSound
+{
+	void *handler;
+	void *music_stream;
+	float music_volume;
+	int now;
+	bool has_world;
+};
+
 struct OhplSoHc
 {
 	void *ctx;
@@ -62,6 +72,8 @@ struct OhplSoHc
 	void (*nav)(void *, bool, const float *, const float *, int, OhplSoHcSink, void *);
 	bool (*load_map)(void *, const unsigned char *, size_t, const float *, const unsigned char *, size_t, OhplSoHcSink, void *);
 	void (*load_report)(void *, OhplSoHcSink, void *);
+	void (*sound)(void *, OhplSoSound *, OhplSoHcKeySink, void *);
+	const unsigned char *(*sound_data_name)(void *, size_t *);
 };
 
 extern "C"

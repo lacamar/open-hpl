@@ -236,6 +236,10 @@ impl Handler {
             .map_or(std::ptr::null_mut(), |r| &raw mut **r)
     }
 
+    pub fn records(&self) -> impl Iterator<Item = &Rec> {
+        self.entries.iter().map(|r| &**r)
+    }
+
     pub fn recent(&self) -> &VecDeque<Vec<u8>> {
         &self.recent
     }

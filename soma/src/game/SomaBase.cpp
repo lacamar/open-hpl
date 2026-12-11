@@ -185,70 +185,6 @@ static void cSomaBase_HeadlessCmd_ImGuiCursor(void *apUserData, const cHeadlessR
 	pGui->SendMouseVirtualPosition(vPos, vRel);
 }
 
-static void cSomaBase_HeadlessCmd_SoundStats(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	std::map<tString, int> mapCount;
-	cSoundHandler *pSoundHandler = gpSomaBase->mpEngine->GetSound()->GetSoundHandler();
-	std::vector<cSoundEntry *> vEntries;
-	for (size_t i = 0; i < pSoundHandler->GetEntryNum(); ++i)
-		vEntries.push_back(pSoundHandler->GetEntryAt(i));
-	for (cSoundEntry *pEntry : vEntries)
-		mapCount[pEntry->GetName() + (ohpl_sndch_read(pEntry->GetChannel(), OhplSndCh_Looping) != 0 ? " (loop)" : "")]++;
-	tString sEntries;
-	for (auto &it : mapCount)
-		sEntries += cString::ToString(it.second) + " " + it.first + "\n";
-	cVector3f vListener = gpSomaBase->mpEngine->GetSound()->GetLowLevel()->GetListenerPosition();
-	tString sDetail;
-	for (cSoundEntry *pEntry : vEntries)
-	{
-		void *pCh = pEntry->GetChannel();
-		auto Rd = [pCh](int alWhat){ return (float)ohpl_sndch_read(pCh, alWhat); };
-		auto Vec = [&Rd](int alFirst){ return cVector3f(Rd(alFirst), Rd(alFirst + 1), Rd(alFirst + 2)); };
-		iSoundData *pData = static_cast<iSoundData*>(ohpl_sndch_data(pCh));
-		float fDist = Rd(OhplSndCh_Is3D) != 0 ? cMath::Vector3Dist(Rd(OhplSndCh_Relative) != 0 ? vListener + Vec(OhplSndCh_RelPos) : Vec(OhplSndCh_Pos), vListener) : 0;
-		sDetail += pEntry->GetName() + "|" + (pData ? pData->GetName() : "") + "|" + cString::ToString(pEntry->GetType()) + "|" +
-				   cString::ToString(Rd(OhplSndCh_Volume)) + "|" + cString::ToString(pEntry->GetVolumeMul()) + "|" + (Rd(OhplSndCh_Looping) != 0 ? "1" : "0") + "|" +
-				   (Rd(OhplSndCh_Is3D) != 0 ? "1" : "0") + "|" + cString::ToString(fDist) + "|" + cString::ToString(Rd(OhplSndCh_MinDist)) + "|" +
-				   cString::ToString(Rd(OhplSndCh_MaxDist)) + "|" + cString::ToString(Rd(OhplSndCh_Elapsed)) + "|" +
-				   cString::ToString(Rd(OhplSndCh_Total)) + "|" + (Rd(OhplSndCh_Paused) != 0 ? "1" : "0") + "\n";
-	}
-	aResp.Set("count", (int)vEntries.size());
-	aResp.Set("entries", sEntries);
-	aResp.Set("detail", sDetail);
-	tString sRecent;
-	for (size_t i = 0; i < pSoundHandler->GetRecentStartNum(); ++i)
-		sRecent += pSoundHandler->GetRecentStart(i) + "\n";
-	aResp.Set("recent", sRecent);
-	if (cWorld *pWorld = gpSomaBase->GetCurrentWorld())
-	{
-		std::map<tString, int> mapEnt;
-		cSoundEntityIterator it = pWorld->GetSoundEntityIterator();
-		while (it.HasNext())
-		{
-			cSoundEntity *p = it.Next();
-			mapEnt[p->GetName() + (p->IsStopped() ? " stopped" : " live") + (p->GetRemoveWhenOver() ? " rm" : " keep")]++;
-		}
-		tString sEnt;
-		for (auto &e : mapEnt)
-			sEnt += cString::ToString(e.second) + " " + e.first + "\n";
-		aResp.Set("entities", sEnt);
-	}
-	aResp.Set("now", (int)cPlatform::GetApplicationTime());
-	aResp.Set("listener", vListener.ToString());
-	aResp.Set("soundscape", cSomaSoundscape::Get()->Describe());
-	tString sEvents;
-	for (cSomaSoundInstance *pInst : cSomaSoundEvents::Get()->GetInstances())
-		sEvents += pInst->Describe() + "\n";
-	aResp.Set("events", sEvents);
-	cMusicHandler *pMusic = gpSomaBase->mpEngine->GetSound()->GetMusicHandler();
-	aResp.Set("music", pMusic->GetCurrentSongName());
-	aResp.Set("music_volume", pMusic->GetCurrentSongVolume());
-	if (cMusicEntry *pSong = pMusic->GetCurrentSong())
-		aResp.Set("music_stream", cString::ToString((float)ohpl_sndch_read(pSong->mpStream, OhplSndCh_Volume)) + " " + cString::ToString((float)ohpl_sndch_read(pSong->mpStream, OhplSndCh_Elapsed)) + "/" +
-									  cString::ToString((float)ohpl_sndch_read(pSong->mpStream, OhplSndCh_Total)) + (ohpl_sndch_read(pSong->mpStream, OhplSndCh_Playing) != 0 ? "" : " stopped") +
-									  (ohpl_sndch_read(pSong->mpStream, OhplSndCh_Paused) != 0 ? " paused" : ""));
-}
-
 static void cSomaBase_HeadlessCmd_BodyContacts(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
 {
 	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
@@ -894,8 +830,43 @@ static void HcLoadReport(void *, OhplSoHcSink apSink, void *apCtx)
 	HcEmit(apSink, apCtx, gsLoadReport);
 }
 
+static void HcSound(void *, OhplSoSound *apOut, OhplSoHcKeySink apSink, void *apCtx)
+{
+	auto Emit = [&](const char *apKey, const tString &asText) { apSink(apCtx, apKey, (const unsigned char *)asText.data(), asText.size()); };
+	cSound *pSound = gpSomaBase->mpEngine->GetSound();
+	apOut->handler = pSound->GetSoundHandler()->Rs();
+	apOut->now = (int)cPlatform::GetApplicationTime();
+	if (cWorld *pWorld = gpSomaBase->GetCurrentWorld())
+	{
+		apOut->has_world = true;
+		cSoundEntityIterator it = pWorld->GetSoundEntityIterator();
+		while (it.HasNext())
+		{
+			cSoundEntity *p = it.Next();
+			Emit("entity", p->GetName() + (p->IsStopped() ? " stopped" : " live") + (p->GetRemoveWhenOver() ? " rm" : " keep"));
+		}
+	}
+	Emit("soundscape", cSomaSoundscape::Get()->Describe());
+	tString sEvents;
+	for (cSomaSoundInstance *pInst : cSomaSoundEvents::Get()->GetInstances())
+		sEvents += pInst->Describe() + "\n";
+	Emit("events", sEvents);
+	cMusicHandler *pMusic = pSound->GetMusicHandler();
+	Emit("music", pMusic->GetCurrentSongName());
+	apOut->music_volume = pMusic->GetCurrentSongVolume();
+	if (cMusicEntry *pSong = pMusic->GetCurrentSong())
+		apOut->music_stream = pSong->mpStream;
+}
+
+static const unsigned char *HcSoundDataName(void *apData, size_t *apLen)
+{
+	const tString &sName = static_cast<iSoundData *>(apData)->GetName();
+	*apLen = sName.size();
+	return (const unsigned char *)sName.data();
+}
+
 static OhplSoHc gSomaHc = {NULL, HcCamera, HcCameraSet, [](void *) { return gpSomaBase->mpEngine->GetFPS(); }, HcPlayer, HcTexture, HcJson, HcSetLight,
-						   HcRenderSetting, HcRaycast, HcBodies, HcStubs, HcProfile, HcExec, HcNav, HcLoadMap, HcLoadReport};
+						   HcRenderSetting, HcRaycast, HcBodies, HcStubs, HcProfile, HcExec, HcNav, HcLoadMap, HcLoadReport, HcSound, HcSoundDataName};
 
 cSomaBase::cSomaBase()
 {
@@ -1001,7 +972,6 @@ bool cSomaBase::Init(const tString &asCommandline)
 		pCtrl->RegisterHandler("imgui_stats", cSomaBase_HeadlessCmd_ImGuiStats, this);
 		pCtrl->RegisterHandler("imgui_ops", cSomaBase_HeadlessCmd_ImGuiOps, this);
 		pCtrl->RegisterHandler("imgui_cursor", cSomaBase_HeadlessCmd_ImGuiCursor, this);
-		pCtrl->RegisterHandler("sound_stats", cSomaBase_HeadlessCmd_SoundStats, this);
 		pCtrl->RegisterHandler("body_contacts", cSomaBase_HeadlessCmd_BodyContacts, this);
 		pCtrl->RegisterHandler("translucents", cSomaBase_HeadlessCmd_Translucents, this);
 		pCtrl->RegisterHandler("uniforms", cSomaBase_HeadlessCmd_Uniforms, this);

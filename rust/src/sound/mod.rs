@@ -3,6 +3,7 @@
 //! objects stay C++ and are reached through the host tables in `channel` and `own`.
 
 mod channel;
+pub use channel::snapshot as channel_snapshot;
 pub mod entity_data;
 pub mod entry;
 pub mod music;

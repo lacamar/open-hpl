@@ -14,6 +14,17 @@ type BodyCb = unsafe extern "C" fn(*mut c_void, *const u8, usize, i32, i32, *con
 type PhysCb = unsafe extern "C" fn(*mut c_void, *const u8, usize, i32, f32);
 type StubCb = unsafe extern "C" fn(*mut c_void, i32, *const u8, usize);
 type ProfCb = unsafe extern "C" fn(*mut c_void, f64, i32, *const u8, usize);
+type KeySink = unsafe extern "C" fn(*mut c_void, *const u8, *const u8, usize);
+type DataName = unsafe extern "C" fn(*mut c_void, *mut usize) -> *const u8;
+
+#[repr(C)]
+pub struct OhplSoSound {
+    pub handler: *mut crate::sound::own::Handler,
+    pub music_stream: *mut c_void,
+    pub music_volume: f32,
+    pub now: i32,
+    pub has_world: bool,
+}
 
 #[repr(C)]
 pub struct OhplSoPlayer {
@@ -100,6 +111,8 @@ pub struct OhplSoHc {
         *mut c_void,
     ) -> bool,
     pub load_report: unsafe extern "C" fn(*mut c_void, Sink, *mut c_void),
+    pub sound: unsafe extern "C" fn(*mut c_void, *mut OhplSoSound, KeySink, *mut c_void),
+    pub sound_data_name: DataName,
 }
 
 pub struct Camera {
@@ -169,7 +182,32 @@ pub struct Exec {
     pub output: Vec<u8>,
 }
 
+pub type ChannelReads = [f32; 18];
+
+pub struct SoundRow {
+    pub name: Vec<u8>,
+    pub data: Vec<u8>,
+    pub entry_type: u32,
+    pub volume_mul: f32,
+    pub channel: ChannelReads,
+}
+
+#[derive(Default)]
+pub struct Sound {
+    pub rows: Vec<SoundRow>,
+    pub recent: Vec<u8>,
+    pub listener: [f32; 3],
+    pub entities: Option<Vec<Vec<u8>>>,
+    pub now: i32,
+    pub soundscape: Vec<u8>,
+    pub events: Vec<u8>,
+    pub music: Vec<u8>,
+    pub music_volume: f32,
+    pub music_stream: Option<ChannelReads>,
+}
+
 pub trait Host {
+    fn sound(&self) -> Sound;
     fn camera(&self) -> Option<Camera>;
     fn camera_set(&self, pos: Option<[f32; 3]>, pitch: Option<f32>, yaw: Option<f32>);
     fn fps(&self) -> f32;
@@ -278,6 +316,17 @@ unsafe extern "C" fn prof_row(ctx: *mut c_void, secs: f64, calls: i32, name: *co
     }
 }
 
+unsafe extern "C" fn sound_key(ctx: *mut c_void, key: *const u8, p: *const u8, n: usize) {
+    let s = unsafe { &mut *ctx.cast::<Sound>() };
+    let v = unsafe { crate::ffi::slice(p, n) }.to_vec();
+    match unsafe { std::ffi::CStr::from_ptr(key.cast()) }.to_bytes() {
+        b"entity" => s.entities.get_or_insert_with(Vec::new).push(v),
+        b"soundscape" => s.soundscape = v,
+        b"events" => s.events = v,
+        _ => s.music = v,
+    }
+}
+
 struct CHost<'a>(&'a OhplSoHc);
 
 impl CHost<'_> {
@@ -289,6 +338,45 @@ impl CHost<'_> {
 }
 
 impl Host for CHost<'_> {
+    fn sound(&self) -> Sound {
+        let mut s = Sound::default();
+        let mut st: OhplSoSound = unsafe { std::mem::zeroed() };
+        unsafe { (self.0.sound)(self.0.ctx, &raw mut st, sound_key, (&raw mut s).cast()) };
+        if st.has_world {
+            s.entities.get_or_insert_with(Vec::new);
+        }
+        s.now = st.now;
+        s.music_volume = st.music_volume;
+        s.music_stream = unsafe { crate::sound::channel_snapshot(st.music_stream) }.map(|c| c.0);
+        let Some(h) = (unsafe { st.handler.as_ref() }) else {
+            return s;
+        };
+        s.listener = h.listener().0;
+        s.recent = h.recent().iter().flat_map(|l| cat(&[l, b"\n"])).collect();
+        s.rows = h
+            .records()
+            .map(|r| {
+                let (channel, data) = unsafe { crate::sound::channel_snapshot(r.channel) }
+                    .unwrap_or(([0.0; 18], std::ptr::null_mut()));
+                let data = if data.is_null() {
+                    Vec::new()
+                } else {
+                    let mut n = 0;
+                    let p = unsafe { (self.0.sound_data_name)(data, &raw mut n) };
+                    unsafe { crate::ffi::slice(p, n) }.to_vec()
+                };
+                SoundRow {
+                    name: r.name.clone(),
+                    data,
+                    entry_type: r.state.entry_type,
+                    volume_mul: r.state.volume_mul,
+                    channel,
+                }
+            })
+            .collect();
+        s
+    }
+
     fn camera(&self) -> Option<Camera> {
         let mut v = [0.0f32; 6];
         unsafe { (self.0.camera)(self.0.ctx, v.as_mut_ptr()) }.then_some(Camera {
@@ -598,6 +686,7 @@ pub fn handle_with(h: &dyn Host, cmd: &[u8], req: &Request, resp: &mut Response)
         b"script_profile" => script_profile(h, req, resp),
         b"script_exec" => script_exec(h, req, resp),
         b"script_tick" => script_tick_cmd(req, resp),
+        b"sound_stats" => sound_stats(&h.sound(), resp),
         _ => return false,
     }
     true
@@ -1184,4 +1273,103 @@ fn script_tick_cmd(req: &Request, resp: &mut Response) {
     resp.set_str(b"step", &int_str(t.step));
     resp.set_str(b"output", &t.output);
     t.output.clear();
+}
+
+const CH_VOLUME: usize = 0;
+const CH_PLAYING: usize = 1;
+const CH_ELAPSED: usize = 3;
+const CH_TOTAL: usize = 4;
+const CH_PAUSED: usize = 6;
+const CH_LOOPING: usize = 7;
+const CH_IS_3D: usize = 8;
+const CH_RELATIVE: usize = 9;
+const CH_POS: usize = 10;
+const CH_REL_POS: usize = 13;
+const CH_MIN_DIST: usize = 16;
+const CH_MAX_DIST: usize = 17;
+
+fn flag_str(v: f32) -> Vec<u8> {
+    if v != 0.0 { b"1" } else { b"0" }.to_vec()
+}
+
+fn listener_dist(c: &ChannelReads, l: [f32; 3]) -> f32 {
+    let rel = c[CH_RELATIVE] != 0.0;
+    let at = |i| {
+        c.get(i + if rel { CH_REL_POS } else { CH_POS })
+            .copied()
+            .unwrap_or(0.0)
+    };
+    let d = l
+        .iter()
+        .enumerate()
+        .map(|(i, b)| if rel { b + at(i) } else { at(i) } - b);
+    if c[CH_IS_3D] == 0.0 {
+        0.0
+    } else {
+        d.map(|x| x * x).sum::<f32>().sqrt()
+    }
+}
+
+fn when(on: bool, s: &'static [u8]) -> &'static [u8] {
+    if on { s } else { b"" }
+}
+
+fn counted(keys: impl Iterator<Item = Vec<u8>>) -> Vec<u8> {
+    let mut counts = std::collections::BTreeMap::<Vec<u8>, i32>::new();
+    for k in keys {
+        *counts.entry(k).or_default() += 1;
+    }
+    let mut out = Vec::new();
+    for (k, n) in counts {
+        out.extend(cat(&[&int_str(n), b" ", &k, b"\n"]));
+    }
+    out
+}
+
+fn sound_stats(s: &Sound, resp: &mut Response) {
+    let looped = |r: &SoundRow| cat(&[&r.name, when(r.channel[CH_LOOPING] != 0.0, b" (loop)")]);
+    let mut detail = Vec::new();
+    for r in &s.rows {
+        let c = &r.channel;
+        let fields = [
+            r.name.clone(),
+            r.data.clone(),
+            r.entry_type.to_string().into_bytes(),
+            float_str(c[CH_VOLUME]),
+            float_str(r.volume_mul),
+            flag_str(c[CH_LOOPING]),
+            flag_str(c[CH_IS_3D]),
+            float_str(listener_dist(c, s.listener)),
+            float_str(c[CH_MIN_DIST]),
+            float_str(c[CH_MAX_DIST]),
+            float_str(c[CH_ELAPSED]),
+            float_str(c[CH_TOTAL]),
+            flag_str(c[CH_PAUSED]),
+        ];
+        detail.extend(fields.join(&b'|'));
+        detail.push(b'\n');
+    }
+    resp.set_int(b"count", s.rows.len() as i32);
+    resp.set_str(b"entries", &counted(s.rows.iter().map(looped)));
+    resp.set_str(b"detail", &detail);
+    resp.set_str(b"recent", &s.recent);
+    if let Some(e) = &s.entities {
+        resp.set_str(b"entities", &counted(e.iter().cloned()));
+    }
+    resp.set_int(b"now", s.now);
+    resp.set_str(b"listener", &vec3_str(s.listener));
+    resp.set_str(b"soundscape", &s.soundscape);
+    resp.set_str(b"events", &s.events);
+    resp.set_str(b"music", &s.music);
+    resp.set_float(b"music_volume", s.music_volume);
+    if let Some(c) = &s.music_stream {
+        let mut v = float_str(c[CH_VOLUME]);
+        v.push(b' ');
+        v.extend(float_str(c[CH_ELAPSED]));
+        v.push(b'/');
+        v.extend(float_str(c[CH_TOTAL]));
+        v.extend(when(c[CH_PLAYING] == 0.0, b" stopped"));
+        v.extend(when(c[CH_PAUSED] != 0.0, b" paused"));
+        resp.set_str(b"music_stream", &v);
+    }
 }

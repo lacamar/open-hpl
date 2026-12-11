@@ -18,9 +18,45 @@ struct Fake {
     stubs: Vec<(i32, Vec<u8>)>,
     nav: RefCell<Vec<bool>>,
     exec: RefCell<Vec<Vec<u8>>>,
+    silent: bool,
+}
+
+fn sound_row(name: &str, set: &[(usize, f32)]) -> SoundRow {
+    let mut channel = [0.0; 18];
+    for &(i, v) in set {
+        channel[i] = v;
+    }
+    SoundRow {
+        name: name.into(),
+        data: b"d.ogg".to_vec(),
+        entry_type: 4,
+        volume_mul: 0.5,
+        channel,
+    }
 }
 
 impl Host for Fake {
+    fn sound(&self) -> Sound {
+        if self.silent {
+            return Sound::default();
+        }
+        Sound {
+            rows: vec![
+                sound_row("w", &[(0, 0.25), (8, 1.0), (10, 5.0), (17, 9.0)]),
+                sound_row("r", &[(6, 1.0), (7, 1.0), (8, 1.0), (9, 1.0), (15, 2.0)]),
+                sound_row("w", &[]),
+            ],
+            recent: b"a\nb\n".to_vec(),
+            listener: [1.0, 0.0, 0.0],
+            entities: Some(vec![b"x".to_vec(), b"e".to_vec(), b"x".to_vec()]),
+            now: 7,
+            soundscape: b"sc".to_vec(),
+            events: b"ev\n".to_vec(),
+            music: b"m.ogg".to_vec(),
+            music_volume: 0.5,
+            music_stream: Some(sound_row("", &[(0, 1.0), (3, 0.5), (4, 2.0), (6, 1.0)]).channel),
+        }
+    }
     fn camera(&self) -> Option<Camera> {
         Some(Camera {
             pos: [1.0, 2.0, 3.0],
@@ -282,5 +318,37 @@ fn script_tick_runs_steps_and_stops_on_error() {
     assert_eq!(
         run(&h, "script_tick", &[]),
         r#"{"ok":true,"step":"1","output":"E\no"}"#
+    );
+}
+
+#[test]
+fn sound_stats_matches_the_cpp_fields() {
+    let out = run(&Fake::default(), "sound_stats", &[]).replace("0000000000000000", "");
+    let want = concat!(
+        r#"{"ok":true,"count":3,"entries":"1 r (loop)\n2 w\n","detail":""#,
+        r#"w|d.ogg|4|0.2500|0.5000|0|1|4.0000|0.0000|9.0000|0.0000|0.0000|0\n"#,
+        r#"r|d.ogg|4|0.0000|0.5000|1|1|2.0000|0.0000|0.0000|0.0000|0.0000|1\n"#,
+        r#"w|d.ogg|4|0.0000|0.5000|0|0|0.0000|0.0000|0.0000|0.0000|0.0000|0\n","recent":"a\nb\n","#,
+        r#""entities":"1 e\n2 x\n","now":7,"listener":"1.000000 : 0.000000 : 0.000000","#,
+        r#""soundscape":"sc","events":"ev\n","music":"m.ogg","music_volume":0.5,"#,
+        r#""music_stream":"1.0000 0.5000/2.0000 stopped paused"}"#
+    );
+    assert_eq!(out, want);
+}
+
+#[test]
+fn sound_stats_without_world_or_song_omits_their_keys() {
+    let quiet = Fake {
+        silent: true,
+        ..Fake::default()
+    };
+    let out = run(&quiet, "sound_stats", &[]);
+    assert!(
+        out.starts_with(r#"{"ok":true,"count":0,"entries":"","#),
+        "{out}"
+    );
+    assert!(
+        !out.contains("entities") && !out.contains("music_stream"),
+        "{out}"
     );
 }

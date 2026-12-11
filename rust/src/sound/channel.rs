@@ -66,6 +66,12 @@ impl<'a> CChannel<'a> {
     }
 }
 
+#[allow(clippy::missing_safety_doc)]
+pub unsafe fn snapshot(ch: *mut c_void) -> Option<([f32; 18], *mut c_void)> {
+    let c = unsafe { ch.cast::<OalChan>().as_ref() }?;
+    Some((std::array::from_fn(|i| c.read(i as i32) as f32), c.data))
+}
+
 /// One playing OpenAL source (`cOpenALSoundChannel`): the L5 channel plus the C++ `iSoundData`
 /// it plays, released through the host when the channel is freed.
 pub struct OalChan {
