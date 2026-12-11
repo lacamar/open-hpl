@@ -1152,8 +1152,10 @@ pub unsafe extern "C" fn ohpl_gs4_read_world(
 
 static EXE_STAMP: LazyLock<Vec<u8>> = LazyLock::new(super::shader_cache::exe_stamp);
 
-/// # Safety
-/// `src` points to `len` readable bytes (or `len` is 0); `out` is writable.
+#[allow(
+    clippy::missing_safety_doc,
+    reason = "src holds len bytes and out is writable"
+)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_gs4_hpsl_cached(
     src: *const u8,
