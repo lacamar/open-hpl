@@ -520,7 +520,7 @@ static void EngineOp(int alOp, const OhplGa9Arg *a, OhplGa9Ret *r)
 		break;
 	}
 	case eDbgOp_MapFile: OhplGa9RetS(r, pMap->GetFileName()); break;
-	case eDbgOp_BaseReset: gpBase->Reset(); break;
+	case eDbgOp_BaseReset: ohpl_lux_reset(); break;
 	case eDbgOp_DestroyUnused:
 		gpBase->mpEngine->GetResources()->GetSoundManager()->DestroyUnused(0);
 		gpBase->mpEngine->GetResources()->GetParticleManager()->DestroyUnused(0);

@@ -19,6 +19,7 @@
 
 #include "LuxSaveHandler.h"
 #include "RustLuxSave.h"
+#include "RustLuxBase.h"
 #include <vector>
 
 #include "LuxMapHandler.h"
@@ -224,7 +225,7 @@ long long LoadStep(SaveHost *h, long long alStep)
 		h->mpOldMap = pCurrentMap;
 		return pCurrentMap!=NULL;
 	case eOhplGa6HStep_DestroyWorldEntities:
-		gpBase->RunModuleMessage(eLuxUpdateableMessage_DestroyWorldEntities, pCurrentMap);
+		ohpl_lux_module_message(eLuxUpdateableMessage_DestroyWorldEntities, pCurrentMap);
 		break;
 	case eOhplGa6HStep_ResetModules:
 		gpBase->mpPlayer->Reset();
@@ -280,7 +281,7 @@ long long LoadStep(SaveHost *h, long long alStep)
 		break;
 	}
 	case eOhplGa6HStep_CreateWorldEntities:
-		gpBase->RunModuleMessage(eLuxUpdateableMessage_CreateWorldEntities, pCurrentMap);
+		ohpl_lux_module_message(eLuxUpdateableMessage_CreateWorldEntities, pCurrentMap);
 		break;
 	case eOhplGa6HStep_ApplySave:
 	{

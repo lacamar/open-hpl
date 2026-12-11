@@ -106,7 +106,6 @@ enum eOhplGa9Op
 enum
 {
 	eOhplGa9Tag_MainLang = 1, eOhplGa9Tag_MainExt = 2, eOhplGa9Tag_MainRenderer = 3, eOhplGa9Tag_MainColor = 4,
-	eOhplGa9Tag_InitFile = 1, eOhplGa9Tag_DefaultInit = 2,
 	eOhplGa9Tag_Error = 1,
 	eOhplGa9Tag_AppSaveFolder = 10, eOhplGa9Tag_AppUserCfg = 11, eOhplGa9Tag_AppUserKeys = 12, eOhplGa9Tag_AppMainCfg = 13,
 	eOhplGa9Tag_AppGameCfg = 14, eOhplGa9Tag_AppMenuCfg = 15, eOhplGa9Tag_AppPreMenuCfg = 16, eOhplGa9Tag_AppDemoCfg = 17,
@@ -175,7 +174,7 @@ enum eOhplGa13bOp
 	eOhplGa13bOp_Headless, eOhplGa13bOp_Flags, eOhplGa13bOp_StartPre, eOhplGa13bOp_StartMenu, eOhplGa13bOp_StartDirect,
 	eOhplGa13bOp_InitUserCfg, eOhplGa13bOp_LockInput, eOhplGa13bOp_RelativeMouse, eOhplGa13bOp_StartGame, eOhplGa13bOp_InitOver,
 	eOhplGa13bOp_ExitBegin, eOhplGa13bOp_SaveConfig, eOhplGa13bOp_ExitGame, eOhplGa13bOp_ModuleCount, eOhplGa13bOp_DeleteModule,
-	eOhplGa13bOp_ExitConfig, eOhplGa13bOp_ExitEnd,
+	eOhplGa13bOp_ExitConfig, eOhplGa13bOp_ExitEnd, eOhplGa13bOp_Run, eOhplGa13bOp_Reset, eOhplGa13bOp_ModuleMessage,
 	eOhplGa13bOp_EVars = 240, eOhplGa13bOp_ESound, eOhplGa13bOp_EStaticA, eOhplGa13bOp_EStaticSsao, eOhplGa13bOp_EGBuffer,
 	eOhplGa13bOp_EStaticMisc, eOhplGa13bOp_ECreate, eOhplGa13bOp_EVsync, eOhplGa13bOp_EGamma, eOhplGa13bOp_ELimitFps,
 	eOhplGa13bOp_EWaitFocus, eOhplGa13bOp_EMaterial, eOhplGa13bOp_EVolume, eOhplGa13bOp_EResources, eOhplGa13bOp_ESurface,
@@ -195,10 +194,14 @@ struct OhplA12bMainNums;
 
 extern "C"
 {
-	bool ohpl_ga13b_init(void *ctx, OhplGa9Call call);
 	bool ohpl_ga13b_init_engine(void *ctx, OhplGa9Call call, const OhplA12bMainNums *nums);
 	bool ohpl_ga13b_init_game(void *ctx, OhplGa9Call call);
-	void ohpl_ga13b_exit(void *ctx, OhplGa9Call call);
+	void ohpl_lux_boot_host(OhplGa9Call call);
+	bool ohpl_lux_init(const char *cmd, size_t n);
+	void ohpl_lux_exit(void);
+	void ohpl_lux_run(void);
+	void ohpl_lux_reset(void);
+	void ohpl_lux_module_message(int32_t msg, void *data);
 }
 
 extern "C"
@@ -206,7 +209,6 @@ extern "C"
 	void ohpl_ga9_ret_bytes(OhplGa9Ret *r, const unsigned char *p, size_t n);
 	void ohpl_ga9_ret_wide(OhplGa9Ret *r, const uint32_t *p, size_t n);
 
-	void ohpl_ga9_parse_cmdline(const unsigned char *cmd, size_t n, bool *out, OhplGa9Emit emit, void *ectx);
 	void ohpl_ga9_error_text(const uint32_t *msg, size_t n, OhplGa9Emit emit, void *ectx);
 	bool ohpl_ga9_init_app(void *ctx, OhplGa9Call call, const uint32_t *init_file, size_t init_n, const uint32_t *default_init, size_t default_n, OhplGa9Emit emit, void *ectx);
 	void ohpl_ga9_plan_paths(OhplGa9Str personal, OhplGa9Str config_home, OhplGa9Str state_home, OhplGa9Str save_folder, OhplGa9Str custom_story, bool headless, int32_t pid, OhplGa9Emit emit, void *ectx);

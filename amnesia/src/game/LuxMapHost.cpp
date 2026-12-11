@@ -25,6 +25,7 @@
 #include "LuxLoadScreenHandler.h"
 #include "LuxMainMenu.h"
 #include "LuxAchievementHandler.h"
+#include "RustLuxBase.h"
 
 void OhplA4bTick(cLuxMap *apMap);
 void OhplA5Tick(cLuxMap *apMap);
@@ -602,7 +603,7 @@ void OhplMapHostOp(int32_t alOp, OhplA13A *a)
 	{
 		static const eLuxUpdateableMessage vMsgs[4] = { eLuxUpdateableMessage_DestroyWorldEntities, eLuxUpdateableMessage_OnMapLeave,
 														eLuxUpdateableMessage_CreateWorldEntities, eLuxUpdateableMessage_OnMapEnter };
-		gpBase->RunModuleMessage(vMsgs[a->i[0] & 3], (cLuxMap*)a->p[0]);
+		ohpl_lux_module_message(vMsgs[a->i[0] & 3], (void*)a->p[0]);
 		break;
 	}
 	case kOp_VIEW:

@@ -303,6 +303,8 @@ static inline unsigned int GetFileCRC(const tWString& asFilePath, unsigned int a
 
 //-----------------------------------------------------------------------
 
+static void cLuxBase_BootCall(void *, uint32_t op, const OhplGa9Arg *a, size_t, OhplGa9Ret *r) { gpBase->BootCall(op, a, r); }
+
 cLuxBase::cLuxBase()
 {
 	///////////////////////////////
@@ -336,6 +338,8 @@ cLuxBase::cLuxBase()
 	// HARDMODE
 	mbHardMode = false;
 	mbAllowHardmode = false;
+
+	ohpl_lux_boot_host(cLuxBase_BootCall);
 }
 
 //-----------------------------------------------------------------------
@@ -458,16 +462,18 @@ static void cLuxBase_HeadlessCall(void *, uint32_t op, const OhplGa9Arg *a, size
 
 //-----------------------------------------------------------------------
 
-bool cLuxBase::Init(const tString &asCommandline)
+void cLuxBase::BootCall(uint32_t op, const OhplGa9Arg *a, OhplGa9Ret *r)
 {
-	auto call = [&](uint32_t op, const OhplGa9Arg *a, size_t, OhplGa9Ret *r)
 	{
 		switch(op)
 		{
 		case eOhplGa13bOp_InitBegin: OhplA13bLog("init begin"); break;
 		case eOhplGa13bOp_StepParse:
 			OhplA13bLog("step ParseCommandLine");
-			r->i = ParseCommandLine(asCommandline);
+			msInitConfigFile = OhplGa9GetW(a[0]);
+			msDefaultInitConfigFile = OhplGa9GetW(a[1]);
+			if(a[2].i) mbPTestActivated = true;
+			if(a[3].i) mbHardMode = true;
 			break;
 		case eOhplGa13bOp_StepApp:
 			OhplA13bLog("step InitApp");
@@ -572,19 +578,6 @@ bool cLuxBase::Init(const tString &asCommandline)
 			OhplA13bLog("step InitOver");
 			InitOver();
 			break;
-		}
-	};
-	return ohpl_ga13b_init(&call, OhplGa9CallOf<decltype(call)>::Fn());
-}
-
-//-----------------------------------------------------------------------
-
-void cLuxBase::Exit()
-{
-	auto call = [&](uint32_t op, const OhplGa9Arg *a, size_t, OhplGa9Ret *r)
-	{
-		switch(op)
-		{
 		case eOhplGa13bOp_ExitBegin:
 			OhplA13bLog("exit begin saveAtExit=%d", (int)mbSaveConfigAtExit);
 			r->i = mbSaveConfigAtExit ? eOhplGa13bFlag_SaveAtExit : 0;
@@ -605,32 +598,10 @@ void cLuxBase::Exit()
 			ExitConfig();
 			break;
 		case eOhplGa13bOp_ExitEnd: OhplA13bLog("exit end"); break;
+		case eOhplGa13bOp_Run: mpEngine->Run(); break;
+		case eOhplGa13bOp_Reset: mpEngine->GetUpdater()->BroadcastMessageToAll(eUpdateableMessage_Reset); break;
+		case eOhplGa13bOp_ModuleMessage: mvModules[a[0].i]->LuxRunMessage((eLuxUpdateableMessage)a[1].i, (void*)a[2].p); break;
 		}
-	};
-	ohpl_ga13b_exit(&call, OhplGa9CallOf<decltype(call)>::Fn());
-}
-
-//-----------------------------------------------------------------------
-
-void cLuxBase::Run()
-{
-	mpEngine->Run();
-}
-
-void cLuxBase::Reset()
-{
-	mpEngine->GetUpdater()->BroadcastMessageToAll(eUpdateableMessage_Reset);
-}
-
-//-----------------------------------------------------------------------
-
-void cLuxBase::RunModuleMessage(eLuxUpdateableMessage aMessage, void * apData)
-{
-	for(size_t i=0; i<mvModules.size(); ++i)
-	{
-		iLuxUpdateable *pModule = mvModules[i];
-
-		pModule->LuxRunMessage(aMessage, apData);
 	}
 }
 
@@ -691,7 +662,7 @@ bool cLuxBase::StartGame(const tString& asFile, const tString& asFolder, const t
 	
 	///////////////////
 	//Send message that game has been started.
-	RunModuleMessage(eLuxUpdateableMessage_OnGameStart, NULL);
+	ohpl_lux_module_message(eLuxUpdateableMessage_OnGameStart, NULL);
 
 	return true;
 }
@@ -713,24 +684,6 @@ bool cLuxBase::StartCustomStory()
 //////////////////////////////////////////////////////////////////////////
 
 //#define LOG_CRC 0
-
-//-----------------------------------------------------------------------
-
-bool cLuxBase::ParseCommandLine(const tString &asCommandline)
-{
-	bool vFlags[2] = {false, false};
-	auto emit = [&](uint32_t tag, const void *p, size_t n)
-	{
-		if(tag == eOhplGa9Tag_InitFile) msInitConfigFile = OhplGa9EmitW(p, n);
-		else if(tag == eOhplGa9Tag_DefaultInit) msDefaultInitConfigFile = OhplGa9EmitW(p, n);
-	};
-	ohpl_ga9_parse_cmdline((const unsigned char*)asCommandline.data(), asCommandline.size(), vFlags, OhplGa9EmitOf<decltype(emit)>::Fn(), &emit);
-
-	if(vFlags[0]) mbPTestActivated = true;
-	if(vFlags[1]) mbHardMode = true;
-
-	return true;
-}
 
 //-----------------------------------------------------------------------
 
@@ -1039,7 +992,7 @@ bool cLuxBase::InitUserConfig()
 
 	/////////////////////////
 	//Let all modules load user config.
-	RunModuleMessage(eLuxUpdateableMessage_LoadUserConfig);
+	ohpl_lux_module_message(eLuxUpdateableMessage_LoadUserConfig, NULL);
 
 	return true;
 }	
@@ -1066,8 +1019,8 @@ void cLuxBase::SaveConfig()
 
 	//////////////////////////////////
 	//Make other modules save too!
-	RunModuleMessage(eLuxUpdateableMessage_SaveMainConfig);
-	if(mpUserConfig) RunModuleMessage(eLuxUpdateableMessage_SaveUserConfig);
+	ohpl_lux_module_message(eLuxUpdateableMessage_SaveMainConfig, NULL);
+	if(mpUserConfig) ohpl_lux_module_message(eLuxUpdateableMessage_SaveUserConfig, NULL);
 
 	/////////////////////
 	// Main variables
@@ -1397,13 +1350,13 @@ bool cLuxBase::InitGame()
 			if(a[0].i == 0)
 			{
 				OhplA13bLog("message LoadFonts");
-				RunModuleMessage(eLuxUpdateableMessage_LoadFonts);
+				ohpl_lux_module_message(eLuxUpdateableMessage_LoadFonts, NULL);
 			}
 			else
 			{
 				// LoadMainConfig for game modules, couldn't be run before
 				OhplA13bLog("message LoadMainConfig");
-				RunModuleMessage(eLuxUpdateableMessage_LoadMainConfig);
+				ohpl_lux_module_message(eLuxUpdateableMessage_LoadMainConfig, NULL);
 			}
 			break;
 		}

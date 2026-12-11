@@ -38,6 +38,8 @@ class cLuxDebugHandler;
 class cLuxSaveHandler;
 class cLuxScriptHandler;
 class cLuxHelpFuncs;
+struct OhplGa9Arg;
+struct OhplGa9Ret;
 class cLuxEffectRenderer;
 class cLuxMusicHandler;
 class cLuxMessageHandler;
@@ -132,14 +134,7 @@ public:
 	cLuxBase();
 	~cLuxBase();
 
-    bool Init(const tString &asCommandline);
-	void Exit();
-
-	void Run();
-
-	void Reset();
-
-	void RunModuleMessage(eLuxUpdateableMessage aMessage, void * apData=NULL);
+	void BootCall(uint32_t op, const OhplGa9Arg *a, OhplGa9Ret *r);
 
 	bool StartGame(const tString& asFile, const tString& asFolder, const tString& asStartPos);
 	bool StartCustomStory();
@@ -157,8 +152,6 @@ public:
 	void SetCustomStory(cLuxCustomStorySettings* apCustomStory);
 
 //private:
-	bool ParseCommandLine(const tString &asCommandline);
-
 	bool InitApp();
 	bool CheckFeatureSupport();
 

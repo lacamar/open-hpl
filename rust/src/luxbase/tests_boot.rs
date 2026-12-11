@@ -14,6 +14,12 @@ struct Fake {
     flags: i64,
     fail_step: u32,
     module_count: i64,
+    seen: RefCell<Vec<String>>,
+}
+
+fn wtext(a: &Arg) -> String {
+    let w = unsafe { std::slice::from_raw_parts(a.p.cast::<u32>(), a.n) };
+    w.iter().filter_map(|&c| char::from_u32(c)).collect()
 }
 
 fn text(a: &Arg) -> String {
@@ -51,6 +57,17 @@ unsafe extern "C" fn fake_call(ctx: *mut c_void, op: u32, a: *const Arg, n: usiz
         }
         bop::FLAGS | bop::EXIT_BEGIN => r.i = fake.flags,
         bop::MODULE_COUNT => r.i = fake.module_count,
+        bop::STEP_PARSE => fake.seen.borrow_mut().push(format!(
+            "{} {} {} {}",
+            wtext(&a[0]),
+            wtext(&a[1]),
+            a[2].i,
+            a[3].i
+        )),
+        bop::MODULE_MESSAGE => fake
+            .seen
+            .borrow_mut()
+            .push(format!("{} {} {:?}", a[0].i, a[1].i, a[2].p)),
         bop::G_ACHIEVEMENTS => r.i = 1,
         bop::G_MODULE => fake.modules.borrow_mut().push((a[0].i, text(&a[1]))),
         bop::G_LOADER => fake.loaders.borrow_mut().push((a[0].i, text(&a[2]))),
@@ -74,7 +91,7 @@ fn run_init(flags: i64) -> Vec<u32> {
         flags,
         ..Fake::default()
     };
-    assert!(init(host(&f)));
+    assert!(init(host(&f), b""));
     f.ops.take()
 }
 
@@ -126,7 +143,6 @@ fn start_modes() {
 #[test]
 fn init_stops_at_the_failed_step() {
     for step in [
-        bop::STEP_PARSE,
         bop::STEP_APP,
         bop::STEP_MAIN_CONFIG,
         bop::SERIAL,
@@ -139,7 +155,7 @@ fn init_stops_at_the_failed_step() {
             fail_step: step,
             ..Fake::default()
         };
-        assert!(!init(host(&f)));
+        assert!(!init(host(&f), b""));
         assert_eq!(f.ops.borrow().last(), Some(&step));
     }
 }
@@ -323,4 +339,33 @@ fn achievements_follow_the_default_modules() {
     assert!(at(bop::G_ACHIEVEMENTS) < at(bop::G_ACHIEVEMENTS_END));
     assert_eq!(ops.iter().filter(|o| **o == bop::G_ACHIEVEMENT).count(), 18);
     assert_eq!(tail(&ops, 2), [bop::G_MESSAGE, bop::G_MESSAGE]);
+}
+
+#[test]
+fn init_hands_the_parsed_command_line_to_the_host() {
+    let def = "config/main_init.cfg";
+    for (cmd, want) in [
+        (&b"hardmode"[..], format!("{def} {def} 0 1")),
+        (b"", format!("{def} {def} 0 0")),
+        (b"my.cfg", format!("my.cfg {def} 0 0")),
+    ] {
+        let f = Fake::default();
+        init(host(&f), cmd);
+        assert_eq!(f.seen.borrow()[0], want);
+    }
+    let f = Fake::default();
+    init(host(&f), b"ptest");
+    assert!(f.seen.borrow()[0].ends_with(&format!(" {def} 1 0")));
+}
+
+#[test]
+fn module_message_reaches_every_module_in_order() {
+    let f = Fake {
+        module_count: 3,
+        ..Fake::default()
+    };
+    let data = [0u8; 1];
+    module_message(host(&f), 10, data.as_ptr());
+    let p = data.as_ptr();
+    assert_eq!(f.seen.take(), [0, 1, 2].map(|i| format!("{i} 10 {p:?}")));
 }

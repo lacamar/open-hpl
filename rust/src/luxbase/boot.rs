@@ -4,8 +4,9 @@
 
 use super::base::{self, StartMode};
 use super::cfg::Cfg;
-use super::ffi::{CfgHost, Host, MainNums, af, ai, astr};
+use super::ffi::{Arg, Call, CfgHost, Host, MainNums, af, ai, astr, aw};
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub mod bop {
     pub const INIT_BEGIN: u32 = 200;
@@ -35,6 +36,9 @@ pub mod bop {
     pub const DELETE_MODULE: u32 = 224;
     pub const EXIT_CONFIG: u32 = 225;
     pub const EXIT_END: u32 = 226;
+    pub const RUN: u32 = 227;
+    pub const RESET: u32 = 228;
+    pub const MODULE_MESSAGE: u32 = 229;
 
     pub const E_VARS: u32 = 240;
     pub const E_SOUND: u32 = 241;
@@ -176,9 +180,19 @@ fn b(v: bool) -> i64 {
 }
 
 /// `Init`.
-pub(super) fn init(h: Host) -> bool {
+pub(super) fn init(h: Host, cmd: &[u8]) -> bool {
     h.go(bop::INIT_BEGIN, &[]);
-    for step in [bop::STEP_PARSE, bop::STEP_APP, bop::STEP_MAIN_CONFIG] {
+    let c = base::parse_command_line(cmd);
+    h.go(
+        bop::STEP_PARSE,
+        &[
+            aw(&c.init_file),
+            aw(&c.default_init),
+            ai(b(c.ptest)),
+            ai(b(c.hard_mode)),
+        ],
+    );
+    for step in [bop::STEP_APP, bop::STEP_MAIN_CONFIG] {
         if !h.b(step, &[]) {
             return false;
         }
@@ -363,14 +377,64 @@ pub(super) fn exit(h: Host) {
     h.go(bop::EXIT_END, &[]);
 }
 
-type Ctx = *mut c_void;
-
-/// # Safety
-/// `ctx`/`call` as in the `ffi` module docs; every `bop` op is handled.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga13b_init(ctx: Ctx, call: super::ffi::Call) -> bool {
-    init(Host { ctx, call })
+pub(super) fn module_message(h: Host, msg: i64, data: *const u8) {
+    for i in 0..h.i(bop::MODULE_COUNT, &[]) {
+        h.go(
+            bop::MODULE_MESSAGE,
+            &[ai(i), ai(msg), Arg { p: data, ..ai(0) }],
+        );
+    }
 }
+
+static BOOT_CALL: AtomicUsize = AtomicUsize::new(0);
+
+fn boot_host() -> Option<Host> {
+    let raw = BOOT_CALL.load(Ordering::Acquire);
+    (raw != 0).then(|| Host {
+        ctx: std::ptr::null_mut(),
+        call: unsafe { std::mem::transmute::<usize, Call>(raw) },
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_lux_boot_host(call: Option<Call>) {
+    BOOT_CALL.store(call.map_or(0, |c| c as usize), Ordering::Release);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_lux_init(cmd: *const u8, n: usize) -> bool {
+    boot_host().is_some_and(|h| init(h, crate::luxmap::mhost::slice_of(cmd, n)))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_lux_exit() {
+    if let Some(h) = boot_host() {
+        exit(h);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_lux_run() {
+    if let Some(h) = boot_host() {
+        h.go(bop::RUN, &[]);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_lux_reset() {
+    if let Some(h) = boot_host() {
+        h.go(bop::RESET, &[]);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_lux_module_message(msg: i32, data: *mut c_void) {
+    if let Some(h) = boot_host() {
+        module_message(h, i64::from(msg), data.cast());
+    }
+}
+
+type Ctx = *mut c_void;
 
 /// # Safety
 /// As `ohpl_ga13b_init`; `nums` is the live config handler's numbers (or null).
@@ -389,11 +453,4 @@ pub unsafe extern "C" fn ohpl_ga13b_init_engine(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_ga13b_init_game(ctx: Ctx, call: super::ffi::Call) -> bool {
     init_game(Host { ctx, call })
-}
-
-/// # Safety
-/// As `ohpl_ga13b_init`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga13b_exit(ctx: Ctx, call: super::ffi::Call) {
-    exit(Host { ctx, call });
 }

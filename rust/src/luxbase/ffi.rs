@@ -618,34 +618,6 @@ impl config::SaveEnv for SaveHost {
     }
 }
 
-pub const T_INIT_FILE: u32 = 1;
-pub const T_DEFAULT_INIT: u32 = 2;
-
-/// # Safety
-/// `cmd` is `n` bytes; `emit` accepts `ectx`; `out` is `[ptest, hardmode]` writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga9_parse_cmdline(
-    cmd: *const u8,
-    n: usize,
-    out: *mut bool,
-    emit: Emit,
-    ectx: Ctx,
-) {
-    let c = base::parse_command_line(units(cmd, n));
-    let o = Out { emit, ctx: ectx };
-    o.wide(T_INIT_FILE, &c.init_file);
-    o.wide(T_DEFAULT_INIT, &c.default_init);
-    // SAFETY: `out` holds two bools per the contract.
-    unsafe {
-        if let Some(p) = out.as_mut() {
-            *p = c.ptest;
-        }
-        if let Some(p) = out.add(1).as_mut() {
-            *p = c.hard_mode;
-        }
-    }
-}
-
 /// # Safety
 /// `msg` is `n` wide units; `emit` accepts `ectx`.
 #[unsafe(no_mangle)]

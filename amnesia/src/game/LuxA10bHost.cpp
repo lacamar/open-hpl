@@ -7,6 +7,7 @@
 #include "LuxHelpFuncs.h"
 #include "LuxConfigHandler.h"
 #include "LuxDebugHandler.h"
+#include "RustLuxBase.h"
 
 #include <cstring>
 #include <exception>
@@ -229,7 +230,7 @@ static void HostOp(cOhplA10bShell *s, OhplA10bCall *c)
 	case kOhplA10b_BASE_CREATE_PROFILE: gpBase->CreateProfile(gpBase->msDefaultProfileName); break;
 	case kOhplA10b_BASE_SET_PROFILE: gpBase->SetProfile(gpBase->msDefaultProfileName); break;
 	case kOhplA10b_BASE_INIT_USER_CONFIG: c->u[0] = gpBase->InitUserConfig(); break;
-	case kOhplA10b_BASE_EXIT: gpBase->Exit(); break;
+	case kOhplA10b_BASE_EXIT: ohpl_lux_exit(); break;
 	case kOhplA10b_BASE_START_GAME: gpBase->StartGame("", "", ""); break;
 	case kOhplA10b_HELP_SET: SetP(c, gpBase->mpHelpFuncs->GetSet()); break;
 	case kOhplA10b_DRAW_SET_TO_SCREEN: gpBase->mpHelpFuncs->DrawSetToScreen(); break;

@@ -46,10 +46,10 @@ int hplMain(const tString &asCommandline)
 	gpBase = hplNew( cLuxBase, ());
 
 	//Init and run if all okay
-	if(gpBase->Init(asCommandline))
+	if(ohpl_lux_init(asCommandline.data(), asCommandline.size()))
 	{
-		gpBase->Run();
-		gpBase->Exit();
+		ohpl_lux_run();
+		ohpl_lux_exit();
 	}
 	//Error occurred
 	else
