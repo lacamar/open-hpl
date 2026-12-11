@@ -470,7 +470,10 @@ namespace hpl {
 		case OhplH4Finish_BuildShapeBodies: BuildShapeBodies(); break;
 		case OhplH4Finish_CombineStaticMeshes: CombineStaticMeshes(); mvCombineCandidates.clear(); break;
 		case OhplH4Finish_ObjectDone: ObjectDone(); break;
-		case OhplH4Finish_CompileWorld: mpCurrentWorld->Compile(true); break;
+		case OhplH4Finish_CompileWorld:
+			mpCurrentWorld->Compile(true);
+			mvCombineCandidates.clear();
+			break;
 		}
 	}
 

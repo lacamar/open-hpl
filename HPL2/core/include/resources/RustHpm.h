@@ -43,6 +43,7 @@ struct OhplHpmVt
 	void (*detail_entity)(void*, const char*, const char*, void*, const hpl::cMatrixf*);
 	void (*finish_step)(void*, uint32_t);
 };
+static_assert(sizeof(OhplHpmVt) == 22 * sizeof(void*) && offsetof(OhplHpmVt, create_mesh) == 18 * sizeof(void*));
 
 extern "C" {
 	void ohpl_hpm_parse(const OhplHpmVt* vt, const wchar_t* base, size_t n);

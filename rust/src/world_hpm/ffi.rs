@@ -50,6 +50,11 @@ pub struct Vt {
     finish_step: unsafe extern "C" fn(*mut c_void, FinishStep),
 }
 
+const _: () = assert!(
+    size_of::<Vt>() == 22 * size_of::<usize>()
+        && std::mem::offset_of!(Vt, create_mesh) == 18 * size_of::<usize>()
+);
+
 struct VtBuilder<'a> {
     vt: &'a Vt,
     env: HpmEnv,
@@ -267,11 +272,11 @@ pub unsafe extern "C" fn ohpl_hpm_parse(vt: *const Vt, base: *const u32, n: usiz
         report: Report::default(),
     };
     parse_map(&mut b, base);
+    std::mem::take(&mut b.report).publish();
     drive::finish(
         &mut b,
         std::env::var_os("OPENHPL_NO_MESH_COMBINE").is_some(),
     );
-    b.report.publish();
 }
 
 fn walk(el: &El, s: &TreeSink) {
