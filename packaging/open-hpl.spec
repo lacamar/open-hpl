@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.56
+Version:        1.4.57
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,13 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.57-1
+- GatherTimers/ApplyTimers ported to rust/src/somasave/timers.rs
+- ohpl_s5_ts_timer_at/fader_at/clear/push_timer/push_fader retired
+- C++ hosts pass explicitly upcast scriptable addresses
+- fader bytes keep the 32-byte layout with zero padding
+- tests for the layout and for moving timers between tables
+
 * Thu Dec 10 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.56-1
 - Headless command table, request parsing and replies moved to Rust (h22_hc game handlers + luxbase di
 - C++ in LuxBase.cpp/AmfpBase.cpp reduced to a stateless engine-op host registered by ohpl_ga9_headles
