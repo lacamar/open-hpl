@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.57
+Version:        1.4.58
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.58-1
+- S6-a: CachedTranspileHpslToGlsl in Rust (somasave::shader_cache)
+- removed the added safety doc comment and used a clippy allow attribute in its place
+- lint and tests pass
+
 * Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.57-1
 - GatherTimers/ApplyTimers ported to rust/src/somasave/timers.rs
 - ohpl_s5_ts_timer_at/fader_at/clear/push_timer/push_fader retired
