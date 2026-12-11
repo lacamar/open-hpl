@@ -10,6 +10,7 @@ pub mod header;
 pub mod names;
 pub mod rec;
 pub mod script;
+pub mod shader_cache;
 #[cfg(test)]
 mod tests;
 mod timers;

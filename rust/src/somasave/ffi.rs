@@ -1149,3 +1149,27 @@ pub unsafe extern "C" fn ohpl_gs4_read_world(
     i.p = r.p;
     i.ok = r.ok;
 }
+
+static EXE_STAMP: LazyLock<Vec<u8>> = LazyLock::new(super::shader_cache::exe_stamp);
+
+/// # Safety
+/// `src` points to `len` readable bytes (or `len` is 0); `out` is writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_gs4_hpsl_cached(
+    src: *const u8,
+    len: usize,
+    shader_type: i32,
+    out: *mut crate::ffi::OhplBytes,
+) -> bool {
+    let src = bytes(src, len);
+    let name = format!("hpsl/{}", super::shader_cache::key(src, shader_type));
+    let path =
+        crate::resources::h4_ffi::cache_path(&fs::to_wide(name.as_bytes()), &fs::to_wide(b"glsl"));
+    let path = std::path::PathBuf::from(OsStr::from_bytes(&crate::system::ser_file::narrow(&path)));
+    let result = super::shader_cache::cached(&path, &EXE_STAMP, || {
+        crate::hpsl::transpile(src, crate::hpsl::ShaderType::from_raw(shader_type))
+    });
+    let ok = result.is_ok();
+    unsafe { out.write(result.unwrap_or_else(|e| e).into()) };
+    ok
+}

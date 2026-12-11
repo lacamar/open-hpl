@@ -168,15 +168,20 @@ cxx! { res;
     "_ZN3hpl10cResources15GetFileSearcherEv" file_searcher[this, r]() -> *mut c_void => val_member(this, FILE_SEARCHER);
 }
 
-unsafe extern "C" fn cache_file(file: *const CxxStr, ext: *const CxxStr, out: *mut u8) -> *mut u8 {
+pub fn cache_path(file: &[u32], ext: &[u32]) -> Vec<u32> {
     let home = fs::to_wide(&special_path(&SystemEnv, Kind::CacheHome).unwrap_or_default());
-    let (path, dirs) = unsafe { resmgr::cache_file(&home, CxxStr::wide(file), CxxStr::wide(ext)) };
+    let (path, dirs) = resmgr::cache_file(&home, file, ext);
     for d in dirs {
         let dir = narrow(path.get(..d).unwrap_or_default());
         if !fs::folder_exists(&dir) {
             fs::create_folder(&dir);
         }
     }
+    path
+}
+
+unsafe extern "C" fn cache_file(file: *const CxxStr, ext: *const CxxStr, out: *mut u8) -> *mut u8 {
+    let path = unsafe { cache_path(CxxStr::wide(file), CxxStr::wide(ext)) };
     unsafe { wstring_init(out, path.as_ptr(), path.len(), &0u8) };
     out
 }

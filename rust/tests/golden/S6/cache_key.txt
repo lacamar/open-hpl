@@ -1,0 +1,15 @@
+K 0||4d25767f9dce13f5
+K 0|void main(){}|d3ebc819453b771f
+K 0|@ifdef X\nfloat4 a;\n@endif|d5fd886945674a6d
+K 0|uniform sampler2D s;|60e3988d8ff6d04d
+K 1||ad2aca7747985764
+K 1|void main(){}|cc47ea934ff49404
+K 1|@ifdef X\nfloat4 a;\n@endif|41c0c5576841c176
+K 1|uniform sampler2D s;|58486157088b1efc
+K 2||8d1ace904a398d17
+K 2|void main(){}|151b2f085d05852d
+K 2|@ifdef X\nfloat4 a;\n@endif|a664ec72d861200f
+K 2|uniform sampler2D s;|4e851f4eda823b1b
+S 0 0 0|9354609568656401157
+S 1234567 1765432100 123456789|268914102547590254
+S 42 -1 999999999|9628171861543942128
