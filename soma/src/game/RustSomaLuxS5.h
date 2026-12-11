@@ -6,15 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 
-struct OhplS5Timer
-{
-	uint64_t id;
-	float length, time_left;
-	bool repeat, paused;
-};
-
-static_assert(sizeof(OhplS5Timer) == 24);
-
 struct OhplS5Io
 {
 	void *p[2];
@@ -58,7 +49,6 @@ enum OhplS5cSc : int32_t
 	kOhplS5cSc_ANALOG, kOhplS5cSc_MAP_MESSAGE, kOhplS5cSc_MESSAGE, kOhplS5cSc_CALL_OBJECT,
 };
 
-struct OhplGs3Fader;
 
 extern "C" {
 	// scriptable timers and faders: one Rust table per object address
@@ -67,12 +57,7 @@ extern "C" {
 	bool ohpl_s5_ts_idle(void *self);
 	void ohpl_s5_ts_update(void *self, float dt, void (*due)(void *ctx, uint64_t id, const unsigned char *func, size_t n), void *ctx);
 	void ohpl_s5_ts_describe(void *self, void (*sink)(void *ctx, const unsigned char *s, size_t n), void *ctx);
-	bool ohpl_s5_ts_timer_at(void *self, size_t i, OhplS5Timer *out, void (*sink)(void *ctx, const unsigned char *s, size_t n), void *ctx);
-	bool ohpl_s5_ts_fader_at(void *self, size_t i, OhplGs3Fader *out);
-	void ohpl_s5_ts_clear(void *self);
 	float ohpl_s5_ts_op(void *self, unsigned op, uint64_t id, float f0, float f1, int i0, unsigned flags, const unsigned char *func, size_t n);
-	void ohpl_s5_ts_push_timer(void *self, uint64_t id, float length, float time_left, bool repeat, bool paused, const unsigned char *func, size_t n);
-	void ohpl_s5_ts_push_fader(void *self, const OhplGs3Fader *f);
 	void ohpl_s5_register_timer_natives(void *engine, const char *type);
 
 	// input handler

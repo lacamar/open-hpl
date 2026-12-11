@@ -355,8 +355,9 @@ struct OhplGs4WriteHost
 	void (*entity_script)(void *, size_t, OhplGs4Out *);
 	void (*entity_tail)(void *, size_t, OhplGs4EntityTail *);
 	void (*other_key)(void *, size_t, OhplGs4Str *);
-	void (*other_timers)(void *, size_t, OhplGs4Timers *);
+	size_t (*other_scriptable)(void *, size_t);
 	void (*other_script)(void *, size_t, OhplGs4Out *);
+	size_t (*entity_scriptable)(void *, size_t);
 };
 
 struct OhplGs4HeaderOut
@@ -392,7 +393,7 @@ struct OhplGs4ReadHost
 	void (*entity_tail)(void *, size_t, const OhplGs4EntityHead *, const OhplGs4EntityTail *);
 	void (*entities_done)(void *, const OhplGs4Str *, size_t);
 	void (*others)(void *, void *, void (*)(void *, OhplGs4Str, size_t, bool));
-	void (*other_timers)(void *, size_t, const OhplGs4Timers *);
+	size_t (*entity_scriptable)(void *, size_t);
 	void (*other_reset)(void *, size_t);
 	size_t (*other_script)(void *, size_t);
 	void (*light)(void *, const OhplGs4Light *);

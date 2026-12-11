@@ -8,13 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 
-struct OhplGs3Fader
-{
-	uint64_t mlId;
-	float mfValue, mfStart, mfGoal, mfSpeed;
-	bool mbReverseAtEnd, mbPaused;
-};
-
 struct OhplGs3Pause
 {
 	bool mbMusic, mbSounds, mbAmbience, mbSavingEnabled;
@@ -81,7 +74,6 @@ extern "C" {
 	float ohpl_gs3_string_duration(float min, float start, float per_char, size_t chars);
 }
 
-static_assert(sizeof(OhplGs3Fader) == 32);
 static_assert(sizeof(OhplGs3Pause) == 8);
 static_assert(sizeof(hpl::cMatrixf) == 64 && sizeof(hpl::cVector3f) == 12);
 

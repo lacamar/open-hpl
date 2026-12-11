@@ -1101,3 +1101,49 @@ fn local_mtime_reads_the_file_in_the_dir() {
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!((t[1], t[2], t[5]), (9, 2001, 40));
 }
+
+#[test]
+fn fader_bytes_keep_the_cpp_layout() {
+    use crate::somalux::scriptable::Fader;
+    let f = Fader {
+        id: 0x0102_0304_0506_0708,
+        value: 0.25,
+        start: 0.5,
+        goal: 1.0,
+        speed: -2.0,
+        reverse_at_end: true,
+        paused: false,
+    };
+    let b = super::timers::fader_bytes(&f);
+    assert_eq!(b[..8], f.id.to_ne_bytes());
+    assert_eq!(b[8..12], 0.25f32.to_ne_bytes());
+    assert_eq!(b[20..24], (-2.0f32).to_ne_bytes());
+    assert_eq!(b[24..], [1, 0, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(super::timers::fader_from(&b), f);
+}
+
+#[test]
+fn scriptable_timers_move_from_saved_objects_to_loaded_ones() {
+    use crate::somalux::s5_scriptable::{self, ohpl_s5_ts_free, ohpl_s5_ts_new, ohpl_s5_ts_op};
+    let (from, to) = (0x5a5a_1000usize, 0x5a5a_2000usize);
+    unsafe {
+        ohpl_s5_ts_new(from as *mut _);
+        ohpl_s5_ts_new(to as *mut _);
+        ohpl_s5_ts_op(from as *mut _, 0, 3, 2.0, 0.0, 0, 2, b"OnTick".as_ptr(), 6);
+        ohpl_s5_ts_op(from as *mut _, 7, 9, 1.0, 4.0, 0, 0, std::ptr::null(), 0);
+        ohpl_s5_ts_op(to as *mut _, 0, 77, 1.0, 0.0, 0, 0, b"Stale".as_ptr(), 5);
+    }
+    let mut scratch = super::timers::Scratch::default();
+    let t = scratch.gather(from);
+    assert_eq!(t.timers.get().len(), 1);
+    assert_eq!(t.timers.get()[0].func.get(), b"OnTick");
+    assert_eq!(t.faders.get().len(), 1);
+    super::timers::apply(to, &t);
+    assert_eq!(s5_scriptable::saved(to), s5_scriptable::saved(from));
+    super::timers::apply(0x5a5a_3000, &t);
+    unsafe {
+        ohpl_s5_ts_free(from as *mut _);
+        ohpl_s5_ts_free(to as *mut _);
+    }
+    assert_eq!(s5_scriptable::saved(to), (Vec::new(), Vec::new()));
+}

@@ -347,8 +347,6 @@ namespace
 		std::vector<OhplGs4Body> mBodies;
 		std::vector<float> mDynMass;
 		std::vector<OhplGs4Joint> mJoints;
-		std::vector<OhplGs4Timer> mTimers;
-		std::vector<OhplGs4Fader> mFaders;
 		std::vector<OhplGs4VarPair> mVars;
 		std::vector<OhplGs4ImTimer> mImTimers;
 		std::vector<OhplGs4ImStatePair> mImStates;
@@ -391,43 +389,6 @@ namespace
 class cSomaSaveState
 {
 public:
-	static void GatherTimers(cEntScratch &s, OhplGs4Timers &aOut, cSomaLuxScriptable *p)
-	{
-		OhplS5Timer t;
-		tString sFunc;
-		auto sink = +[](void *apCtx, const unsigned char *apData, size_t alLen) { ((tString *)apCtx)->assign((const char *)apData, alLen); };
-		for (size_t i = 0; ohpl_s5_ts_timer_at(p, i, &t, sink, &sFunc); ++i)
-			s.mTimers.push_back(OhplGs4Timer{s.mPool.Add(sFunc), t.id, t.length, t.time_left, t.repeat, t.paused});
-		OhplGs3Fader f;
-		for (size_t i = 0; ohpl_s5_ts_fader_at(p, i, &f); ++i)
-		{
-			OhplGs4Fader b;
-			static_assert(sizeof(b) == sizeof(f), "cFader size");
-			memcpy(&b, &f, sizeof(f));
-			s.mFaders.push_back(b);
-		}
-		aOut.timers = Sl(s.mTimers);
-		aOut.faders = Sl(s.mFaders);
-	}
-
-	static void ApplyTimers(cSomaLuxScriptable *p, const OhplGs4Timers *aT)
-	{
-		ohpl_s5_ts_clear(p);
-		for (size_t i = 0; i < aT->timers.n; ++i)
-		{
-			const OhplGs4Timer &x = aT->timers.p[i];
-			tString sFunc = FromRS(x.func);
-			ohpl_s5_ts_push_timer(p, x.id, x.length, x.time_left, x.repeat, x.paused, (const unsigned char *)sFunc.data(), sFunc.size());
-		}
-		for (size_t i = 0; i < aT->faders.n; ++i)
-		{
-			OhplGs3Fader f;
-			static_assert(sizeof(f) == sizeof(OhplGs4Fader), "cFader size");
-			memcpy(&f, &aT->faders.p[i], sizeof(f));
-			ohpl_s5_ts_push_fader(p, &f);
-		}
-	}
-
 	static void GatherEntityHead(cEntScratch &s, cSomaLuxEntity *p, OhplGs4EntityHead &h)
 	{
 		s.Clear();
@@ -485,7 +446,6 @@ public:
 			s.mJoints.push_back(x);
 		}
 		h.joints = Sl(s.mJoints);
-		GatherTimers(s, h.timers, p);
 	}
 
 	static void GatherEntityTail(cEntScratch &s, cSomaLuxEntity *p, OhplGs4EntityTail &t)
@@ -559,11 +519,8 @@ public:
 		w->mOther.Clear();
 		*s = w->mOther.mPool.Add(ScriptableKey(w->mvOthers[i]));
 	}
-	static void WOtherTimers(void *c, size_t i, OhplGs4Timers *t)
-	{
-		cWriteCtx *w = (cWriteCtx *)c;
-		GatherTimers(w->mOther, *t, w->mvOthers[i]);
-	}
+	static size_t WOtherScriptable(void *c, size_t i) { return (size_t)((cWriteCtx *)c)->mvOthers[i]; }
+	static size_t WEntityScriptable(void *c, size_t i) { return (size_t) static_cast<cSomaLuxScriptable *>(((cWriteCtx *)c)->mvEnts[i]); }
 	static void WOtherScript(void *c, size_t i, OhplGs4Out *o)
 	{
 		cWriteCtx *w = (cWriteCtx *)c;
@@ -825,7 +782,7 @@ public:
 		GatherWorld(c, w);
 		tString sMusic = SomaSerializeMusic(), sVoice = SomaSerializeVoice();
 		OhplGs4HeaderOut h = {RS(asMapFile), RS(asStartPos), Sl(vVisited), RS(sVars), RS(sPreload), Sl(vPlayed), RS(sMusic), RS(sVoice), abExploration};
-		OhplGs4WriteHost host = {&c, WMapScript, WEntityHead, WEntityScript, WEntityTail, WOtherKey, WOtherTimers, WOtherScript};
+		OhplGs4WriteHost host = {&c, WMapScript, WEntityHead, WEntityScript, WEntityTail, WOtherKey, WOtherScriptable, WOtherScript, WEntityScriptable};
 		std::string sOut;
 		ohpl_gs4_encode_save(&h, &w, &host, SinkS, &sOut);
 		return sOut;
@@ -988,7 +945,6 @@ public:
 		if (glPendingVersion >= 11)
 			for (iPhysicsJoint *j : vBroken)
 				apMap->GetWorld()->GetPhysicsWorld()->DestroyJoint(j);
-		ApplyTimers(t, &e->timers);
 	}
 
 	static size_t REntityScript(void *c, size_t h) { return RObj(R(c), ((cSomaLuxEntity *)h)->GetScript()); }
@@ -1067,7 +1023,7 @@ public:
 			if (dynamic_cast<cSomaLuxEntity *>(p) == NULL && p->GetScript() && p->mbSaved)
 				aAdd(apPool, RS(ScriptableKey(p)), (size_t)p, false);
 	}
-	static void ROtherTimers(void *, size_t h, const OhplGs4Timers *t) { ApplyTimers((cSomaLuxScriptable *)h, t); }
+	static size_t REntityScriptable(void *, size_t h) { return (size_t) static_cast<cSomaLuxScriptable *>((cSomaLuxEntity *)h); }
 	static void ROtherReset(void *, size_t h)
 	{
 		cSomaLuxScriptable *p = (cSomaLuxScriptable *)h;
@@ -1325,7 +1281,7 @@ public:
 								REntityTail,
 								REntitiesDone,
 								ROthers,
-								ROtherTimers,
+								REntityScriptable,
 								ROtherReset,
 								ROtherScript,
 								RLight,

@@ -242,69 +242,20 @@ pub unsafe extern "C" fn ohpl_s5_ts_idle(this: *mut c_void) -> bool {
     with(this as usize, |t| t.idle()).unwrap_or(true)
 }
 
-/// A timer as the save code sees it; the script function goes through the sink.
-#[repr(C)]
-pub struct TimerOut {
-    id: u64,
-    length: f32,
-    time_left: f32,
-    repeat: bool,
-    paused: bool,
+pub fn saved(this: usize) -> (Vec<(Timer, Vec<u8>)>, Vec<Fader>) {
+    with(this, |t| (t.timers.clone(), t.faders.clone())).unwrap_or_default()
 }
 
-/// # Safety
-/// `this` was passed to `ohpl_s5_ts_new`; `out` is writable; `sink` accepts `ctx`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s5_ts_timer_at(
-    this: *mut c_void,
-    i: usize,
-    out: *mut TimerOut,
-    sink: Sink<u8>,
-    ctx: *mut c_void,
-) -> bool {
-    let Some(Some((t, f))) = with(this as usize, |t| t.timers.get(i).cloned()) else {
-        return false;
-    };
-    // SAFETY: caller contract.
-    unsafe {
-        out.write(TimerOut {
-            id: t.id,
-            length: t.length,
-            time_left: t.time_left,
-            repeat: t.repeat,
-            paused: t.paused,
-        });
-        emit(sink, ctx, &f);
-    }
-    true
-}
-
-/// # Safety
-/// `this` was passed to `ohpl_s5_ts_new`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s5_ts_fader_at(this: *mut c_void, i: usize, out: *mut Fader) -> bool {
-    let Some(Some(f)) = with(this as usize, |t| t.faders.get(i).copied()) else {
-        return false;
-    };
-    // SAFETY: caller contract; `Fader` is `repr(C)` like `OhplGs3Fader`.
-    unsafe { out.write(f) };
-    true
-}
-
-/// # Safety
-/// `this` was passed to `ohpl_s5_ts_new`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s5_ts_clear(this: *mut c_void) {
-    with(this as usize, |t| {
-        t.timers.clear();
-        t.faders.clear();
+pub fn restore(this: usize, timers: Vec<(Timer, Vec<u8>)>, faders: Vec<Fader>) {
+    with(this, |t| {
+        t.timers = timers;
+        t.faders = faders;
     });
 }
 
 const _: () = {
     use std::mem::{offset_of, size_of};
     assert!(size_of::<Fader>() == 32 && offset_of!(Fader, reverse_at_end) == 24);
-    assert!(size_of::<TimerOut>() == 24 && offset_of!(TimerOut, repeat) == 16);
 };
 
 /// One table operation by number, for the `OHPL_S5_DUMP` self-test; queries return 0 or 1 for booleans.
@@ -363,42 +314,6 @@ pub unsafe extern "C" fn ohpl_s5_ts_op(
         }
     })
     .unwrap_or(0.0)
-}
-
-/// # Safety
-/// `this` was passed to `ohpl_s5_ts_new`; `func` is valid for `n` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s5_ts_push_timer(
-    this: *mut c_void,
-    id: u64,
-    length: f32,
-    time_left: f32,
-    repeat: bool,
-    paused: bool,
-    func: *const u8,
-    n: usize,
-) {
-    // SAFETY: caller contract.
-    let func = unsafe { crate::string_ffi::units(func, n) }.to_vec();
-    let t = Timer {
-        id,
-        length,
-        time_left,
-        repeat,
-        paused,
-    };
-    with(this as usize, |tb| tb.timers.push((t, func)));
-}
-
-/// # Safety
-/// `this` was passed to `ohpl_s5_ts_new`; `f` is readable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s5_ts_push_fader(this: *mut c_void, f: *const Fader) {
-    // SAFETY: caller contract.
-    if let Some(f) = unsafe { f.as_ref() } {
-        let f = *f;
-        with(this as usize, |t| t.faders.push(f));
-    }
 }
 
 /// The dump line body of the table: timers then faders, floats as hex bits.

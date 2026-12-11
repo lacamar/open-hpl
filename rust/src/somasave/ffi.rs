@@ -9,6 +9,7 @@ use super::rec::{
     MapTimer, OwnedLight, Particle, Player, Slice, Sound, Spawned, Str, Timers, Tone, World,
 };
 use super::script::{self, Addr, Kind, ScriptHost};
+use super::timers::{self, Scratch};
 use super::world::{self, Pool, ReadHost, WriteHost};
 use crate::backend::sdl::fs::{self, create_folder, folder_exists};
 use crate::platform::{Kind as PathKind, SystemEnv, special_path};
@@ -685,11 +686,12 @@ pub struct OhplGs4WriteHost {
     pub entity_script: unsafe extern "C" fn(Ctx, usize, *mut Out),
     pub entity_tail: unsafe extern "C" fn(Ctx, usize, *mut EntityTail),
     pub other_key: unsafe extern "C" fn(Ctx, usize, *mut Str),
-    pub other_timers: unsafe extern "C" fn(Ctx, usize, *mut Timers),
+    pub other_scriptable: unsafe extern "C" fn(Ctx, usize) -> usize,
     pub other_script: unsafe extern "C" fn(Ctx, usize, *mut Out),
+    pub entity_scriptable: unsafe extern "C" fn(Ctx, usize) -> usize,
 }
 
-struct CWrite<'a>(&'a OhplGs4WriteHost);
+struct CWrite<'a>(&'a OhplGs4WriteHost, Scratch);
 
 // SAFETY (all calls): the table accepts its `ctx`; the records it fills stay valid until its next call.
 impl WriteHost for CWrite<'_> {
@@ -701,7 +703,9 @@ impl WriteHost for CWrite<'_> {
         let mut e = std::mem::MaybeUninit::<EntityHead>::zeroed();
         unsafe {
             (self.0.entity_head)(self.0.ctx, i, e.as_mut_ptr());
-            e.assume_init()
+            let mut e = e.assume_init();
+            e.timers = self.1.gather((self.0.entity_scriptable)(self.0.ctx, i));
+            e
         }
     }
 
@@ -724,12 +728,8 @@ impl WriteHost for CWrite<'_> {
     }
 
     fn other_timers(&mut self, i: usize) -> Timers {
-        let mut t = Timers {
-            timers: Slice::EMPTY,
-            faders: Slice::EMPTY,
-        };
-        unsafe { (self.0.other_timers)(self.0.ctx, i, &mut t) };
-        t
+        self.1
+            .gather(unsafe { (self.0.other_scriptable)(self.0.ctx, i) })
     }
 
     fn other_script(&mut self, i: usize, o: &mut Out) {
@@ -783,7 +783,7 @@ pub unsafe extern "C" fn ohpl_gs4_encode_save(
             played: &played,
         },
     );
-    world::write_world(&mut o, w, &mut CWrite(host));
+    world::write_world(&mut o, w, &mut CWrite(host, Scratch::default()));
     o.str(h.music.get());
     o.str(h.voice.get());
     push8(sink, sctx, &o.s);
@@ -959,7 +959,7 @@ pub struct OhplGs4ReadHost {
     pub entity_tail: unsafe extern "C" fn(Ctx, usize, *const EntityHead, *const EntityTail),
     pub entities_done: unsafe extern "C" fn(Ctx, *const Str, usize),
     pub others: unsafe extern "C" fn(Ctx, *mut Pool, PoolAdd),
-    pub other_timers: unsafe extern "C" fn(Ctx, usize, *const Timers),
+    pub entity_scriptable: unsafe extern "C" fn(Ctx, usize) -> usize,
     pub other_reset: unsafe extern "C" fn(Ctx, usize),
     pub other_script: unsafe extern "C" fn(Ctx, usize) -> usize,
     pub light: unsafe extern "C" fn(Ctx, *const Light),
@@ -1026,7 +1026,11 @@ impl ReadHost for CRead<'_> {
         unsafe { (self.t.entity_begin)(self.t.ctx, Str::new(name)) }
     }
     fn entity_head(&mut self, h: usize, e: &EntityHead) {
-        unsafe { (self.t.entity_head)(self.t.ctx, h, e) }
+        unsafe { (self.t.entity_head)(self.t.ctx, h, e) };
+        timers::apply(
+            unsafe { (self.t.entity_scriptable)(self.t.ctx, h) },
+            &e.timers,
+        );
     }
     fn entity_script(&mut self, h: usize) -> Option<Addr> {
         obj(unsafe { (self.t.entity_script)(self.t.ctx, h) })
@@ -1041,7 +1045,7 @@ impl ReadHost for CRead<'_> {
         unsafe { (self.t.others)(self.t.ctx, pool, pool_add) }
     }
     fn other_timers(&mut self, h: usize, t: &Timers) {
-        unsafe { (self.t.other_timers)(self.t.ctx, h, t) }
+        timers::apply(h, t);
     }
     fn other_reset(&mut self, h: usize) {
         unsafe { (self.t.other_reset)(self.t.ctx, h) }
