@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn cached_reuses_a_stamped_file_and_rewrites_a_stale_one() {
-        let dir = std::env::temp_dir().join(format!("ohpl-s6-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ohpl-s6-shaders-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("k.glsl");
         assert_eq!(
