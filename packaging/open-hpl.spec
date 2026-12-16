@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.60
+Version:        1.4.61
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 16 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.61-1
+- h21_direct removal already integrated as feb7a19
+- all six *_direct modules removed
+- lint and tests pass
+
 * Fri Dec 11 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.60-1
 - Ported HcGridProbe (grid nav physics probe), body_contacts contact search and cSomaJointFrameFilter 
 - deleted the C++ bodies. 391 changed lines
