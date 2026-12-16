@@ -1,11 +1,10 @@
-//! Host call table of the inventory (A11a): one `op` entry the C++ host (`LuxInventoryHost.cpp`) implements for
-//! every engine object the inventory still reaches (GUI set and widgets, gfx elements, fonts, low-level graphics,
-//! scripts, player, journal, hints, map, sound, config). Calls may re-enter Rust, so no reference to inventory
-//! state is held across [`call`].
-
 use super::event::Str;
+use crate::gui::g1_gfx::{self, Element};
+use crate::gui::g1_set::{self, Clip, Set};
+use crate::gui::{direct as d, g1_gui, gw, gw_kinds};
 use crate::luxmap::mhost::slice_of;
-use std::cell::Cell;
+use crate::types::{Color, Vector2f, Vector3f};
+use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[repr(C)]
@@ -85,12 +84,10 @@ thread_local! {
     static FLAVOR: Cell<i32> = const { Cell::new(0) };
 }
 
-/// Added to every op while the journal runs: the host then targets the journal's GUI set, config section and fonts.
 pub const JOURNAL_BASE: i32 = 100;
 
 pub struct JournalScope(i32);
 
-/// Routes host ops to the journal until the guard drops; nests with the inventory's own calls.
 pub fn journal_scope() -> JournalScope {
     JournalScope(FLAVOR.replace(JOURNAL_BASE))
 }
@@ -101,20 +98,55 @@ impl Drop for JournalScope {
     }
 }
 
+thread_local! {
+    static SETS: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
+    static TEXT: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+}
+
+const MAT_ADDITIVE: i32 = 3;
+const MAT_MODULATIVE: i32 = 4;
+const MSG_GET_UI_NAV_FOCUS: i32 = 22;
+
+fn direct() -> Option<usize> {
+    if cfg!(test) || HOST.load(Ordering::Acquire) == 0 {
+        return None;
+    }
+    let (inv, jrn) = SETS.with(Cell::get);
+    Some(if FLAVOR.get() >= JOURNAL_BASE {
+        jrn
+    } else {
+        inv
+    })
+    .filter(|&s| s != 0)
+}
+
+fn mat(code: i32) -> i32 {
+    match code {
+        0 => d::MAT_ALPHA,
+        1 => MAT_ADDITIVE,
+        2 => 0,
+        3 => MAT_MODULATIVE,
+        _ => d::MAT_LAST,
+    }
+}
+
+fn col(c: [f32; 4]) -> Color {
+    Color {
+        r: c[0],
+        g: c[1],
+        b: c[2],
+        a: c[3],
+    }
+}
+
 pub fn call(op: i32, a: &mut A) {
     let op = op + FLAVOR.get();
     let h = HOST.load(Ordering::Acquire);
     if h == 0 {
         return;
     }
-    if super::inv_direct::call(op, a) {
-        return;
-    }
-    // SAFETY: `h` is the function pointer stored by `set_host`.
     let f = unsafe { std::mem::transmute::<usize, OpFn>(h) };
-    // SAFETY: `a` is a live argument block.
     unsafe { f(op, a) };
-    super::inv_direct::after(op, a);
 }
 
 macro_rules! consts {
@@ -311,7 +343,6 @@ consts!(jg, {
     DPAD_DOWN_OK = 9,
 });
 
-/// Group name as spelled in `LuxInventoryHost.cpp` (`kA11a_<group>_<name>`) with its constants.
 pub const TABLES: &[(&str, &[(&str, i32)])] = &[
     ("Op", op::TABLE),
     ("Cfg", cfg::TABLE),
@@ -418,6 +449,9 @@ pub fn string_duration(text: &[u32]) -> f32 {
 }
 
 pub fn gfx_image(name: &[u8], material: i32) -> usize {
+    if direct().is_some() {
+        return d::gfx_image(name, mat(material));
+    }
     let mut a = A::new();
     a.i[0] = gfx::IMAGE;
     a.i[1] = material;
@@ -426,7 +460,21 @@ pub fn gfx_image(name: &[u8], material: i32) -> usize {
     a.r
 }
 
+pub fn gfx_file(name: &[u8]) -> usize {
+    if direct().is_some() {
+        return d::gfx_texture_file(name, d::MAT_ALPHA, d::TEXTURE_RECT);
+    }
+    let mut a = A::new();
+    a.i[0] = gfx::FILE;
+    s(&mut a, 0, name);
+    call(op::GFX_NEW, &mut a);
+    a.r
+}
+
 pub fn gfx_rect(color: [f32; 4], material: i32) -> usize {
+    if direct().is_some() {
+        return d::gfx_rect(col(color), mat(material), true);
+    }
     let mut a = A::new();
     a.i[0] = gfx::RECT;
     a.i[1] = material;
@@ -436,6 +484,18 @@ pub fn gfx_rect(color: [f32; 4], material: i32) -> usize {
 }
 
 pub fn gfx_texture(tex: usize, material: i32) -> usize {
+    if direct().is_some() {
+        return g1_gui::create_gfx_texture(
+            g1_gui::current(),
+            tex,
+            false,
+            mat(material),
+            d::WHITE,
+            true,
+            [0.0, 0.0],
+            [1.0, 1.0],
+        ) as usize;
+    }
     let mut a = A::new();
     a.i[0] = gfx::TEXTURE;
     a.i[1] = material;
@@ -445,14 +505,22 @@ pub fn gfx_texture(tex: usize, material: i32) -> usize {
 }
 
 pub fn gfx_destroy(g: usize) {
+    if direct().is_some() {
+        if g != 0 {
+            d::gfx_destroy(g);
+        }
+        return;
+    }
     let mut a = A::new();
     a.i[0] = gfx::DESTROY;
     a.p[0] = g;
     call(op::GFX_OP, &mut a);
 }
 
-/// Active size and image size of a gfx element.
 pub fn gfx_sizes(g: usize) -> ([f32; 2], [f32; 2]) {
+    if direct().is_some() {
+        return (d::gfx_active_size(g), d::gfx_image_size(g));
+    }
     let mut a = A::new();
     a.i[0] = gfx::SIZES;
     a.p[0] = g;
@@ -461,6 +529,10 @@ pub fn gfx_sizes(g: usize) -> ([f32; 2], [f32; 2]) {
 }
 
 pub fn gfx_set_color(g: usize, c: [f32; 4]) {
+    if direct().is_some() {
+        unsafe { g1_gfx::ohpl_g1_gfx_set_color(g as *mut Element, &col(c)) };
+        return;
+    }
     let mut a = A::new();
     a.i[0] = gfx::COLOR;
     a.p[0] = g;
@@ -469,6 +541,11 @@ pub fn gfx_set_color(g: usize, c: [f32; 4]) {
 }
 
 pub fn gfx_set_active_size(g: usize, sz: [f32; 2]) {
+    if direct().is_some() {
+        let v = Vector2f { x: sz[0], y: sz[1] };
+        unsafe { g1_gfx::ohpl_g1_gfx_set_active_size(g as *mut Element, &v) };
+        return;
+    }
     let mut a = A::new();
     a.i[0] = gfx::ACTIVE_SIZE;
     a.p[0] = g;
@@ -476,8 +553,11 @@ pub fn gfx_set_active_size(g: usize, sz: [f32; 2]) {
     call(op::GFX_OP, &mut a);
 }
 
-/// `material` -1 keeps the set default; `size` is `[-1, -1]` for the image size.
 pub fn draw_gfx(g: usize, pos: [f32; 3], size: [f32; 2], color: [f32; 4], material: i32) {
+    if let Some(set) = direct() {
+        d::draw_gfx(set, g, pos, size, col(color), mat(material), 0.0);
+        return;
+    }
     let mut a = A::new();
     a.p[0] = g;
     a.f[..3].copy_from_slice(&pos);
@@ -495,6 +575,25 @@ pub fn draw_font(
     color: [f32; 4],
     align: i32,
 ) {
+    if let Some(set) = direct() {
+        gw::draw_font(
+            set as *mut Set,
+            font,
+            text,
+            Vector2f {
+                x: size[0],
+                y: size[1],
+            },
+            Vector3f {
+                x: pos[0],
+                y: pos[1],
+                z: pos[2],
+            },
+            col(color),
+            align,
+        );
+        return;
+    }
     let mut a = A::new();
     a.p[0] = font;
     a.w[0] = WStr::of(text);
@@ -505,7 +604,48 @@ pub fn draw_font(
     call(op::DRAW_FONT, &mut a);
 }
 
+pub fn font_rows(font: usize, width: f32, line: f32, size: f32, text: &[u32]) -> Vec<Vec<u32>> {
+    if direct().is_some() {
+        let size = Vector2f { x: size, y: size };
+        return gw::font_rows(font, width, line, size, text);
+    }
+    let mut w = A::new();
+    w.p[0] = font;
+    w.f[0] = width;
+    w.f[1] = line;
+    w.f[2] = size;
+    w.w[0] = WStr::of(text);
+    call(op::FONT_WRAP, &mut w);
+    let n = usize::try_from(w.i[0]).unwrap_or(0);
+    (0..n)
+        .map(|r| {
+            let mut a = A::new();
+            a.i[0] = r as i32;
+            call(op::FONT_ROW, &mut a);
+            a.ret_wide()
+        })
+        .collect()
+}
+
 pub fn set_flag(kind: i32, v: i32) {
+    if let Some(set) = direct() {
+        let s = set as *mut Set;
+        let on = v != 0;
+        match kind {
+            set::ACTIVE => g1_set::set_active(s, on),
+            set::DRAW_MOUSE => g1_set::set_draw_mouse(s, on),
+            set::MOUSE_MOVEMENT => g1_set::set_mouse_movement(s, on),
+            set::DRAW_FOCUS => g1_set::set_draw_focus(s, on),
+            set::RESET_MOUSE_OVER => unsafe { g1_set::ohpl_g1_set_reset_mouse_over(s) },
+            set::GUI_FOCUS => d::gui_focus(if on { set } else { 0 }),
+            _ => return set_flag_host(kind, v),
+        }
+        return;
+    }
+    set_flag_host(kind, v);
+}
+
+fn set_flag_host(kind: i32, v: i32) {
     let mut a = A::new();
     a.i[0] = kind;
     a.i[1] = v;
@@ -513,6 +653,20 @@ pub fn set_flag(kind: i32, v: i32) {
 }
 
 pub fn set_widget(kind: i32, w: usize) {
+    if let Some(set) = direct() {
+        let s = set as *mut Set;
+        match kind {
+            set::FOCUSED_WIDGET => g1_set::set_focused(s, w),
+            set::DEFAULT_NAV => g1_set::set_default_nav(s, w),
+            set::CLIP_SET => g1_set::set_current_clip(s, w as *mut Clip),
+            _ => return set_widget_host(kind, w),
+        }
+        return;
+    }
+    set_widget_host(kind, w);
+}
+
+fn set_widget_host(kind: i32, w: usize) {
     let mut a = A::new();
     a.i[0] = kind;
     a.p[0] = w;
@@ -521,12 +675,53 @@ pub fn set_widget(kind: i32, w: usize) {
 
 pub fn set_query(kind: i32) -> A {
     let mut a = A::new();
+    if let Some(set) = direct() {
+        let s = set as *mut Set;
+        match kind {
+            set::MOUSE_POS => a.f[..2].copy_from_slice(&g1_set::mouse_pos(s)),
+            set::MOUSE_Z => a.f[0] = g1_set::mouse_z(s),
+            set::GET_FOCUSED => a.r = g1_set::focused_widget(s),
+            set::POINTER_GFX => a.r = unsafe { g1_set::ohpl_g1_set_pointer(s) } as usize,
+            set::CLIP_CURRENT => a.r = g1_set::current_clip(s) as usize,
+            _ => {
+                a.i[0] = kind;
+                call(op::SET_OP, &mut a);
+            }
+        }
+        return a;
+    }
     a.i[0] = kind;
     call(op::SET_OP, &mut a);
     a
 }
 
+pub fn clip_child(parent: usize, pos: [f32; 3], size: [f32; 2]) -> usize {
+    if direct().is_some() {
+        let pos = Vector3f {
+            x: pos[0],
+            y: pos[1],
+            z: pos[2],
+        };
+        let size = Vector2f {
+            x: size[0],
+            y: size[1],
+        };
+        return unsafe { g1_set::ohpl_g1_clip_create_child(parent as *mut Clip, &pos, &size) }
+            as usize;
+    }
+    let mut a = A::new();
+    a.i[0] = set::CLIP_CHILD;
+    a.p[0] = parent;
+    a.f[..3].copy_from_slice(&pos);
+    a.f[3..5].copy_from_slice(&size);
+    call(op::SET_OP, &mut a);
+    a.r
+}
+
 pub fn widget_new_image(file: &[u8], pos: [f32; 3], parent: usize) -> usize {
+    if let Some(set) = direct() {
+        return d::widget_image(set, file, pos, [-1.0, -1.0], d::MAT_ALPHA, false, parent);
+    }
     let mut a = A::new();
     a.i[0] = wd::IMAGE;
     s(&mut a, 0, file);
@@ -537,6 +732,9 @@ pub fn widget_new_image(file: &[u8], pos: [f32; 3], parent: usize) -> usize {
 }
 
 pub fn widget_new_dummy(pos: [f32; 3]) -> usize {
+    if let Some(set) = direct() {
+        return d::widget_dummy(set, pos, 0);
+    }
     let mut a = A::new();
     a.i[0] = wd::DUMMY;
     a.f[..3].copy_from_slice(&pos);
@@ -550,26 +748,6 @@ pub fn widget_callback(w: usize, msg: i32, token: usize) {
     a.p[1] = token;
     a.i[0] = msg;
     call(op::WIDGET_CB, &mut a);
-}
-
-pub fn widget_get(w: usize, what: i32) -> A {
-    let mut a = A::new();
-    a.p[0] = w;
-    a.i[0] = what;
-    call(op::WIDGET_GET, &mut a);
-    a
-}
-
-pub fn widget_set(w: usize, what: i32, f: &[f32], i1: i32, p1: usize) {
-    let mut a = A::new();
-    a.p[0] = w;
-    a.p[1] = p1;
-    a.i[0] = what;
-    a.i[1] = i1;
-    if let Some(d) = a.f.get_mut(..f.len()) {
-        d.copy_from_slice(f);
-    }
-    call(op::WIDGET_SET, &mut a);
 }
 
 pub fn game(sub: i32) -> A {
@@ -623,12 +801,76 @@ pub fn log(kind: i32, text: &[u8]) {
     call(op::LOG, &mut a);
 }
 
-pub fn gfx_file(name: &[u8]) -> usize {
+pub fn widget_get(w: usize, what: i32) -> A {
     let mut a = A::new();
-    a.i[0] = gfx::FILE;
-    s(&mut a, 0, name);
-    call(op::GFX_NEW, &mut a);
-    a.r
+    if direct().is_some() {
+        match what {
+            wd::GET_SIZE => a.f[..2].copy_from_slice(&d::widget_get_size(w)),
+            wd::GET_GLOBAL => {
+                let v = gw::global_position(w);
+                a.f[..3].copy_from_slice(&[v.x, v.y, v.z]);
+            }
+            wd::GET_USER_VALUE => a.r = gw::read(w, |g| g.user_value) as isize as usize,
+            wd::GET_COLOR_MUL => {
+                let c = gw::read(w, |g| g.p.color_mul);
+                a.f[..4].copy_from_slice(&[c.r, c.g, c.b, c.a]);
+            }
+            wd::GET_IMAGE => a.r = gw_kinds::ohpl_gw_image(w) as usize,
+            _ => {
+                a.p[0] = w;
+                a.i[0] = what;
+                call(op::WIDGET_GET, &mut a);
+            }
+        }
+        return a;
+    }
+    a.p[0] = w;
+    a.i[0] = what;
+    call(op::WIDGET_GET, &mut a);
+    a
+}
+
+pub fn widget_set(w: usize, what: i32, f: &[f32], i1: i32, p1: usize) {
+    if direct().is_some() {
+        let at = |i: usize| f.get(i).copied().unwrap_or(0.0);
+        match what {
+            wd::SET_POSITION => d::widget_pos(w, [at(0), at(1), at(2)]),
+            wd::SET_SIZE => d::widget_size(w, [at(0), at(1)]),
+            wd::SET_IMAGE => gw_kinds::ohpl_gw_image_set(w, p1 as *mut Element),
+            wd::SET_USER_VALUE => gw::with(w, |g| g.user_value = i1).unwrap_or_default(),
+            wd::SET_COLOR_MUL => gw::ohpl_gw_set_color_mul(w, &col([at(0), at(1), at(2), at(3)])),
+            wd::SET_GLOBAL_UI => gw::ohpl_gw_set_global_ui_listener(w, i1 != 0),
+            wd::SET_NAV => {
+                let dir = match i1 {
+                    0 => 1,
+                    1 => 2,
+                    2 => 4,
+                    _ => 8,
+                };
+                gw::ohpl_gw_set_focus_navigation(w, dir, p1);
+            }
+            wd::NAV_FOCUS => {
+                gw::process_message(
+                    w,
+                    MSG_GET_UI_NAV_FOCUS,
+                    &crate::gui::set::Msg::zero(),
+                    false,
+                    false,
+                );
+            }
+            _ => {}
+        }
+        return;
+    }
+    let mut a = A::new();
+    a.p[0] = w;
+    a.p[1] = p1;
+    a.i[0] = what;
+    a.i[1] = i1;
+    if let Some(d) = a.f.get_mut(..f.len()) {
+        d.copy_from_slice(f);
+    }
+    call(op::WIDGET_SET, &mut a);
 }
 
 fn wnew(
@@ -651,23 +893,60 @@ fn wnew(
 }
 
 pub fn widget_label(pos: [f32; 3], size: [f32; 2], text: &[u32], parent: usize) -> usize {
+    if let Some(set) = direct() {
+        return d::widget_label(set, pos, size, text, parent);
+    }
     wnew(wn::LABEL, pos, size, parent, b"", text)
 }
 
 pub fn widget_image(file: &[u8], pos: [f32; 3], size: [f32; 2], parent: usize) -> usize {
+    if let Some(set) = direct() {
+        return d::widget_image(set, file, pos, size, d::MAT_ALPHA, false, parent);
+    }
     wnew(wn::IMAGE, pos, size, parent, file, &[])
 }
 
 pub fn widget_dummy(pos: [f32; 3], parent: usize) -> usize {
+    if let Some(set) = direct() {
+        return d::widget_dummy(set, pos, parent);
+    }
     wnew(wn::DUMMY, pos, [0.0; 2], parent, b"", &[])
 }
 
 pub fn widget_frame(pos: [f32; 3], size: [f32; 2], parent: usize) -> usize {
+    if let Some(set) = direct() {
+        return d::widget_frame(set, pos, size, parent);
+    }
     wnew(wn::FRAME, pos, size, parent, b"", &[])
 }
 
 pub fn wx(sub: i32, w: usize) -> A {
     let mut a = A::new();
+    if direct().is_some() {
+        match sub {
+            wx::IS_VISIBLE => a.r = usize::from(gw::is_visible(w)),
+            wx::HOVER_OR_FOCUS => {
+                a.r = usize::from(gw::read(w, |g| g.base.mouse_over) || gw::has_focus(w));
+            }
+            wx::GET_TEXT => TEXT.with(|t| {
+                let mut t = t.borrow_mut();
+                *t = gw::text(w);
+                a.rw = WStr::of(&t);
+            }),
+            wx::GET_FONT_SIZE => {
+                let v = gw::read(w, |g| [g.p.font_size.x, g.p.font_size.y]);
+                a.f[..2].copy_from_slice(&v);
+            }
+            wx::GET_FONT => a.r = d::widget_default_font(w),
+            wx::GET_ALIGN => a.r = gw_kinds::ohpl_gw_label_align(w) as isize as usize,
+            _ => {
+                a.i[0] = sub;
+                a.p[0] = w;
+                call(op::WIDGET_X, &mut a);
+            }
+        }
+        return a;
+    }
     a.i[0] = sub;
     a.p[0] = w;
     call(op::WIDGET_X, &mut a);
@@ -675,6 +954,10 @@ pub fn wx(sub: i32, w: usize) -> A {
 }
 
 pub fn widget_visible(w: usize, on: bool) {
+    if direct().is_some() {
+        gw::set_visible(w, on);
+        return;
+    }
     let mut a = A::new();
     a.i[0] = wx::SET_VISIBLE;
     a.i[1] = i32::from(on);
@@ -683,11 +966,76 @@ pub fn widget_visible(w: usize, on: bool) {
 }
 
 pub fn widget_enabled(w: usize, on: bool) {
+    if direct().is_some() {
+        gw::set_enabled(w, on);
+        return;
+    }
     let mut a = A::new();
     a.i[0] = wx::SET_ENABLED;
     a.i[1] = i32::from(on);
     a.p[0] = w;
     call(op::WIDGET_X, &mut a);
+}
+
+pub fn widget_setup_label(label: usize, font: usize, align: i32, size: [f32; 2]) {
+    if direct().is_some() {
+        d::widget_font_color(label, col([1.0; 4]));
+        d::widget_font_size(label, size);
+        d::label_align(label, align);
+        d::widget_font_type(label, font);
+        return;
+    }
+    let mut a = A::new();
+    a.i[0] = wx::SETUP_LABEL;
+    a.p[0] = label;
+    a.p[1] = font;
+    a.i[1] = align;
+    a.f[..4].copy_from_slice(&[1.0; 4]);
+    a.f[4..6].copy_from_slice(&size);
+    call(op::WIDGET_X, &mut a);
+}
+
+pub fn widget_destroy(w: usize) {
+    if let Some(set) = direct() {
+        d::widget_destroy(set, w);
+        return;
+    }
+    let mut a = A::new();
+    a.i[0] = wx::DESTROY;
+    a.p[0] = w;
+    call(op::WIDGET_X, &mut a);
+}
+
+pub fn font_length(font: usize, size: [f32; 2], text: &[u32]) -> f32 {
+    if direct().is_some() {
+        return gw::font_length(
+            font,
+            Vector2f {
+                x: size[0],
+                y: size[1],
+            },
+            text,
+        );
+    }
+    let mut a = A::new();
+    a.i[0] = wx::FONT_LENGTH;
+    a.p[0] = font;
+    a.f[..2].copy_from_slice(&size);
+    a.w[0] = WStr::of(text);
+    call(op::WIDGET_X, &mut a);
+    a.f[0]
+}
+
+pub fn gui_init(a: &mut A) {
+    call(op::GUI_INIT, a);
+    SETS.with(|s| {
+        let (inv, jrn) = s.get();
+        s.set(if FLAVOR.get() >= JOURNAL_BASE {
+            (inv, a.r)
+        } else {
+            (a.r, jrn)
+        });
+    });
 }
 
 pub fn jgame(sub: i32) -> A {
@@ -697,7 +1045,6 @@ pub fn jgame(sub: i32) -> A {
     a
 }
 
-/// Renders the scene again without GUI into `bg_tex` through the screen effect and keeps a full copy in `screen_tex`.
 pub fn render_background(screen_tex: usize, bg_tex: usize, size: [f32; 2]) {
     let step = |sub: i32, f: &dyn Fn(&mut A)| {
         let mut a = A::new();

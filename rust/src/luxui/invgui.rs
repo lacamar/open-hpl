@@ -272,7 +272,7 @@ fn frame_images(kind: &str) -> Frame {
 pub fn build(inv: &mut obj::Inv) {
     let mut a = A::new();
     a.p[0] = token(cb::FOCUS_DRAW, 0);
-    host::call(host::op::GUI_INIT, &mut a);
+    host::gui_init(&mut a);
     inv.gui.set = a.r;
     inv.gui.size = [a.f[0], a.f[1]];
     inv.gui.offset = [a.f[2], a.f[3]];
@@ -743,22 +743,8 @@ fn draw_desc_row(text: &[u32], col: [f32; 4]) {
         i.st.alpha,
         i.gui.font_default,
     );
-    let mut w = A::new();
-    w.p[0] = fd;
-    w.f[0] = width;
-    w.f[1] = inv::wrap_line_height(font);
-    w.f[2] = font[1];
-    w.w[0] = host::WStr::of(text);
-    host::call(host::op::FONT_WRAP, &mut w);
-    let n = w.i[0] as usize;
-    let rows: Vec<Vec<u32>> = (0..n)
-        .map(|r| {
-            let mut a = A::new();
-            a.i[0] = r as i32;
-            host::call(host::op::FONT_ROW, &mut a);
-            a.ret_wide()
-        })
-        .collect();
+    let rows = host::font_rows(fd, width, inv::wrap_line_height(font), font[1], text);
+    let n = rows.len();
     let mut o = Out::default();
     inv::draw_desc_rows(center, width, font, n, col, a, &mut o);
     for e in &o.evs {
@@ -775,13 +761,7 @@ fn draw_desc_row(text: &[u32], col: [f32; 4]) {
 }
 
 fn clip_child(parent: usize, pos: [f32; 3], size: [f32; 2]) -> usize {
-    let mut a = A::new();
-    a.i[0] = set::CLIP_CHILD;
-    a.p[0] = parent;
-    a.f[..3].copy_from_slice(&pos);
-    a.f[3..5].copy_from_slice(&size);
-    host::call(host::op::SET_OP, &mut a);
-    a.r
+    host::clip_child(parent, pos, size)
 }
 
 fn clip_set(c: usize) {

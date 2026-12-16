@@ -4,7 +4,7 @@
 //! reached through short [`g`] borrows that never span a host call (host ops re-enter through widget callbacks).
 
 use super::event::Str;
-use super::invhost::{self as host, A, WStr, game, jg, op, set, wd, wx};
+use super::invhost::{self as host, A, game, jg, op, set, wd, wx};
 use super::invobj;
 use super::journal as j;
 use crate::obj::{Arena, Handle};
@@ -264,7 +264,7 @@ fn new_state() -> Jrn {
 pub fn create() {
     let _f = host::journal_scope();
     let mut a = A::new();
-    host::call(op::GUI_INIT, &mut a);
+    host::gui_init(&mut a);
     let mut i = new_state();
     i.set = a.r;
     i.set_size = [a.f[0], a.f[1]];
@@ -461,7 +461,7 @@ pub fn on_enter() {
     let present = host::set_query(set::GAMEPAD_PRESENT).r != 0;
     set_op(set::DRAW_MOUSE, i32::from(!present));
     set_op(set::MOUSE_MOVEMENT, i32::from(!present));
-    host::call(op::SET_OP, &mut set_arg(set::RESET_MOUSE_OVER, 0));
+    set_op(set::RESET_MOUSE_OVER, 0);
     set_op(set::GUI_FOCUS, 1);
     sound(b"journal_open");
     host::game(game::FADE_LOOPS);
@@ -475,13 +475,6 @@ pub fn on_enter() {
     if !bg.is_empty() {
         set_state_bg(bg);
     }
-}
-
-fn set_arg(kind: i32, v: i32) -> A {
-    let mut a = A::new();
-    a.i[0] = kind;
-    a.i[1] = v;
-    a
 }
 
 pub fn on_leave() {
@@ -974,22 +967,7 @@ pub fn open_diary_idx(cat: i32, idx: i32, narration: bool) {
 // ---- pages ----------------------------------------------------------------------------------
 
 fn wrap_rows(font: usize, width: f32, line: f32, size: f32, text: &[u32]) -> Vec<Vec<u32>> {
-    let mut w = A::new();
-    w.p[0] = font;
-    w.f[0] = width;
-    w.f[1] = line;
-    w.f[2] = size;
-    w.w[0] = WStr::of(text);
-    host::call(op::FONT_WRAP, &mut w);
-    let n = usize::try_from(w.i[0]).unwrap_or(0);
-    (0..n)
-        .map(|r| {
-            let mut a = A::new();
-            a.i[0] = r as i32;
-            host::call(op::FONT_ROW, &mut a);
-            a.ret_wide()
-        })
-        .collect()
+    host::font_rows(font, width, line, size, text)
 }
 
 fn load_text(name: &[u32], text: &[u32]) {
@@ -1160,14 +1138,7 @@ fn setup_label(label: usize, size: [f32; 2], idx: i32, state: i32, font: usize, 
     } else {
         font
     };
-    let mut a = A::new();
-    a.i[0] = wx::SETUP_LABEL;
-    a.p[0] = label;
-    a.p[1] = font;
-    a.i[1] = align;
-    a.f[..4].copy_from_slice(&[1.0; 4]);
-    a.f[4..6].copy_from_slice(&size);
-    host::call(op::WIDGET_X, &mut a);
+    host::widget_setup_label(label, font, align, size);
     add_session(state, label);
     register(
         label,
@@ -1217,10 +1188,7 @@ fn destroy_gui() {
             .map(|st| std::mem::take(&mut st.session))
             .unwrap_or_default();
         for w in &session {
-            let mut a = A::new();
-            a.i[0] = wx::DESTROY;
-            a.p[0] = *w;
-            host::call(op::WIDGET_X, &mut a);
+            host::widget_destroy(*w);
         }
         if let Some(i) = g() {
             for w in &session {
@@ -1868,15 +1836,7 @@ fn draw_effect(w: usize, main: bool) -> bool {
         let pos = j::centered_effect_pos(gpos, size[0], e.x_add);
         host::draw_font(font, &text, pos, vsize, color, ALIGN_CENTER);
     } else if align == ALIGN_LEFT {
-        let len = |sz: [f32; 2]| {
-            let mut a = A::new();
-            a.i[0] = wx::FONT_LENGTH;
-            a.p[0] = font;
-            a.f[..2].copy_from_slice(&sz);
-            a.w[0] = WStr::of(&text);
-            host::call(op::WIDGET_X, &mut a);
-            a.f[0]
-        };
+        let len = |sz: [f32; 2]| host::font_length(font, sz, &text);
         let add = len(vsize) - len(fsz);
         let pos = j::left_effect_pos(gpos, add);
         host::draw_font(font, &text, pos, vsize, color, ALIGN_LEFT);
