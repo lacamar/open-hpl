@@ -2,6 +2,7 @@
 //! gui set, viewport, gfx elements, widgets, font and base callbacks stay C++ objects reached
 //! through one `call` entry per class (`op` ids mirrored in `soma/src/game/RustSomaS8.h`).
 
+use super::s8_gui::{Direct, Gui};
 use super::s8_trace::{self, Tracer};
 use super::screens::{self, SplashIn};
 use crate::luxmenu2::a10b::Store;
@@ -76,31 +77,50 @@ pub const TAG_BUTTON: i64 = 1;
 
 pub struct E<'a> {
     h: &'a dyn Host,
+    g: &'a dyn Gui,
     tr: Option<&'a Tracer>,
+}
+
+fn rp(v: usize) -> Res {
+    let mut r = Res::default();
+    r.u[0] = v as u64;
+    r
+}
+
+fn rf2(v: [f32; 2]) -> Res {
+    let mut r = Res::default();
+    r.u[0] = u64::from(v[0].to_bits());
+    r.u[1] = u64::from(v[1].to_bits());
+    r
 }
 
 impl<'a> E<'a> {
     pub fn new(h: &'a dyn Host) -> E<'a> {
         E {
             h,
+            g: &Direct,
             tr: s8_trace::global(),
         }
     }
 
-    pub fn traced(h: &'a dyn Host, tr: &'a Tracer) -> E<'a> {
-        E { h, tr: Some(tr) }
+    pub fn traced(h: &'a dyn Host, g: &'a dyn Gui, tr: &'a Tracer) -> E<'a> {
+        E { h, g, tr: Some(tr) }
     }
 
-    fn call(&self, op: i32, a: &[Arg]) -> Res {
+    fn run(&self, op: i32, a: &[Arg], f: impl FnOnce() -> Res) -> Res {
         let before = self.tr.filter(|_| Tracer::before(op));
         if let Some(t) = before {
             t.call(op, a, &Res::default());
         }
-        let r = super::s8_direct::call(op, a).unwrap_or_else(|| self.h.call(op, a));
+        let r = f();
         if let (Some(t), None) = (self.tr, before) {
             t.call(op, a, &r);
         }
         r
+    }
+
+    fn call(&self, op: i32, a: &[Arg]) -> Res {
+        self.run(op, a, || self.h.call(op, a))
     }
 
     fn event(&self, name: &str) {
@@ -123,7 +143,8 @@ impl<'a> E<'a> {
     }
 
     fn set_new(&self, name: &[u8]) -> usize {
-        self.p(op::SET_NEW, &[Arg::S(name)])
+        self.run(op::SET_NEW, &[Arg::S(name)], || rp(self.g.set_new(name)))
+            .p()
     }
 
     fn viewport_new(&self, flag: bool) -> usize {
@@ -131,7 +152,9 @@ impl<'a> E<'a> {
     }
 
     fn gfx_tex(&self, file: &[u8], mat: i64) -> usize {
-        self.p(op::GFX_TEX, &[Arg::S(file), Arg::I(mat)])
+        let a = [Arg::S(file), Arg::I(mat)];
+        self.run(op::GFX_TEX, &a, || rp(self.g.gfx_tex(file, mat as i32)))
+            .p()
     }
 
     fn gfx_rect(&self, c: [f32; 4], mat: i64) -> usize {
@@ -142,11 +165,20 @@ impl<'a> E<'a> {
             Arg::F(c[3]),
             Arg::I(mat),
         ];
-        self.p(op::GFX_RECT, &a)
+        self.run(op::GFX_RECT, &a, || rp(self.g.gfx_rect(c, mat as i32)))
+            .p()
     }
 
     fn gfx_size(&self, g: usize) -> [f32; 2] {
-        self.f2(op::GFX_SIZE, &[Arg::P(g)])
+        let r = self.run(op::GFX_SIZE, &[Arg::P(g)], || rf2(self.g.gfx_size(g)));
+        [r.f(0), r.f(1)]
+    }
+
+    fn gfx_destroy(&self, g: usize) {
+        self.run(op::GFX_DESTROY, &[Arg::P(g)], || {
+            self.g.gfx_destroy(g);
+            Res::default()
+        });
     }
 
     fn screen(&self) -> [f32; 2] {
@@ -182,11 +214,28 @@ impl<'a> E<'a> {
             Arg::F(c[2]),
             Arg::F(c[3]),
         ];
-        self.v(op::DRAW_GFX, &a);
+        self.run(op::DRAW_GFX, &a, || {
+            self.g.draw_gfx(set, g, pos, size, c);
+            Res::default()
+        });
+    }
+
+    fn unit(&self, op: i32, a: &[Arg], f: impl FnOnce()) {
+        self.run(op, a, || {
+            f();
+            Res::default()
+        });
     }
 
     fn gui_focus(&self, set: usize) {
-        self.v(op::GUI_FOCUS, &[Arg::P(set)]);
+        self.unit(op::GUI_FOCUS, &[Arg::P(set)], || self.g.gui_focus(set));
+    }
+
+    fn gui_focused_is(&self, set: usize) -> bool {
+        let r = self.run(op::GUI_FOCUSED_IS, &[Arg::P(set)], || {
+            rp(usize::from(self.g.gui_focused_is(set)))
+        });
+        r.b()
     }
 
     fn viewport_active(&self, vp: usize, on: bool) {
@@ -194,7 +243,81 @@ impl<'a> E<'a> {
     }
 
     fn set_active(&self, set: usize, on: bool) {
-        self.v(op::SET_ACTIVE, &[Arg::P(set), Arg::B(on)]);
+        let a = [Arg::P(set), Arg::B(on)];
+        self.unit(op::SET_ACTIVE, &a, || self.g.set_active(set, on));
+    }
+
+    fn set_draw_mouse(&self, set: usize, on: bool) {
+        let a = [Arg::P(set), Arg::B(on)];
+        self.unit(op::SET_DRAW_MOUSE, &a, || self.g.set_draw_mouse(set, on));
+    }
+
+    fn clip_new(&self) -> usize {
+        self.run(op::CLIP_NEW, &[], || rp(self.g.clip_new())).p()
+    }
+
+    fn clip_rect(&self, clip: usize, r: [f32; 4]) {
+        let a = [
+            Arg::P(clip),
+            Arg::F(r[0]),
+            Arg::F(r[1]),
+            Arg::F(r[2]),
+            Arg::F(r[3]),
+        ];
+        self.unit(op::CLIP_RECT, &a, || self.g.clip_rect(clip, r));
+    }
+
+    fn clip_get(&self, set: usize) -> usize {
+        self.run(op::CLIP_GET, &[Arg::P(set)], || rp(self.g.clip_get(set)))
+            .p()
+    }
+
+    fn clip_set(&self, set: usize, clip: usize) {
+        let a = [Arg::P(set), Arg::P(clip)];
+        self.unit(op::CLIP_SET, &a, || self.g.clip_set(set, clip));
+    }
+
+    fn clip_delete(&self, clip: usize) {
+        self.unit(op::CLIP_DELETE, &[Arg::P(clip)], || {
+            self.g.clip_delete(clip)
+        });
+    }
+
+    fn slider_set(&self, slider: usize, v: i32) {
+        let a = [Arg::P(slider), Arg::I(i64::from(v))];
+        self.unit(op::SLIDER_SET, &a, || self.g.slider_set(slider, v));
+    }
+
+    fn slider_get(&self, slider: usize) -> [i32; 2] {
+        let r = self.run(op::SLIDER_GET, &[Arg::P(slider)], || {
+            let v = self.g.slider_get(slider);
+            let mut r = Res::default();
+            r.u[0] = v[0] as u32 as u64;
+            r.u[1] = v[1] as u32 as u64;
+            r
+        });
+        [r.u[0] as i32, r.u[1] as i32]
+    }
+
+    fn default_focus_nav(&self, set: usize, w: usize) {
+        let a = [Arg::P(set), Arg::P(w)];
+        self.unit(op::DEFAULT_FOCUS_NAV, &a, || {
+            self.g.default_focus_nav(set, w)
+        });
+    }
+
+    fn focused_widget(&self, set: usize, w: usize) {
+        let a = [Arg::P(set), Arg::P(w)];
+        self.unit(op::FOCUSED_WIDGET, &a, || self.g.focused_widget(set, w));
+    }
+
+    fn mouse_pos(&self, v: [i32; 4]) {
+        let a = v.map(|x| Arg::I(i64::from(x)));
+        self.unit(op::GUI_MOUSE_POS, &a, || self.g.mouse_pos(v));
+    }
+
+    fn click(&self, down: bool) {
+        self.unit(op::CLICK, &[Arg::B(down)], || self.g.click(down));
     }
 }
 
@@ -243,7 +366,7 @@ pub fn splash_new(e: &E, h_out: &dyn Fn(u64)) -> u64 {
     for (i, b) in brain.iter_mut().enumerate() {
         *b = e.gfx_tex(format!("brain_{:02}.dds", i + 1).as_bytes(), MAT_ADDITIVE);
     }
-    let clip = e.p(op::CLIP_NEW, &[]);
+    let clip = e.clip_new();
     e.v(
         op::MUSIC,
         &[
@@ -282,7 +405,7 @@ pub fn splash_new(e: &E, h_out: &dyn Fn(u64)) -> u64 {
 
 pub fn splash_delete(e: &E, h: u64) {
     if let Some(s) = SPLASH.remove(h) {
-        e.v(op::CLIP_DELETE, &[Arg::P(s.clip)]);
+        e.clip_delete(s.clip);
     }
 }
 
@@ -298,7 +421,7 @@ fn splash_finish(e: &E, h: u64) {
         s.frame = 0;
     });
     for g in [s.premenu, s.bar, s.frame] {
-        e.v(op::GFX_DESTROY, &[Arg::P(g)]);
+        e.gfx_destroy(g);
     }
     e.viewport_active(s.vp, false);
     e.v(op::BASE_SPLASH_DONE, &[]);
@@ -403,18 +526,11 @@ fn draw_body(e: &E, s: Splash) {
         let c = [1.0, 1.0, 1.0, a];
         e.draw_gfx(s.set, s.frame, plan.bar_pos, plan.bar_size, c);
         let r = plan.bar_clip;
-        let ra = [
-            Arg::P(s.clip),
-            Arg::F(r[0]),
-            Arg::F(r[1]),
-            Arg::F(r[2]),
-            Arg::F(r[3]),
-        ];
-        e.v(op::CLIP_RECT, &ra);
-        let prev = e.p(op::CLIP_GET, &[Arg::P(s.set)]);
-        e.v(op::CLIP_SET, &[Arg::P(s.set), Arg::P(s.clip)]);
+        e.clip_rect(s.clip, r);
+        let prev = e.clip_get(s.set);
+        e.clip_set(s.set, s.clip);
         e.draw_gfx(s.set, s.bar, plan.bar_pos, plan.bar_size, c);
-        e.v(op::CLIP_SET, &[Arg::P(s.set), Arg::P(prev)]);
+        e.clip_set(s.set, prev);
     }
     draw_brain(e, &s, plan.brain_alpha, t);
 }
@@ -502,7 +618,7 @@ pub fn should_show_and_mark_seen(e: &E) -> bool {
 pub fn gamma_new(e: &E, h_out: &dyn Fn(u64)) -> u64 {
     let screen = e.screen();
     let set = e.set_new(b"GammaScreen");
-    e.v(op::SET_DRAW_MOUSE, &[Arg::P(set), Arg::B(true)]);
+    e.set_draw_mouse(set, true);
     let vp = e.viewport_new(true);
     e.v(op::VIEWPORT_ADD_SET, &[Arg::P(vp), Arg::P(set)]);
     e.set_active(set, true);
@@ -564,13 +680,7 @@ pub fn gamma_new(e: &E, h_out: &dyn Fn(u64)) -> u64 {
     ];
     let slider = e.p(op::SLIDER_NEW, &sa);
     let cur = e.gamma_get();
-    e.v(
-        op::SLIDER_SET,
-        &[
-            Arg::P(slider),
-            Arg::I(i64::from(screens::gamma_to_slider(cur))),
-        ],
-    );
+    e.slider_set(slider, screens::gamma_to_slider(cur));
     let bp = lay.button_pos;
     let bs = lay.button_size;
     let label: Vec<u32> = "Continue".chars().map(u32::from).collect();
@@ -585,8 +695,8 @@ pub fn gamma_new(e: &E, h_out: &dyn Fn(u64)) -> u64 {
         Arg::I(TAG_BUTTON),
     ];
     let button = e.p(op::BUTTON_NEW, &ba);
-    e.v(op::DEFAULT_FOCUS_NAV, &[Arg::P(set), Arg::P(button)]);
-    e.v(op::FOCUSED_WIDGET, &[Arg::P(set), Arg::P(button)]);
+    e.default_focus_nav(set, button);
+    e.focused_widget(set, button);
     GAMMA.with(h, |g| g.slider = slider);
     h
 }
@@ -607,7 +717,7 @@ fn gamma_finish(e: &E, h: u64) {
     };
     e.viewport_active(s.0, false);
     e.set_active(s.1, false);
-    if e.call(op::GUI_FOCUSED_IS, &[Arg::P(s.1)]).b() {
+    if e.gui_focused_is(s.1) {
         e.gui_focus(0);
     }
     let gamma = e.gamma_get();
@@ -631,17 +741,11 @@ pub fn gamma_update(e: &E, h: u64) {
     }
     let m = e.call(op::MOUSE_POLL, &[]);
     if m.u[0] != 0 {
-        let a = [
-            Arg::I(m.u[1] as i32 as i64),
-            Arg::I(m.u[2] as i32 as i64),
-            Arg::I(m.u[3] as i32 as i64),
-            Arg::I(m.u[4] as i32 as i64),
-        ];
-        e.v(op::GUI_MOUSE_POS, &a);
+        e.mouse_pos([m.u[1] as i32, m.u[2] as i32, m.u[3] as i32, m.u[4] as i32]);
         let down = m.u[5] != 0;
         match screens::mouse_edge(down, was_down) {
-            1 => e.v(op::CLICK, &[Arg::B(true)]),
-            2 => e.v(op::CLICK, &[Arg::B(false)]),
+            1 => e.click(true),
+            2 => e.click(false),
             _ => {}
         }
         GAMMA.with(h, |g| g.mouse_was_down = down);
@@ -706,8 +810,8 @@ pub fn gamma_callback(e: &E, h: u64, tag: i64) -> bool {
             let Some(slider) = GAMMA.with(h, |g| g.slider) else {
                 return true;
             };
-            let r: Res = e.call(op::SLIDER_GET, &[Arg::P(slider)]);
-            let gamma = screens::slider_to_gamma(r.u[0] as i32, r.u[1] as i32);
+            let [v, max] = e.slider_get(slider);
+            let gamma = screens::slider_to_gamma(v, max);
             e.v(op::GAMMA_SET, &[Arg::F(gamma)]);
         }
         _ => gamma_finish(e, h),

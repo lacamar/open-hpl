@@ -3,6 +3,7 @@
 //! and the classes must log the very same calls.
 
 use super::s8::{self, E, op};
+use super::s8_gui::Gui;
 use super::s8_trace::{Tracer, parse_line};
 use crate::luxmenu2::host::{Arg, Host, Res};
 use std::cell::{Cell, RefCell};
@@ -39,7 +40,7 @@ impl Host for Fake<'_> {
         match o {
             op::LOAD_MENU => {
                 for _ in 0..self.ticks {
-                    s8::splash_load_draw(&E::traced(self, self.tr), self.h.get(), true);
+                    s8::splash_load_draw(&E::traced(self, self, self.tr), self.h.get(), true);
                 }
                 Res::default()
             }
@@ -65,6 +66,104 @@ impl Host for Fake<'_> {
     }
 }
 
+impl Fake<'_> {
+    fn ans(&self, o: i32) -> Res {
+        self.call(o, &[])
+    }
+
+    fn ap(&self, o: i32) -> usize {
+        self.ans(o).p()
+    }
+}
+
+impl Gui for Fake<'_> {
+    fn set_new(&self, _name: &[u8]) -> usize {
+        self.ap(op::SET_NEW)
+    }
+
+    fn set_draw_mouse(&self, _set: usize, _on: bool) {
+        self.ans(op::SET_DRAW_MOUSE);
+    }
+
+    fn set_active(&self, _set: usize, _on: bool) {
+        self.ans(op::SET_ACTIVE);
+    }
+
+    fn gui_focus(&self, _set: usize) {
+        self.ans(op::GUI_FOCUS);
+    }
+
+    fn gui_focused_is(&self, _set: usize) -> bool {
+        self.ans(op::GUI_FOCUSED_IS).b()
+    }
+
+    fn gfx_rect(&self, _c: [f32; 4], _mat: i32) -> usize {
+        self.ap(op::GFX_RECT)
+    }
+
+    fn gfx_tex(&self, _file: &[u8], _mat: i32) -> usize {
+        self.ap(op::GFX_TEX)
+    }
+
+    fn gfx_size(&self, _gfx: usize) -> [f32; 2] {
+        let r = self.ans(op::GFX_SIZE);
+        [r.f(0), r.f(1)]
+    }
+
+    fn gfx_destroy(&self, _gfx: usize) {
+        self.ans(op::GFX_DESTROY);
+    }
+
+    fn draw_gfx(&self, _set: usize, _gfx: usize, _pos: [f32; 3], _size: [f32; 2], _c: [f32; 4]) {
+        self.ans(op::DRAW_GFX);
+    }
+
+    fn clip_new(&self) -> usize {
+        self.ap(op::CLIP_NEW)
+    }
+
+    fn clip_rect(&self, _clip: usize, _r: [f32; 4]) {
+        self.ans(op::CLIP_RECT);
+    }
+
+    fn clip_get(&self, _set: usize) -> usize {
+        self.ap(op::CLIP_GET)
+    }
+
+    fn clip_set(&self, _set: usize, _clip: usize) {
+        self.ans(op::CLIP_SET);
+    }
+
+    fn clip_delete(&self, _clip: usize) {
+        self.ans(op::CLIP_DELETE);
+    }
+
+    fn slider_set(&self, _slider: usize, _v: i32) {
+        self.ans(op::SLIDER_SET);
+    }
+
+    fn slider_get(&self, _slider: usize) -> [i32; 2] {
+        let r = self.ans(op::SLIDER_GET);
+        [r.u[0] as i32, r.u[1] as i32]
+    }
+
+    fn default_focus_nav(&self, _set: usize, _w: usize) {
+        self.ans(op::DEFAULT_FOCUS_NAV);
+    }
+
+    fn focused_widget(&self, _set: usize, _w: usize) {
+        self.ans(op::FOCUSED_WIDGET);
+    }
+
+    fn mouse_pos(&self, _v: [i32; 4]) {
+        self.ans(op::GUI_MOUSE_POS);
+    }
+
+    fn click(&self, _down: bool) {
+        self.ans(op::CLICK);
+    }
+}
+
 fn replay(golden: &str) {
     let mut answers: HashMap<i32, VecDeque<Res>> = HashMap::new();
     for l in golden.lines() {
@@ -82,7 +181,7 @@ fn replay(golden: &str) {
         splash_done: Cell::new(false),
         gamma_done: Cell::new(false),
     };
-    let e = E::traced(&fake, &tr);
+    let e = E::traced(&fake, &fake, &tr);
     let sp = s8::splash_new(&e, &|h| fake.h.set(h));
     for _ in 0..100_000 {
         if fake.splash_done.get() {
