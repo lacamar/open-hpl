@@ -11,9 +11,15 @@ mod tests;
 #[cfg(test)]
 mod fake;
 mod ffi_win;
-pub mod host;
+#[cfg(test)]
+mod gui_fake;
 #[cfg(not(test))]
-mod host_direct;
+mod gui_real;
+pub mod host;
+#[cfg(test)]
+use gui_fake as gui;
+#[cfg(not(test))]
+use gui_real as gui;
 pub mod keyconfig_win;
 pub mod options_win;
 pub mod store;

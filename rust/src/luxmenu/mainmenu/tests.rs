@@ -20,7 +20,6 @@ struct Mm {
     flags: HashMap<i32, bool>,
     map_loaded: bool,
     tinder: i32,
-    names: HashMap<usize, String>,
 }
 
 thread_local! {
@@ -66,12 +65,7 @@ pub(crate) fn call(f: &mut Fake, c: i32, a: &mut Args) -> usize {
         | code::TEX_NEW
         | code::FB_NEW
         | code::PROG_NEW => mm(id),
-        code::LABEL_NAMED => {
-            let w = fk::create(f, op::LABEL, a);
-            let name = text(a, 1);
-            mm(|m| m.names.insert(w, name));
-            w
-        }
+        code::LABEL_NAMED => fk::create(f, op::LABEL, a),
         code::CFG => {
             let (sec, key) = (text(a, 0), text(a, 1));
             let _ = sec;
@@ -123,11 +117,6 @@ pub(crate) fn call(f: &mut Fake, c: i32, a: &mut Args) -> usize {
         }
         code::WIDGET_FONT_LEN => {
             a.f[0] = text(a, 0).len() as f32 * 10.0;
-            0
-        }
-        code::WIDGET_NAME => {
-            let n = mm(|m| m.names.get(&a.p[0]).cloned().unwrap_or_default());
-            out(f, a, &n);
             0
         }
         code::WIDGET_HAS_FOCUS => usize::from(a.p[0] == f.focused),

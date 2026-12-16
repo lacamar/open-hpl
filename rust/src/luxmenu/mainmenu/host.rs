@@ -1,15 +1,15 @@
 //! Engine calls of the main menu over the shared menu host (`luxmenu::host::call`); codes are
 //! mirrored in `amnesia/src/game/RustMenuHost.cpp`.
 
+use super::super::gui;
 use super::super::host::{Args, Wd, call, narrow};
 use std::marker::PhantomData;
 
 pub mod code {
-    pub const SKIN_NEW: i32 = 200;
-    pub const SET_NEW: i32 = 201;
+    #[cfg(test)]
+    pub use super::super::super::gui_fake::codes::*;
     pub const IS_CHINESE: i32 = 202;
     pub const SKIN_FONT_MUL: i32 = 203;
-    pub const SET_ACTIVE: i32 = 204;
     pub const VP_NEW: i32 = 205;
     pub const VP_ACTIVE: i32 = 206;
     pub const VP_VISIBLE: i32 = 207;
@@ -17,25 +17,7 @@ pub mod code {
     pub const VP_WORLD: i32 = 209;
     pub const VP_CAMERA: i32 = 210;
     pub const CFG: i32 = 211;
-    pub const GFX_RECT: i32 = 212;
-    pub const GFX_IMAGE: i32 = 213;
-    pub const GFX_SIZE: i32 = 214;
-    pub const GFX_TEX: i32 = 215;
-    pub const GFX_DESTROY: i32 = 216;
-    pub const DRAW_GFX: i32 = 217;
-    pub const SET_VSIZE: i32 = 218;
-    pub const WIDGET_DESTROY: i32 = 219;
-    pub const SET_DESTROY_ALL: i32 = 220;
-    pub const WIDGET_NAME: i32 = 221;
-    pub const WIDGET_HAS_FOCUS: i32 = 222;
-    pub const WIDGET_ENABLED: i32 = 223;
-    pub const WIDGET_NAV: i32 = 224;
-    pub const WIDGET_FONT_TYPE: i32 = 225;
-    pub const WIDGET_FONT_LEN: i32 = 226;
     pub const FONT_LOAD: i32 = 227;
-    pub const SET_DRAW_FOCUS: i32 = 228;
-    pub const SET_GET_DRAW_FOCUS: i32 = 229;
-    pub const SET_GET_FOCUSED: i32 = 230;
     pub const POPUP_OPTS: i32 = 231;
     pub const PROCESS_MOUSE_DOWN: i32 = 232;
     pub const WORLD_DESTROY: i32 = 233;
@@ -59,10 +41,6 @@ pub mod code {
     pub const GFX_SET_TEX: i32 = 251;
     pub const GFX_QUAD: i32 = 252;
     pub const GFX_FLUSH: i32 = 253;
-    pub const LABEL_NAMED: i32 = 254;
-    pub const WIDGET_SET_GLOBAL_POS: i32 = 256;
-    pub const GUI_FOCUS: i32 = 257;
-    pub const WIDGET_CENTER: i32 = 258;
     pub const MAP_LOADED: i32 = 260;
     pub const MUSIC: i32 = 261;
     pub const PAUSE_MAP: i32 = 262;
@@ -220,11 +198,11 @@ fn bit(b: bool) -> i32 {
 }
 
 pub fn skin_new(file: &str) -> usize {
-    C::new().s(0, &w(file)).run(code::SKIN_NEW)
+    gui::skin_new(file)
 }
 
 pub fn set_new(skin: usize, name: &str) -> usize {
-    C::new().p(0, skin).s(0, &w(name)).run(code::SET_NEW)
+    gui::set_new(skin, name)
 }
 
 pub fn is_chinese() -> bool {
@@ -236,7 +214,7 @@ pub fn skin_font_mul(skin: usize, m: f32) {
 }
 
 pub fn set_active(set: usize, on: bool) {
-    C::new().p(0, set).i(0, bit(on)).run(code::SET_ACTIVE);
+    gui::set_active(set, on);
 }
 
 pub fn vp_new() -> usize {
@@ -296,89 +274,59 @@ pub fn cfg_string(sec: &str, key: &str, def: &str) -> String {
 }
 
 pub fn gfx_rect(c: [f32; 4]) -> usize {
-    C::new()
-        .f(0, c[0])
-        .f(1, c[1])
-        .f(2, c[2])
-        .f(3, c[3])
-        .run(code::GFX_RECT)
+    gui::gfx_rect(c)
 }
 
 pub fn gfx_image(file: &str) -> usize {
-    C::new().s(0, &w(file)).run(code::GFX_IMAGE)
+    gui::gfx_image(file)
 }
 
-/// Active size of the gfx element.
 pub fn gfx_size(gfx: usize) -> [f32; 2] {
-    let a = C::new().p(0, gfx).args(code::GFX_SIZE).1;
-    [a.f[0], a.f[1]]
+    gui::gfx_size(gfx)
 }
 
 pub fn gfx_tex(tex: usize, alpha_material: bool) -> usize {
-    C::new()
-        .p(0, tex)
-        .i(0, bit(alpha_material))
-        .run(code::GFX_TEX)
+    gui::gfx_tex(tex, alpha_material)
 }
 
 pub fn gfx_destroy(gfx: usize) {
-    C::new().p(0, gfx).run(code::GFX_DESTROY);
+    gui::gfx_destroy(gfx);
 }
 
-/// `cGuiSet::DrawGfx`; `alpha` None draws with the default colour, else `cColor(1, alpha)`.
 pub fn draw_gfx(set: usize, gfx: usize, pos: [f32; 3], size: [f32; 2], alpha: Option<f32>) {
-    C::new()
-        .p(0, set)
-        .p(1, gfx)
-        .f(0, pos[0])
-        .f(1, pos[1])
-        .f(2, pos[2])
-        .f(3, size[0])
-        .f(4, size[1])
-        .f(5, alpha.unwrap_or(0.0))
-        .i(0, bit(alpha.is_some()))
-        .run(code::DRAW_GFX);
+    gui::draw_gfx(set, gfx, pos, size, alpha);
 }
 
 pub fn set_vsize(set: usize) -> [f32; 2] {
-    let a = C::new().p(0, set).args(code::SET_VSIZE).1;
-    [a.f[0], a.f[1]]
+    gui::set_vsize(set)
 }
 
 pub fn widget_destroy(set: usize, w: Wd) {
-    C::new().p(0, set).p(1, w.0).run(code::WIDGET_DESTROY);
+    gui::widget_destroy(set, w.0);
 }
 
 pub fn set_destroy_all(set: usize) {
-    C::new().p(0, set).run(code::SET_DESTROY_ALL);
+    gui::set_destroy_all(set);
 }
 
 pub fn has_focus(w: Wd) -> bool {
-    C::new().p(0, w.0).run(code::WIDGET_HAS_FOCUS) != 0
+    gui::has_focus(w.0)
 }
 
 pub fn is_enabled(w: Wd) -> bool {
-    C::new().p(0, w.0).run(code::WIDGET_ENABLED) != 0
+    gui::is_enabled(w.0)
 }
 
 pub fn nav_get(w: Wd, dir: i32) -> Wd {
-    Wd(C::new().p(0, w.0).i(0, dir).run(code::WIDGET_NAV))
+    Wd(gui::nav_get(w.0, dir))
 }
 
 pub fn set_font_type(w: Wd, font: usize) {
-    C::new().p(0, w.0).p(1, font).run(code::WIDGET_FONT_TYPE);
+    gui::set_font_type(w.0, font);
 }
 
-/// Length of `text` in the widget's font at `size`.
 pub fn font_len(w: Wd, size: [f32; 2], text: &[u32]) -> f32 {
-    C::new()
-        .p(0, w.0)
-        .f(0, size[0])
-        .f(1, size[1])
-        .s(0, text)
-        .args(code::WIDGET_FONT_LEN)
-        .1
-        .f[0]
+    gui::font_len(w.0, size, text)
 }
 
 pub fn font_load(file: &str) -> usize {
@@ -386,15 +334,15 @@ pub fn font_load(file: &str) -> usize {
 }
 
 pub fn set_draw_focus(set: usize, on: bool) {
-    C::new().p(0, set).i(0, bit(on)).run(code::SET_DRAW_FOCUS);
+    gui::set_draw_focus(set, on);
 }
 
 pub fn draw_focus(set: usize) -> bool {
-    C::new().p(0, set).run(code::SET_GET_DRAW_FOCUS) != 0
+    gui::draw_focus(set)
 }
 
 pub fn focused(set: usize) -> Wd {
-    Wd(C::new().p(0, set).run(code::SET_GET_FOCUSED))
+    Wd(gui::focused(set))
 }
 
 /// Copies the set's draw-focus flag to the popup's set and turns kill-on-escape off.
@@ -513,32 +461,19 @@ pub fn gfx_flush() {
 }
 
 pub fn label_named(set: usize, pos: [f32; 3], text: &[u32], name: &[u32]) -> Wd {
-    Wd(C::new()
-        .p(0, set)
-        .f(0, pos[0])
-        .f(1, pos[1])
-        .f(2, pos[2])
-        .s(0, text)
-        .s(1, name)
-        .run(code::LABEL_NAMED))
+    Wd(gui::label_named(set, pos, text, name))
 }
 
 pub fn set_global_pos(w: Wd, p: [f32; 3]) {
-    C::new()
-        .p(0, w.0)
-        .f(0, p[0])
-        .f(1, p[1])
-        .f(2, p[2])
-        .run(code::WIDGET_SET_GLOBAL_POS);
+    gui::set_global_pos(w.0, p);
 }
 
-/// `cGui::SetFocus`; null clears it.
 pub fn gui_focus(set: usize) {
-    C::new().p(0, set).run(code::GUI_FOCUS);
+    gui::gui_focus(set);
 }
 
 pub fn center(w: Wd) {
-    C::new().p(0, w.0).run(code::WIDGET_CENTER);
+    gui::center(w.0);
 }
 
 pub fn map_loaded() -> bool {
