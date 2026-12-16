@@ -17,7 +17,6 @@ pub mod h20_list;
 pub mod h20_menu;
 pub mod h20_tab;
 pub mod h20_text;
-mod h21_direct;
 pub mod h21_fb;
 mod h21_ffi;
 pub mod h21_log;
@@ -49,6 +48,8 @@ mod h19_tests;
 mod h20_tests;
 #[cfg(test)]
 mod h21_tests;
+#[cfg(test)]
+mod h21_trace;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

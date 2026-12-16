@@ -1,7 +1,8 @@
 use super::g2_popup::{self as g2, G2Popup};
-use super::h21_ffi::{TEST_HOST, TEST_SLOT, ohpl_h21_log_start, ohpl_h21_log_write};
-use super::h21_log::{Ids, fmt_cmd};
-use super::h21_popup::{self as pop, Cmd, Host, Hx, Popup, Ret};
+use super::h21_ffi::{TEST_HOST, TEST_SLOT, ohpl_h21_log_start, ohpl_h21_log_write, record};
+use super::h21_log::Ids;
+use super::h21_popup::{self as pop, Host, Popup};
+use super::h21_trace::{Cmd, Exec, Ret, fmt_cmd, fmt_ret};
 use super::set::Msg;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -125,13 +126,12 @@ impl Mock {
         self.advance();
     }
 
-    /// Runs the entry point at the cursor, with its nested host traffic.
     fn entry(&self) {
         let line = self.line();
         self.advance();
         let name = line.split(' ').nth(1).unwrap_or("").to_owned();
         self.ids_of(&line, &["target", "dest", "cb", "w", "p"]);
-        let h = Hx(self);
+        let h: &dyn Host = self;
         let cb = || {
             let v: Vec<usize> = kv(&line, "cb")
                 .split(',')
@@ -148,7 +148,7 @@ impl Mock {
         match name.as_str() {
             "msgbox_new" => {
                 let p = pop::msgbox_new(
-                    &h,
+                    h,
                     &parse_hex(kv(&line, "l")),
                     &parse_hex(kv(&line, "t")),
                     &parse_hex(kv(&line, "b1")),
@@ -158,13 +158,13 @@ impl Mock {
                 self.new_result(p);
             }
             "color_new" => {
-                let p = pop::color_new(&h, num(&line, "dest"), cb());
+                let p = pop::color_new(h, num(&line, "dest"), cb());
                 self.new_result(p);
             }
             "fp_new" => {
                 let kind = kv(&line, "kind").parse().unwrap_or(0);
                 let p = pop::fp_new(
-                    &h,
+                    h,
                     kind,
                     &parse_hex(kv(&line, "path")),
                     &parse_hex(kv(&line, "name")),
@@ -173,14 +173,14 @@ impl Mock {
                 self.new_result(p);
             }
             "kb_new" => {
-                let p = pop::kb_new(&h, num(&line, "target"));
+                let p = pop::kb_new(h, num(&line, "target"));
                 self.new_result(p);
             }
             "event" => {
                 let p = self.popup(num(&line, "p"));
                 let d = Msg::with_val(kv(&line, "val").parse().unwrap_or(0));
                 let r = p.event(
-                    &h,
+                    h,
                     kv(&line, "tag").parse().unwrap_or(0),
                     num(&line, "w"),
                     &d,
@@ -189,7 +189,7 @@ impl Mock {
             }
             "destroy" => {
                 let k = num(&line, "p");
-                self.popup(k).destroy(&h);
+                self.popup(k).destroy(h);
                 self.st.borrow_mut().popups.remove(&k);
                 self.expect_result("ok");
             }
@@ -204,28 +204,28 @@ impl Mock {
             }
             "set_kill_on_escape" => {
                 self.popup(num(&line, "p"))
-                    .set_kill_on_escape(&h, num(&line, "x") != 0);
+                    .set_kill_on_escape(h, num(&line, "x") != 0);
                 self.expect_result("ok");
             }
             "kill_on_escape" => {
-                let r = self.popup(num(&line, "p")).kill_on_escape(&h);
+                let r = self.popup(num(&line, "p")).kill_on_escape(h);
                 self.expect_result(&format!("ret={}", u8::from(r)));
             }
             "fp_init" => {
-                self.popup(num(&line, "p")).fp_init(&h);
+                self.popup(num(&line, "p")).fp_init(h);
                 self.expect_result("ok");
             }
             "fp_set_save_dest" => {
                 self.popup(num(&line, "p"))
-                    .fp_set_save_dest(&h, &parse_hex(kv(&line, "name")));
+                    .fp_set_save_dest(h, &parse_hex(kv(&line, "name")));
                 self.expect_result("ok");
             }
             "fp_on_add_filter" => {
-                self.popup(num(&line, "p")).fp_on_add_filter(&h);
+                self.popup(num(&line, "p")).fp_on_add_filter(h);
                 self.expect_result("ok");
             }
             "fp_on_navigate" => {
-                self.popup(num(&line, "p")).fp_on_navigate(&h);
+                self.popup(num(&line, "p")).fp_on_navigate(h);
                 self.expect_result("ok");
             }
             other => panic!("unknown entry {other}"),
@@ -352,8 +352,9 @@ impl Mock {
     }
 }
 
-impl Host for Mock {
+impl Exec for Mock {
     fn exec(&self, c: &Cmd) -> Ret {
+        record(|r| fmt_cmd(c, &mut r.ids));
         let want = self.line();
         let got = fmt_cmd(c, &mut self.st.borrow_mut().ids);
         assert_eq!(got, want, "command {}", self.st.borrow().pos);
@@ -364,7 +365,9 @@ impl Host for Mock {
         let line = self.line();
         assert!(line.starts_with("< "), "expected a return, got {line}");
         self.advance();
-        self.parse_ret(&line)
+        let ret = self.parse_ret(&line);
+        record(|r| fmt_ret(&ret, &mut r.ids));
+        ret
     }
 }
 
@@ -481,11 +484,4 @@ fn replay_all_through_g2_popup() {
         entries += n;
     }
     assert!(entries > 100, "only {entries} entry points replayed");
-}
-
-#[test]
-fn abi_layout() {
-    assert_eq!(std::mem::size_of::<Cmd>(), 136);
-    assert_eq!(std::mem::size_of::<Ret>(), 80);
-    assert_eq!(std::mem::align_of::<Cmd>(), 8);
 }

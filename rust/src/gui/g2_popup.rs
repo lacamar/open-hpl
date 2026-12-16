@@ -3,7 +3,7 @@
 use super::g1_set::ohpl_g1_set_destroy_popup;
 use super::h21_fb::FileBrowser;
 use super::h21_ffi::{self as ffi, PopupHost};
-use super::h21_popup::{Popup, Ret};
+use super::h21_popup::Popup;
 use super::set::{Msg, W};
 use std::collections::LinkedList;
 use std::ffi::c_void;
@@ -20,7 +20,6 @@ pub struct G2Popup {
     queued: bool,
     pending: Vec<(i32, W, Msg)>,
     bindings: LinkedList<Binding>,
-    strs: [Vec<u32>; 3],
     pub(super) fb: usize,
 }
 
@@ -36,7 +35,6 @@ fn alloc(set: usize, skin: usize) -> *mut G2Popup {
         queued: false,
         pending: Vec::new(),
         bindings: LinkedList::new(),
-        strs: [Vec::new(), Vec::new(), Vec::new()],
         fb: 0,
     }))
 }
@@ -188,33 +186,6 @@ pub unsafe extern "C" fn ohpl_g2_popup_self_destruct(p: *mut G2Popup) {
         }
         (*p).queued = true;
         ohpl_g1_set_destroy_popup((*p).set as *mut _, p as usize);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_g2_popup_str(
-    p: *mut G2Popup,
-    idx: usize,
-    s: *const u32,
-    n: usize,
-    ret: *mut Ret,
-) {
-    unsafe {
-        let Some(slot) = (*p).strs.get_mut(idx) else {
-            return;
-        };
-        slot.clear();
-        if !s.is_null() {
-            slot.extend_from_slice(std::slice::from_raw_parts(s, n));
-        }
-        let n = slot.len();
-        if let Some((sp, np)) = ret
-            .as_mut()
-            .and_then(|r| r.s.get_mut(idx).zip(r.n.get_mut(idx)))
-        {
-            *sp = slot.as_ptr();
-            *np = n;
-        }
     }
 }
 
