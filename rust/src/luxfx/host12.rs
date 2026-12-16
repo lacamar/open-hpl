@@ -177,7 +177,10 @@ impl Host for CHost {
     }
 
     fn gfx_image(&self, file: &[u8]) -> usize {
-        log(self, &format!("i gfx_image {}", String::from_utf8_lossy(file)));
+        log(
+            self,
+            &format!("i gfx_image {}", String::from_utf8_lossy(file)),
+        );
         d::gfx_image(file, d::MAT_ALPHA)
     }
 
@@ -187,7 +190,10 @@ impl Host for CHost {
     }
 
     fn gfx_texture(&self, file: &[u8]) -> usize {
-        log(self, &format!("i gfx_texture {}", String::from_utf8_lossy(file)));
+        log(
+            self,
+            &format!("i gfx_texture {}", String::from_utf8_lossy(file)),
+        );
         d::gfx_texture_file(file, d::MAT_ALPHA, d::TEXTURE_RECT)
     }
 
