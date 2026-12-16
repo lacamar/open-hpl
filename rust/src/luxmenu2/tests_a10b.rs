@@ -3,6 +3,7 @@
 //! engine calls given the same events and engine answers.
 
 use super::a10b_cr as cr;
+use super::a10b_gui::Gui;
 use super::a10b_log as log;
 use super::a10b_ls as ls;
 use super::a10b_pm as pm;
@@ -121,6 +122,186 @@ fn parse_res(kind: Rk, text: &str) -> Res {
     r
 }
 
+macro_rules! fake_gui {
+    ($t:ty) => {
+        impl Gui for $t {
+            fn create_set(&self, _: &[u8], _: usize) -> usize {
+                self.step(host::GUI_CREATE_SET).p()
+            }
+            fn create_skin(&self, _: &[u8]) -> usize {
+                self.step(host::GUI_CREATE_SKIN).p()
+            }
+            fn set_virtual_size(&self, _: usize, _: [f32; 2], _: [f32; 2]) {
+                self.step(host::SET_VIRTUAL_SIZE);
+            }
+            fn set_active(&self, _: usize, _: bool) {
+                self.step(host::SET_ACTIVE);
+            }
+            fn set_draw_mouse(&self, _: usize, _: bool) {
+                self.step(host::SET_DRAW_MOUSE);
+            }
+            fn set_skin(&self, _: usize, _: usize) {
+                self.step(host::SET_SKIN);
+            }
+            fn gui_focus(&self, _: usize) {
+                self.step(host::GUI_SET_FOCUS);
+            }
+            fn gfx_rect(&self, _: [f32; 4], _: bool) -> usize {
+                self.step(host::GFX_RECT).p()
+            }
+            fn gfx_tex_file(&self, _: &[u8]) -> usize {
+                self.step(host::GFX_TEX_FILE).p()
+            }
+            fn gfx_from_tex(&self, _: usize) -> usize {
+                self.step(host::GFX_FROM_TEX).p()
+            }
+            fn gfx_destroy(&self, _: usize) {
+                self.step(host::GFX_DESTROY);
+            }
+            fn gfx_size(&self, _: usize) -> [f32; 2] {
+                let r = self.step(host::GFX_SIZE);
+                [r.f(0), r.f(1)]
+            }
+            fn draw_gfx(&self, _: usize, _: usize, _: [f32; 3], _: [f32; 2], _: [f32; 4]) {
+                self.step(host::DRAW_GFX);
+            }
+            fn draw_gfx_pos(&self, _: usize, _: usize, _: [f32; 3]) {
+                self.step(host::DRAW_GFX_POS);
+            }
+            fn draw_font(
+                &self,
+                _: usize,
+                _: &[u32],
+                _: usize,
+                _: [f32; 3],
+                _: [f32; 2],
+                _: [f32; 4],
+                _: i64,
+            ) {
+                self.step(host::DRAW_FONT);
+            }
+            fn font_wrap(&self, _: usize, _: f32, _: f32, _: [f32; 2], _: &[u32]) -> Vec<Vec<u32>> {
+                self.step(host::FONT_WRAP).s
+            }
+            fn font_len(&self, _: usize, _: [f32; 2], _: &[u32]) -> f32 {
+                self.step(host::FONT_LEN).f(0)
+            }
+            fn widget_label(
+                &self,
+                _: usize,
+                _: [f32; 3],
+                _: [f32; 2],
+                _: &[u32],
+                _: usize,
+            ) -> usize {
+                self.step(host::WIDGET_LABEL).p()
+            }
+            fn widget_button(
+                &self,
+                _: usize,
+                _: [f32; 3],
+                _: [f32; 2],
+                _: &[u32],
+                _: usize,
+            ) -> usize {
+                self.step(host::WIDGET_BUTTON).p()
+            }
+            fn widget_dummy(&self, _: usize, _: [f32; 3], _: usize) -> usize {
+                self.step(host::WIDGET_DUMMY).p()
+            }
+            fn widget_image(
+                &self,
+                _: usize,
+                _: &[u8],
+                _: [f32; 3],
+                _: [f32; 2],
+                _: i64,
+                _: bool,
+                _: usize,
+            ) -> usize {
+                self.step(host::WIDGET_IMAGE).p()
+            }
+            fn widget_slider(&self, _: usize, _: [f32; 3], _: [f32; 2], _: i64, _: usize) -> usize {
+                self.step(host::WIDGET_SLIDER).p()
+            }
+            fn widget_destroy(&self, _: usize, _: usize) {
+                self.step(host::WIDGET_DESTROY);
+            }
+            fn widget_pos(&self, _: usize, _: [f32; 3]) {
+                self.step(host::WIDGET_POS);
+            }
+            fn widget_size(&self, _: usize, _: [f32; 2]) {
+                self.step(host::WIDGET_SIZE);
+            }
+            fn widget_get_size(&self, _: usize) -> [f32; 2] {
+                let r = self.step(host::WIDGET_GET_SIZE);
+                [r.f(0), r.f(1)]
+            }
+            fn widget_get_local_pos(&self, _: usize) -> [f32; 3] {
+                let r = self.step(host::WIDGET_GET_LOCAL_POS);
+                [r.f(0), r.f(1), r.f(2)]
+            }
+            fn widget_visible(&self, _: usize, _: bool) {
+                self.step(host::WIDGET_VISIBLE);
+            }
+            fn widget_enabled(&self, _: usize, _: bool) {
+                self.step(host::WIDGET_ENABLED);
+            }
+            fn widget_is_visible(&self, _: usize) -> bool {
+                self.step(host::WIDGET_IS_VISIBLE).b()
+            }
+            fn widget_text(&self, _: usize, _: &[u32]) {
+                self.step(host::WIDGET_TEXT);
+            }
+            fn widget_font_color(&self, _: usize, _: [f32; 4]) {
+                self.step(host::WIDGET_FONT_COLOR);
+            }
+            fn widget_font_size(&self, _: usize, _: [f32; 2]) {
+                self.step(host::WIDGET_FONT_SIZE);
+            }
+            fn widget_align(&self, _: usize, _: i64) {
+                self.step(host::WIDGET_ALIGN);
+            }
+            fn widget_wrap(&self, _: usize, _: bool) {
+                self.step(host::WIDGET_WRAP);
+            }
+            fn widget_font_type(&self, _: usize, _: usize) {
+                self.step(host::WIDGET_FONT_TYPE);
+            }
+            fn widget_autosize(&self, _: usize, _: bool) {
+                self.step(host::WIDGET_AUTOSIZE);
+            }
+            fn widget_default_font(&self, _: usize) -> usize {
+                self.step(host::WIDGET_DEFAULT_FONT).p()
+            }
+            fn widget_global_ui_listener(&self, _: usize, _: bool) {
+                self.step(host::WIDGET_GLOBAL_UI);
+            }
+            fn slider_max(&self, _: usize, _: i64) {
+                self.step(host::SLIDER_MAX);
+            }
+            fn slider_bar(&self, _: usize, _: i64) {
+                self.step(host::SLIDER_BAR);
+            }
+            fn slider_set(&self, _: usize, _: i64, callback: bool) {
+                self.step_cb(host::SLIDER_SET, callback);
+            }
+            fn slider_get(&self, _: usize) -> i64 {
+                self.step(host::SLIDER_GET).i()
+            }
+            fn slider_get_max(&self, _: usize) -> i64 {
+                self.step(host::SLIDER_GET_MAX).i()
+            }
+            fn set_default_focus_nav(&self, _: usize, _: usize) {
+                self.step(host::SET_DEFAULT_FOCUS_NAV);
+            }
+            fn set_focused(&self, _: usize, _: usize) {
+                self.step(host::SET_FOCUSED);
+            }
+        }
+    };
+}
+
 struct Replay<'a> {
     lines: &'a [String],
     pos: Arc<AtomicUsize>,
@@ -137,16 +318,17 @@ impl Replay<'_> {
     }
 }
 
-impl Host for Replay<'_> {
-    fn call(&self, op: i32, args: &[Arg]) -> Res {
+impl Replay<'_> {
+    fn step(&self, op: i32) -> Res {
+        self.step_cb(op, false)
+    }
+
+    fn step_cb(&self, op: i32, callback: bool) -> Res {
         self.run_events();
-        // A slider change with callback runs the slider-move callback before the call returns.
-        if op == host::SLIDER_SET
-            && matches!(args.get(2), Some(Arg::B(true)))
-            && self.peek().starts_with("slider_get ")
-        {
+        if op == host::SLIDER_SET && callback && self.peek().starts_with("slider_get ") {
             let e = Eng {
                 h: self,
+                g: self,
                 tr: Some(self.tr),
             };
             pm::callback(&e, self.pm_handle.get(), pm::TAG_GAMMA_CHANGE, 0);
@@ -164,6 +346,14 @@ impl Host for Replay<'_> {
         }
     }
 }
+
+impl Host for Replay<'_> {
+    fn call(&self, op: i32, _args: &[Arg]) -> Res {
+        self.step(op)
+    }
+}
+
+fake_gui!(Replay<'_>);
 
 /// Checks every traced line against the golden at the shared position and advances it.
 struct Sink {
@@ -205,6 +395,7 @@ impl Replay<'_> {
             let line = self.peek().to_string();
             let e = Eng {
                 h: self,
+                g: self,
                 tr: Some(self.tr),
             };
             let t = tokens(&line);
@@ -330,8 +521,8 @@ struct Canned {
     next: Cell<usize>,
 }
 
-impl Host for Canned {
-    fn call(&self, op: i32, _args: &[Arg]) -> Res {
+impl Canned {
+    fn step(&self, op: i32) -> Res {
         let mut r = Res::default();
         match host::rk(op).1 {
             Rk::P => {
@@ -343,7 +534,19 @@ impl Host for Canned {
         }
         r
     }
+
+    fn step_cb(&self, op: i32, _callback: bool) -> Res {
+        self.step(op)
+    }
 }
+
+impl Host for Canned {
+    fn call(&self, op: i32, _args: &[Arg]) -> Res {
+        self.step(op)
+    }
+}
+
+fake_gui!(Canned);
 
 fn lines_of(buf: &Arc<Mutex<Vec<u8>>>) -> Vec<String> {
     String::from_utf8(buf.lock().unwrap().clone())
@@ -374,6 +577,7 @@ fn demo_end_hover_fade_exit_and_browser() {
     let host = Canned { next: Cell::new(0) };
     let e = Eng {
         h: &host,
+        g: &host,
         tr: Some(&tr),
     };
     let h = cr::de_new(&e);

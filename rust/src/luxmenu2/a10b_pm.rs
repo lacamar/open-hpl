@@ -516,7 +516,7 @@ pub fn set_of(h: u64) -> usize {
 
 pub fn continue_visible(e: &Eng, h: u64) -> bool {
     match with(h, |p| p.cont) {
-        Some(c) => e.h.call(super::host::WIDGET_IS_VISIBLE, &[Arg::P(c)]).b(),
+        Some(c) => e.g.widget_is_visible(c),
         None => false,
     }
 }

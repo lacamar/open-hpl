@@ -2,6 +2,7 @@
 //! sound, config and the updater are C++ objects reached through one `call` entry per object.
 //! Every call can be traced (`OHPL_A10B_DUMP`) in a line format the replay test reads back.
 
+use super::a10b_gui::{Direct, Gui};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::io::Write;
@@ -198,13 +199,6 @@ pub(crate) fn s<'a>(a: &[Arg<'a>], i: usize) -> &'a [u8] {
     }
 }
 
-pub(crate) fn w<'a>(a: &[Arg<'a>], i: usize) -> &'a [u32] {
-    match a.get(i) {
-        Some(Arg::W(v)) => v,
-        _ => &[],
-    }
-}
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct RawArg {
@@ -240,6 +234,20 @@ pub struct Res {
 }
 
 impl Res {
+    pub(super) fn ptr(v: usize) -> Res {
+        let mut r = Res::default();
+        r.u[0] = v as u64;
+        r
+    }
+
+    pub(super) fn floats(v: &[f32]) -> Res {
+        let mut r = Res::default();
+        for (u, x) in r.u.iter_mut().zip(v) {
+            *u = u64::from(x.to_bits());
+        }
+        r
+    }
+
     pub fn f(&self, i: usize) -> f32 {
         f32::from_bits(self.u.get(i).copied().unwrap_or(0) as u32)
     }
@@ -279,11 +287,10 @@ unsafe extern "C" fn collect(ctx: *mut c_void, p: *const u32, n: usize) {
 
 impl Host for HostVt {
     fn call(&self, op: i32, args: &[Arg]) -> Res {
-        super::a10b_direct::call(op, args).unwrap_or_else(|| self.call_raw(op, args))
+        self.call_raw(op, args)
     }
 }
 
-/// A `HostVt` with another op numbering (SOMA's S8 host): no A10b direct ops.
 pub struct Raw<'a>(pub &'a HostVt);
 
 impl Host for Raw<'_> {
@@ -472,9 +479,9 @@ pub fn global_tracer() -> Option<&'static Tracer> {
         .as_ref()
 }
 
-/// Typed calls over a [`Host`], tracing each one when a tracer is set.
 pub struct Eng<'a> {
     pub h: &'a dyn Host,
+    pub g: &'a dyn Gui,
     pub tr: Option<&'a Tracer>,
 }
 
@@ -482,6 +489,7 @@ impl<'a> Eng<'a> {
     pub fn new(h: &'a dyn Host) -> Eng<'a> {
         Eng {
             h,
+            g: &Direct,
             tr: global_tracer(),
         }
     }
@@ -505,6 +513,12 @@ impl<'a> Eng<'a> {
         r
     }
 
+    fn note(&self, op: i32, args: &[Arg], r: Res) {
+        if let Some(t) = self.tr {
+            t.call(op, args, &r);
+        }
+    }
+
     fn p(&self, op: i32, args: &[Arg]) -> usize {
         self.raw(op, args).p()
     }
@@ -514,15 +528,20 @@ impl<'a> Eng<'a> {
     }
 
     pub fn create_set(&self, name: &[u8], skin: usize) -> usize {
-        self.p(GUI_CREATE_SET, &[Arg::S(name), Arg::P(skin)])
+        let r = self.g.create_set(name, skin);
+        self.note(GUI_CREATE_SET, &[Arg::S(name), Arg::P(skin)], Res::ptr(r));
+        r
     }
 
     pub fn create_skin(&self, file: &[u8]) -> usize {
-        self.p(GUI_CREATE_SKIN, &[Arg::S(file)])
+        let r = self.g.create_skin(file);
+        self.note(GUI_CREATE_SKIN, &[Arg::S(file)], Res::ptr(r));
+        r
     }
 
     pub fn set_virtual_size(&self, set: usize, size: [f32; 2], offset: [f32; 2]) {
-        self.v(
+        self.g.set_virtual_size(set, size, offset);
+        self.note(
             SET_VIRTUAL_SIZE,
             &[
                 Arg::P(set),
@@ -534,23 +553,28 @@ impl<'a> Eng<'a> {
                 Arg::F(offset[1]),
                 Arg::B(true),
             ],
+            Res::default(),
         );
     }
 
     pub fn set_active(&self, set: usize, on: bool) {
-        self.v(SET_ACTIVE, &[Arg::P(set), Arg::B(on)]);
+        self.g.set_active(set, on);
+        self.note(SET_ACTIVE, &[Arg::P(set), Arg::B(on)], Res::default());
     }
 
     pub fn set_draw_mouse(&self, set: usize, on: bool) {
-        self.v(SET_DRAW_MOUSE, &[Arg::P(set), Arg::B(on)]);
+        self.g.set_draw_mouse(set, on);
+        self.note(SET_DRAW_MOUSE, &[Arg::P(set), Arg::B(on)], Res::default());
     }
 
     pub fn set_skin(&self, set: usize, skin: usize) {
-        self.v(SET_SKIN, &[Arg::P(set), Arg::P(skin)]);
+        self.g.set_skin(set, skin);
+        self.note(SET_SKIN, &[Arg::P(set), Arg::P(skin)], Res::default());
     }
 
     pub fn gui_focus(&self, set: usize) {
-        self.v(GUI_SET_FOCUS, &[Arg::P(set)]);
+        self.g.gui_focus(set);
+        self.note(GUI_SET_FOCUS, &[Arg::P(set)], Res::default());
     }
 
     /// (gui set size, offset) of a virtual size on the current screen.
@@ -576,7 +600,8 @@ impl<'a> Eng<'a> {
     }
 
     pub fn gfx_rect(&self, c: [f32; 4], add_to_list: bool) -> usize {
-        self.p(
+        let r = self.g.gfx_rect(c, add_to_list);
+        self.note(
             GFX_RECT,
             &[
                 Arg::F(c[0]),
@@ -585,11 +610,15 @@ impl<'a> Eng<'a> {
                 Arg::F(c[3]),
                 Arg::B(add_to_list),
             ],
-        )
+            Res::ptr(r),
+        );
+        r
     }
 
     pub fn gfx_tex_file(&self, file: &[u8]) -> usize {
-        self.p(GFX_TEX_FILE, &[Arg::S(file)])
+        let r = self.g.gfx_tex_file(file);
+        self.note(GFX_TEX_FILE, &[Arg::S(file)], Res::ptr(r));
+        r
     }
 
     pub fn tex_2d(&self, file: &[u8]) -> usize {
@@ -597,20 +626,25 @@ impl<'a> Eng<'a> {
     }
 
     pub fn gfx_from_tex(&self, tex: usize) -> usize {
-        self.p(GFX_FROM_TEX, &[Arg::P(tex)])
+        let r = self.g.gfx_from_tex(tex);
+        self.note(GFX_FROM_TEX, &[Arg::P(tex)], Res::ptr(r));
+        r
     }
 
     pub fn gfx_destroy(&self, gfx: usize) {
-        self.v(GFX_DESTROY, &[Arg::P(gfx)]);
+        self.g.gfx_destroy(gfx);
+        self.note(GFX_DESTROY, &[Arg::P(gfx)], Res::default());
     }
 
     pub fn gfx_size(&self, gfx: usize) -> [f32; 2] {
-        let r = self.raw(GFX_SIZE, &[Arg::P(gfx)]);
-        [r.f(0), r.f(1)]
+        let r = self.g.gfx_size(gfx);
+        self.note(GFX_SIZE, &[Arg::P(gfx)], Res::floats(&r));
+        r
     }
 
     pub fn draw_gfx(&self, set: usize, gfx: usize, pos: [f32; 3], size: [f32; 2], c: [f32; 4]) {
-        self.v(
+        self.g.draw_gfx(set, gfx, pos, size, c);
+        self.note(
             DRAW_GFX,
             &[
                 Arg::P(set),
@@ -625,11 +659,13 @@ impl<'a> Eng<'a> {
                 Arg::F(c[2]),
                 Arg::F(c[3]),
             ],
+            Res::default(),
         );
     }
 
     pub fn draw_gfx_pos(&self, set: usize, gfx: usize, pos: [f32; 3]) {
-        self.v(
+        self.g.draw_gfx_pos(set, gfx, pos);
+        self.note(
             DRAW_GFX_POS,
             &[
                 Arg::P(set),
@@ -638,6 +674,7 @@ impl<'a> Eng<'a> {
                 Arg::F(pos[1]),
                 Arg::F(pos[2]),
             ],
+            Res::default(),
         );
     }
 
@@ -652,7 +689,8 @@ impl<'a> Eng<'a> {
         c: [f32; 4],
         align: i64,
     ) {
-        self.v(
+        self.g.draw_font(set, text, font, pos, size, c, align);
+        self.note(
             DRAW_FONT,
             &[
                 Arg::P(set),
@@ -669,6 +707,7 @@ impl<'a> Eng<'a> {
                 Arg::F(c[3]),
                 Arg::I(align),
             ],
+            Res::default(),
         );
     }
 
@@ -684,7 +723,8 @@ impl<'a> Eng<'a> {
         size: [f32; 2],
         text: &[u32],
     ) -> Vec<Vec<u32>> {
-        self.raw(
+        let r = self.g.font_wrap(font, len, line_h, size, text);
+        self.note(
             FONT_WRAP,
             &[
                 Arg::P(font),
@@ -694,16 +734,22 @@ impl<'a> Eng<'a> {
                 Arg::F(size[1]),
                 Arg::W(text),
             ],
-        )
-        .s
+            Res {
+                s: r.clone(),
+                ..Res::default()
+            },
+        );
+        r
     }
 
     pub fn font_len(&self, font: usize, size: [f32; 2], text: &[u32]) -> f32 {
-        self.raw(
+        let r = self.g.font_len(font, size, text);
+        self.note(
             FONT_LEN,
             &[Arg::P(font), Arg::F(size[0]), Arg::F(size[1]), Arg::W(text)],
-        )
-        .f(0)
+            Res::floats(&[r]),
+        );
+        r
     }
 
     pub fn font_height(&self, font: usize) -> f32 {
@@ -788,7 +834,8 @@ impl<'a> Eng<'a> {
         text: &[u32],
         parent: usize,
     ) -> usize {
-        self.p(
+        let r = self.g.widget_label(set, pos, size, text, parent);
+        self.note(
             WIDGET_LABEL,
             &[
                 Arg::P(set),
@@ -800,7 +847,9 @@ impl<'a> Eng<'a> {
                 Arg::W(text),
                 Arg::P(parent),
             ],
-        )
+            Res::ptr(r),
+        );
+        r
     }
 
     pub fn widget_button(
@@ -811,7 +860,8 @@ impl<'a> Eng<'a> {
         text: &[u32],
         parent: usize,
     ) -> usize {
-        self.p(
+        let r = self.g.widget_button(set, pos, size, text, parent);
+        self.note(
             WIDGET_BUTTON,
             &[
                 Arg::P(set),
@@ -823,11 +873,14 @@ impl<'a> Eng<'a> {
                 Arg::W(text),
                 Arg::P(parent),
             ],
-        )
+            Res::ptr(r),
+        );
+        r
     }
 
     pub fn widget_dummy(&self, set: usize, pos: [f32; 3], parent: usize) -> usize {
-        self.p(
+        let r = self.g.widget_dummy(set, pos, parent);
+        self.note(
             WIDGET_DUMMY,
             &[
                 Arg::P(set),
@@ -836,7 +889,9 @@ impl<'a> Eng<'a> {
                 Arg::F(pos[2]),
                 Arg::P(parent),
             ],
-        )
+            Res::ptr(r),
+        );
+        r
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -850,7 +905,10 @@ impl<'a> Eng<'a> {
         animate: bool,
         parent: usize,
     ) -> usize {
-        self.p(
+        let r = self
+            .g
+            .widget_image(set, file, pos, size, material, animate, parent);
+        self.note(
             WIDGET_IMAGE,
             &[
                 Arg::P(set),
@@ -864,7 +922,9 @@ impl<'a> Eng<'a> {
                 Arg::B(animate),
                 Arg::P(parent),
             ],
-        )
+            Res::ptr(r),
+        );
+        r
     }
 
     pub fn widget_slider(
@@ -875,7 +935,8 @@ impl<'a> Eng<'a> {
         max: i64,
         parent: usize,
     ) -> usize {
-        self.p(
+        let r = self.g.widget_slider(set, pos, size, max, parent);
+        self.note(
             WIDGET_SLIDER,
             &[
                 Arg::P(set),
@@ -888,48 +949,64 @@ impl<'a> Eng<'a> {
                 Arg::I(max),
                 Arg::P(parent),
             ],
-        )
+            Res::ptr(r),
+        );
+        r
     }
 
     pub fn widget_destroy(&self, set: usize, w: usize) {
-        self.v(WIDGET_DESTROY, &[Arg::P(set), Arg::P(w)]);
+        self.g.widget_destroy(set, w);
+        self.note(WIDGET_DESTROY, &[Arg::P(set), Arg::P(w)], Res::default());
     }
 
     pub fn widget_pos(&self, w: usize, pos: [f32; 3]) {
-        self.v(
+        self.g.widget_pos(w, pos);
+        self.note(
             WIDGET_POS,
             &[Arg::P(w), Arg::F(pos[0]), Arg::F(pos[1]), Arg::F(pos[2])],
+            Res::default(),
         );
     }
 
     pub fn widget_size(&self, w: usize, size: [f32; 2]) {
-        self.v(WIDGET_SIZE, &[Arg::P(w), Arg::F(size[0]), Arg::F(size[1])]);
+        self.g.widget_size(w, size);
+        self.note(
+            WIDGET_SIZE,
+            &[Arg::P(w), Arg::F(size[0]), Arg::F(size[1])],
+            Res::default(),
+        );
     }
 
     pub fn widget_get_size(&self, w: usize) -> [f32; 2] {
-        let r = self.raw(WIDGET_GET_SIZE, &[Arg::P(w)]);
-        [r.f(0), r.f(1)]
+        let r = self.g.widget_get_size(w);
+        self.note(WIDGET_GET_SIZE, &[Arg::P(w)], Res::floats(&r));
+        r
     }
 
     pub fn widget_get_local_pos(&self, w: usize) -> [f32; 3] {
-        let r = self.raw(WIDGET_GET_LOCAL_POS, &[Arg::P(w)]);
-        [r.f(0), r.f(1), r.f(2)]
+        let r = self.g.widget_get_local_pos(w);
+        self.note(WIDGET_GET_LOCAL_POS, &[Arg::P(w)], Res::floats(&r));
+        r
     }
 
     pub fn widget_visible(&self, w: usize, on: bool) {
-        self.v(WIDGET_VISIBLE, &[Arg::P(w), Arg::B(on)]);
+        self.g.widget_visible(w, on);
+        self.note(WIDGET_VISIBLE, &[Arg::P(w), Arg::B(on)], Res::default());
     }
 
     pub fn widget_enabled(&self, w: usize, on: bool) {
-        self.v(WIDGET_ENABLED, &[Arg::P(w), Arg::B(on)]);
+        self.g.widget_enabled(w, on);
+        self.note(WIDGET_ENABLED, &[Arg::P(w), Arg::B(on)], Res::default());
     }
 
     pub fn widget_text(&self, w: usize, text: &[u32]) {
-        self.v(WIDGET_TEXT, &[Arg::P(w), Arg::W(text)]);
+        self.g.widget_text(w, text);
+        self.note(WIDGET_TEXT, &[Arg::P(w), Arg::W(text)], Res::default());
     }
 
     pub fn widget_font_color(&self, w: usize, c: [f32; 4]) {
-        self.v(
+        self.g.widget_font_color(w, c);
+        self.note(
             WIDGET_FONT_COLOR,
             &[
                 Arg::P(w),
@@ -938,31 +1015,43 @@ impl<'a> Eng<'a> {
                 Arg::F(c[2]),
                 Arg::F(c[3]),
             ],
+            Res::default(),
         );
     }
 
     pub fn widget_font_size(&self, w: usize, s: [f32; 2]) {
-        self.v(WIDGET_FONT_SIZE, &[Arg::P(w), Arg::F(s[0]), Arg::F(s[1])]);
+        self.g.widget_font_size(w, s);
+        self.note(
+            WIDGET_FONT_SIZE,
+            &[Arg::P(w), Arg::F(s[0]), Arg::F(s[1])],
+            Res::default(),
+        );
     }
 
     pub fn widget_align(&self, w: usize, align: i64) {
-        self.v(WIDGET_ALIGN, &[Arg::P(w), Arg::I(align)]);
+        self.g.widget_align(w, align);
+        self.note(WIDGET_ALIGN, &[Arg::P(w), Arg::I(align)], Res::default());
     }
 
     pub fn widget_wrap(&self, w: usize, on: bool) {
-        self.v(WIDGET_WRAP, &[Arg::P(w), Arg::B(on)]);
+        self.g.widget_wrap(w, on);
+        self.note(WIDGET_WRAP, &[Arg::P(w), Arg::B(on)], Res::default());
     }
 
     pub fn widget_font_type(&self, w: usize, font: usize) {
-        self.v(WIDGET_FONT_TYPE, &[Arg::P(w), Arg::P(font)]);
+        self.g.widget_font_type(w, font);
+        self.note(WIDGET_FONT_TYPE, &[Arg::P(w), Arg::P(font)], Res::default());
     }
 
     pub fn widget_autosize(&self, w: usize, on: bool) {
-        self.v(WIDGET_AUTOSIZE, &[Arg::P(w), Arg::B(on)]);
+        self.g.widget_autosize(w, on);
+        self.note(WIDGET_AUTOSIZE, &[Arg::P(w), Arg::B(on)], Res::default());
     }
 
     pub fn widget_default_font(&self, w: usize) -> usize {
-        self.p(WIDGET_DEFAULT_FONT, &[Arg::P(w)])
+        let r = self.g.widget_default_font(w);
+        self.note(WIDGET_DEFAULT_FONT, &[Arg::P(w)], Res::ptr(r));
+        r
     }
 
     pub fn widget_callback(&self, w: usize, msg: i64, tag: i64) {
@@ -970,35 +1059,53 @@ impl<'a> Eng<'a> {
     }
 
     pub fn widget_global_ui_listener(&self, w: usize, on: bool) {
-        self.v(WIDGET_GLOBAL_UI, &[Arg::P(w), Arg::B(on)]);
+        self.g.widget_global_ui_listener(w, on);
+        self.note(WIDGET_GLOBAL_UI, &[Arg::P(w), Arg::B(on)], Res::default());
     }
 
     pub fn slider_max(&self, w: usize, v: i64) {
-        self.v(SLIDER_MAX, &[Arg::P(w), Arg::I(v)]);
+        self.g.slider_max(w, v);
+        self.note(SLIDER_MAX, &[Arg::P(w), Arg::I(v)], Res::default());
     }
 
     pub fn slider_bar(&self, w: usize, v: i64) {
-        self.v(SLIDER_BAR, &[Arg::P(w), Arg::I(v)]);
+        self.g.slider_bar(w, v);
+        self.note(SLIDER_BAR, &[Arg::P(w), Arg::I(v)], Res::default());
     }
 
     pub fn slider_set(&self, w: usize, v: i64, callback: bool) {
-        self.v(SLIDER_SET, &[Arg::P(w), Arg::I(v), Arg::B(callback)]);
+        self.g.slider_set(w, v, callback);
+        self.note(
+            SLIDER_SET,
+            &[Arg::P(w), Arg::I(v), Arg::B(callback)],
+            Res::default(),
+        );
     }
 
     pub fn slider_get(&self, w: usize) -> i64 {
-        self.raw(SLIDER_GET, &[Arg::P(w)]).i()
+        let r = self.g.slider_get(w);
+        self.note(SLIDER_GET, &[Arg::P(w)], Res::ptr(r as usize));
+        r
     }
 
     pub fn slider_get_max(&self, w: usize) -> i64 {
-        self.raw(SLIDER_GET_MAX, &[Arg::P(w)]).i()
+        let r = self.g.slider_get_max(w);
+        self.note(SLIDER_GET_MAX, &[Arg::P(w)], Res::ptr(r as usize));
+        r
     }
 
     pub fn set_default_focus_nav(&self, set: usize, w: usize) {
-        self.v(SET_DEFAULT_FOCUS_NAV, &[Arg::P(set), Arg::P(w)]);
+        self.g.set_default_focus_nav(set, w);
+        self.note(
+            SET_DEFAULT_FOCUS_NAV,
+            &[Arg::P(set), Arg::P(w)],
+            Res::default(),
+        );
     }
 
     pub fn set_focused(&self, set: usize, w: usize) {
-        self.v(SET_FOCUSED, &[Arg::P(set), Arg::P(w)]);
+        self.g.set_focused(set, w);
+        self.note(SET_FOCUSED, &[Arg::P(set), Arg::P(w)], Res::default());
     }
 
     pub fn music_play(&self, name: &[u8], vol: f32, fade: f32, looped: bool) {

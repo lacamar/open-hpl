@@ -14,8 +14,8 @@ mod tests;
 
 pub(crate) mod a10b;
 mod a10b_cr;
-mod a10b_direct;
 mod a10b_ffi;
+mod a10b_gui;
 mod a10b_log;
 mod a10b_ls;
 mod a10b_pm;
