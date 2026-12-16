@@ -30,7 +30,7 @@ enum
 	kCfgF32 = 1, kCfgStr = 2, kLog = 3, kWarn = 4, kErr = 5,
 	kMPlay = 10, kMStop = 11, kMSongNull = 12, kMResetResume = 13, kMPlayerDead = 14, kMHardMode = 15, kMHasMap = 16, kMDangerScan = 17, kMEnemyInfo = 18,
 	kXOpen = 30, kXType = 31, kXStr = 32, kXF32 = 33, kXI32 = 34, kXBool = 35, kXColor = 36, kXClose = 37,
-	kGImage = 40, kGRectWhite = 41, kGTexture = 42, kGDestroy = 43, kGBounds = 45, kDBug = 50, kDFade = 51, kDFont = 52,
+	kGBounds = 45, kDFade = 51, kDFont = 52,
 	kSStream = 60, kSFadeIn = 61, kSFadeOut = 62, kSStop = 63, kSIsValid = 64,
 	kPCreate = 70, kPSetCamera = 71, kPExists = 72, kPKill = 73, kEStepSound = 80,
 	kPlActive = 90, kPlSanity = 91, kSubRows = 100, kSubsState = 101, kLogStart = 110, kLogProg = 111
@@ -329,7 +329,7 @@ static size_t Host(int alCode, OhplA12bArgs *apArgs)
 	}
 	if(alCode >= kMPlay && alCode <= kMEnemyInfo) return Music(alCode, a);
 	if(alCode >= kXOpen && alCode <= kXClose) return Xml(alCode, a);
-	if((alCode >= kGImage && alCode <= kGBounds) || (alCode >= kDBug && alCode <= kDFont)) return Gui(alCode, a);
+	if(alCode == kGBounds || alCode == kDFade || alCode == kDFont) return Gui(alCode, a);
 	if(alCode >= kSStream && alCode <= kSIsValid) return Sound(alCode, a);
 	if(alCode >= kPCreate && alCode <= kEStepSound) return WorldOps(alCode, a);
 	return Game(alCode, a);

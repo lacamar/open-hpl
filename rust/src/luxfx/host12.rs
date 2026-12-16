@@ -5,6 +5,9 @@
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use crate::gui::direct as d;
+use crate::types::Color;
+
 pub mod code {
     pub const CFG_F32: i32 = 1;
     pub const CFG_STR: i32 = 2;
@@ -31,12 +34,7 @@ pub mod code {
     pub const X_COLOR: i32 = 36;
     pub const X_CLOSE: i32 = 37;
 
-    pub const G_IMAGE: i32 = 40;
-    pub const G_RECT_WHITE: i32 = 41;
-    pub const G_TEXTURE: i32 = 42;
-    pub const G_DESTROY: i32 = 43;
     pub const G_BOUNDS: i32 = 45;
-    pub const D_BUG: i32 = 50;
     pub const D_FADE: i32 = 51;
     pub const D_FONT: i32 = 52;
 
@@ -135,18 +133,35 @@ unsafe extern "C" fn collect(ctx: *mut c_void, tag: i32, val: i32, p: *const u8,
 }
 
 /// The engine side: the C host, or a fake in tests.
+pub struct BugDraw {
+    pub image: usize,
+    pub index: i32,
+    pub pos: [f32; 2],
+    pub size_mul: f32,
+    pub alpha: f32,
+    pub angle: f32,
+}
+
 pub trait Host {
     fn call(&self, code: i32, a: &mut Args) -> usize;
     fn logging(&self) -> bool;
+    fn gfx_image(&self, file: &[u8]) -> usize;
+    fn gfx_rect_white(&self) -> usize;
+    fn gfx_texture(&self, file: &[u8]) -> usize;
+    fn gfx_destroy(&self, gfx: usize);
+    fn draw_bug(&self, bug: &BugDraw);
+}
+
+const MAT_MODULATIVE: i32 = 4;
+
+fn g9(v: f32) -> String {
+    String::from_utf8_lossy(&crate::somascript::cfmt::fmt_g9(v)).into_owned()
 }
 
 pub struct CHost;
 
 impl Host for CHost {
     fn call(&self, code: i32, a: &mut Args) -> usize {
-        if let Some(r) = super::host12_direct::call(self, code, a) {
-            return r;
-        }
         let raw = HOST.load(Ordering::Acquire);
         if raw == 0 {
             return 0;
@@ -159,6 +174,61 @@ impl Host for CHost {
 
     fn logging(&self) -> bool {
         LOGGING.load(Ordering::Acquire)
+    }
+
+    fn gfx_image(&self, file: &[u8]) -> usize {
+        log(self, &format!("i gfx_image {}", String::from_utf8_lossy(file)));
+        d::gfx_image(file, d::MAT_ALPHA)
+    }
+
+    fn gfx_rect_white(&self) -> usize {
+        log(self, "i gfx_rect white");
+        d::gfx_rect(d::WHITE, MAT_MODULATIVE, true)
+    }
+
+    fn gfx_texture(&self, file: &[u8]) -> usize {
+        log(self, &format!("i gfx_texture {}", String::from_utf8_lossy(file)));
+        d::gfx_texture_file(file, d::MAT_ALPHA, d::TEXTURE_RECT)
+    }
+
+    fn gfx_destroy(&self, gfx: usize) {
+        log(self, "i gfx_destroy");
+        d::gfx_destroy(gfx);
+    }
+
+    fn draw_bug(&self, b: &BugDraw) {
+        let active = d::gfx_active_size(b.image);
+        let size = [active[0] * b.size_mul, active[1] * b.size_mul];
+        if self.logging() {
+            log(
+                self,
+                &format!(
+                    "i bug {} pos {} {} size {} {} col {} angle {}",
+                    b.index,
+                    g9(b.pos[0]),
+                    g9(b.pos[1]),
+                    g9(size[0]),
+                    g9(size[1]),
+                    g9(b.alpha),
+                    g9(b.angle)
+                ),
+            );
+        }
+        let col = Color {
+            r: 1.0,
+            g: 1.0,
+            b: 1.0,
+            a: b.alpha,
+        };
+        d::draw_gfx(
+            d::hud_set(),
+            b.image,
+            [b.pos[0], b.pos[1], 0.0],
+            size,
+            col,
+            d::MAT_LAST,
+            b.angle,
+        );
     }
 }
 

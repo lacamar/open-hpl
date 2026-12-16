@@ -1,7 +1,7 @@
 //! `cLuxInsanityHandler` and its four event kinds: the owner of the event list, the disabled sets
 //! and the timers. XML, GUI, sound, particles and the player stay C++ behind [`Host`].
 
-use super::host12::{Call, Host, code, log};
+use super::host12::{BugDraw, Call, Host, code, log};
 use super::insanity::{
     self, Bug, BugsParams, Steps, Stream, Timing, bugs_start, bugs_update, steps_start,
     steps_update, stream_a, stream_b, stream_load, timer_expired,
@@ -204,7 +204,7 @@ impl Event {
             Kind::Bugs(b) => {
                 let image = x.string("BugImage", "");
                 if !image.is_empty() {
-                    b.image = Call::new(h, code::G_IMAGE).s(0, &image).run().ret;
+                    b.image = h.gfx_image(&image);
                 }
                 b.num = x.i32("NumOfBugs", 10);
                 b.params = BugsParams {
@@ -330,10 +330,7 @@ impl Event {
                     );
                 }
                 if !s.fade_image_file.is_empty() {
-                    s.fade_image = Call::new(h, code::G_TEXTURE)
-                        .s(0, &s.fade_image_file)
-                        .run()
-                        .ret;
+                    s.fade_image = h.gfx_texture(&s.fade_image_file);
                 }
             }
             Kind::Steps(s) => {
@@ -375,7 +372,7 @@ impl Event {
             }
             Kind::Stream(s) => {
                 if s.fade_image != 0 {
-                    Call::new(h, code::G_DESTROY).p(0, s.fade_image).run();
+                    h.gfx_destroy(s.fade_image);
                 }
                 if s.disable_player {
                     Call::new(h, code::PL_ACTIVE).i(0, 1).run();
@@ -453,15 +450,14 @@ impl Event {
                     if b.image == 0 {
                         break;
                     }
-                    Call::new(h, code::D_BUG)
-                        .p(0, b.image)
-                        .i(0, i as i32)
-                        .f(0, bug.pos[0])
-                        .f(1, bug.pos[1])
-                        .f(2, bug.size_mul)
-                        .f(3, bug.alpha)
-                        .f(4, bug.angle)
-                        .run();
+                    h.draw_bug(&BugDraw {
+                        image: b.image,
+                        index: i as i32,
+                        pos: [bug.pos[0], bug.pos[1]],
+                        size_mul: bug.size_mul,
+                        alpha: bug.alpha,
+                        angle: bug.angle,
+                    });
                 }
             }
             Kind::Stream(s) => {
@@ -568,7 +564,7 @@ impl InsanityHandler {
             let ty = Call::new(h, code::X_TYPE).i(0, idx).run().string();
             let kind = match ty.to_ascii_lowercase().as_slice() {
                 b"soundstream" => Kind::Stream(SoundStream {
-                    white: Call::new(h, code::G_RECT_WHITE).run().ret,
+                    white: h.gfx_rect_white(),
                     ..SoundStream::default()
                 }),
                 b"steps" => Kind::Steps(StepsEv::default()),

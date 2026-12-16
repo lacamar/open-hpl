@@ -2,7 +2,7 @@
 //! `rust/tests/golden/A12b/` come from the C++ originals running in the live game (dump hook
 //! `OHPL_A12B_DUMP`, Amnesia 02_library); the fake host writes the same lines as the C++ host.
 
-use super::host12::{Args, Call, Host, TAG_DANGER, TAG_ROW, TAG_STR, code};
+use super::host12::{Args, BugDraw, Call, Host, TAG_DANGER, TAG_ROW, TAG_STR, code};
 use super::insanity_h::InsanityHandler;
 use super::music_h::MusicHandler;
 use crate::math::c_srand;
@@ -72,6 +72,10 @@ struct Fake {
 }
 
 impl Fake {
+    fn push(&self, line: String) {
+        self.st.borrow_mut().log.push(line);
+    }
+
     fn new() -> Fake {
         let st = St {
             has_map: true,
@@ -112,6 +116,38 @@ fn sink(a: &Args, tag: i32, val: i32, bytes: &[u8]) {
 impl Host for Fake {
     fn logging(&self) -> bool {
         true
+    }
+
+    fn gfx_image(&self, file: &[u8]) -> usize {
+        self.push(format!("i gfx_image {}", String::from_utf8_lossy(file)));
+        0x100
+    }
+
+    fn gfx_rect_white(&self) -> usize {
+        self.push("i gfx_rect white".into());
+        0x200
+    }
+
+    fn gfx_texture(&self, file: &[u8]) -> usize {
+        self.push(format!("i gfx_texture {}", String::from_utf8_lossy(file)));
+        0x300
+    }
+
+    fn gfx_destroy(&self, _gfx: usize) {
+        self.push("i gfx_destroy".into());
+    }
+
+    fn draw_bug(&self, b: &BugDraw) {
+        self.push(format!(
+            "i bug {} pos {} {} size {} {} col {} angle {}",
+            b.index,
+            g9(b.pos[0]),
+            g9(b.pos[1]),
+            g9(40.0 * b.size_mul),
+            g9(64.0 * b.size_mul),
+            g9(b.alpha),
+            g9(b.angle)
+        ));
     }
 
     fn call(&self, c: i32, a: &mut Args) -> usize {
@@ -196,33 +232,10 @@ impl Host for Fake {
                 }
             }
             code::X_CLOSE => {}
-            code::G_IMAGE => {
-                push(format!("i gfx_image {}", s(a, 0)));
-                return 0x100;
-            }
-            code::G_RECT_WHITE => {
-                push("i gfx_rect white".into());
-                return 0x200;
-            }
-            code::G_TEXTURE => {
-                push(format!("i gfx_texture {}", s(a, 0)));
-                return 0x300;
-            }
-            code::G_DESTROY => push("i gfx_destroy".into()),
             code::G_BOUNDS => {
                 push("i gui_bounds -0 -0 800 600 active 40 64".into());
                 a.out = [-0.0, -0.0, 800.0, 600.0, 0.0, 0.0];
             }
-            code::D_BUG => push(format!(
-                "i bug {} pos {} {} size {} {} col {} angle {}",
-                a.i[0],
-                g9(a.f[0]),
-                g9(a.f[1]),
-                g9(40.0 * a.f[2]),
-                g9(64.0 * a.f[2]),
-                g9(a.f[3]),
-                g9(a.f[4])
-            )),
             code::D_FADE => push(format!(
                 "i fade img={} {} {} {} {} {}",
                 i32::from(a.p[0] != 0),
