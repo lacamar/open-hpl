@@ -1,15 +1,12 @@
-//! Per-frame drivers of `cSomaLuxEntity` over its `Core`: move and rotate, liquid amount, effect
-//! base colour fade. Engine objects are reached through the host table of the C++ shell.
-
 use super::effects::{self, LIQUID_MOVED, LIQUID_SNAP};
 use super::ent_core::Core;
+use super::logic::{self, STOP_CLEAR_CURRENT, STOP_FADE, STOP_OFF};
 use crate::types::{Color, Matrixf, Vector3f};
 use std::ffi::c_void;
 
 pub const CALLBACK_MOVE: i32 = 0;
 pub const CALLBACK_ROTATE: i32 = 1;
 
-/// Mirrored in `RustSomaCore.h`; every op gets the entity as `ctx`.
 #[repr(C)]
 pub struct Host {
     pub get_matrix: unsafe extern "C" fn(*mut c_void, *mut Matrixf),
@@ -20,29 +17,71 @@ pub struct Host {
     pub mesh_liquid: unsafe extern "C" fn(*mut c_void, f32),
     pub capture_effect_defaults: unsafe extern "C" fn(*mut c_void),
     pub apply_effects_alpha: unsafe extern "C" fn(*mut c_void),
+    pub anim_count: unsafe extern "C" fn(*mut c_void) -> i32,
+    pub anim_index: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> i32,
+    pub anim_active: unsafe extern "C" fn(*mut c_void, i32) -> bool,
+    pub anim_fade_out: unsafe extern "C" fn(*mut c_void, i32, f32),
+    pub anim_off: unsafe extern "C" fn(*mut c_void, i32),
+    pub anim_reset: unsafe extern "C" fn(*mut c_void),
+    pub for_matching: unsafe extern "C" fn(
+        *const u8,
+        usize,
+        unsafe extern "C" fn(*mut c_void, *mut c_void),
+        *mut c_void,
+    ),
 }
 
-struct Ent<'a> {
-    c: &'a mut Core,
-    ctx: *mut c_void,
-    h: &'a Host,
+pub(super) struct Ent<'a> {
+    pub(super) c: &'a mut Core,
+    pub(super) ctx: *mut c_void,
+    pub(super) h: &'a Host,
 }
 
 impl Ent<'_> {
+    pub(super) fn anim_index(&self, name: &[u8]) -> i32 {
+        unsafe { (self.h.anim_index)(self.ctx, name.as_ptr(), name.len()) }
+    }
+
+    fn reset_anim(&mut self) {
+        unsafe { (self.h.anim_reset)(self.ctx) };
+        self.c.mlCurrentAnim = -1;
+    }
+
+    pub(super) fn stop_animation(&mut self, idx: i32, fade: f32) {
+        unsafe {
+            let n = (self.h.anim_count)(self.ctx);
+            let active = (0..n).contains(&idx) && (self.h.anim_active)(self.ctx, idx);
+            let plan = logic::stop_plan(idx, n, self.c.mlCurrentAnim, active, fade);
+            if plan & STOP_CLEAR_CURRENT != 0 {
+                self.reset_anim();
+            }
+            if plan & STOP_FADE != 0 {
+                (self.h.anim_fade_out)(self.ctx, idx, fade);
+            } else if plan & STOP_OFF != 0 {
+                (self.h.anim_off)(self.ctx, idx);
+            }
+        }
+    }
+
+    pub(super) fn stop_animations(&mut self, fade: f32) {
+        self.reset_anim();
+        let n = unsafe { (self.h.anim_count)(self.ctx) };
+        for i in 0..n {
+            self.stop_animation(i, fade);
+        }
+    }
+
     fn matrix(&self) -> Matrixf {
         let mut m = Matrixf::default();
-        // SAFETY: the host fills `m`.
         unsafe { (self.h.get_matrix)(self.ctx, &mut m) };
         m
     }
 
     fn set_matrix_main(&self, m: &Matrixf) {
-        // SAFETY: `m` is valid for the call.
         unsafe { (self.h.set_matrix_main)(self.ctx, m) }
     }
 
     fn run_callback(&self, which: i32) {
-        // SAFETY: plain value call.
         unsafe { (self.h.run_callback)(self.ctx, which) }
     }
 
@@ -84,7 +123,6 @@ impl Ent<'_> {
         self.c.mfLiquidAmount = x;
         self.c.mfLiquidTarget = x;
         self.c.mfLiquidSpeed = 0.0;
-        // SAFETY: plain value calls.
         unsafe {
             if (self.h.has_mesh)(self.ctx) {
                 (self.h.mesh_liquid)(self.ctx, x)
@@ -93,10 +131,8 @@ impl Ent<'_> {
     }
 
     fn set_effect_base_color(&mut self, col: Color) {
-        // SAFETY: plain calls.
         unsafe { (self.h.capture_effect_defaults)(self.ctx) };
         self.c.mEffectBaseColor = col;
-        // SAFETY: plain calls.
         unsafe { (self.h.apply_effects_alpha)(self.ctx) };
     }
 }
@@ -112,16 +148,6 @@ unsafe fn ent<'a>(c: *mut Core, ctx: *mut c_void, h: *const Host) -> Ent<'a> {
             h: &*h,
         }
     }
-}
-
-/// # Safety
-/// `c` is a live core.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_stop_move(c: *mut Core) {
-    // SAFETY: caller contract.
-    let c = unsafe { &mut *c };
-    c.mMove.stop();
-    c.mRotate.stop();
 }
 
 /// # Safety
@@ -310,6 +336,33 @@ mod tests {
         log("fx".into());
     }
 
+    unsafe extern "C" fn anim_count(_: *mut c_void) -> i32 {
+        3
+    }
+    unsafe extern "C" fn anim_index(_: *mut c_void, _: *const u8, n: usize) -> i32 {
+        n as i32 - 1
+    }
+    unsafe extern "C" fn anim_active(_: *mut c_void, i: i32) -> bool {
+        i != 2
+    }
+    unsafe extern "C" fn anim_fade_out(_: *mut c_void, i: i32, f: f32) {
+        log(format!("fade {i} {f}"));
+    }
+    unsafe extern "C" fn anim_off(_: *mut c_void, i: i32) {
+        log(format!("off {i}"));
+    }
+    unsafe extern "C" fn anim_reset(_: *mut c_void) {
+        log("reset".into());
+    }
+    unsafe extern "C" fn for_matching(
+        _: *const u8,
+        _: usize,
+        f: unsafe extern "C" fn(*mut c_void, *mut c_void),
+        u: *mut c_void,
+    ) {
+        unsafe { f(std::ptr::null_mut(), u) };
+    }
+
     const HOST: Host = Host {
         get_matrix,
         set_matrix_main,
@@ -319,6 +372,13 @@ mod tests {
         mesh_liquid: mesh_f,
         capture_effect_defaults: nop,
         apply_effects_alpha: nop,
+        anim_count,
+        anim_index,
+        anim_active,
+        anim_fade_out,
+        anim_off,
+        anim_reset,
+        for_matching,
     };
 
     fn take() -> Vec<String> {
@@ -378,5 +438,34 @@ mod tests {
         unsafe { ohpl_se_update_effect_color(p, std::ptr::null_mut(), &HOST, 2.0) };
         assert_eq!(c.mEffectBaseColor, to);
         assert!(take().iter().filter(|s| *s == "fx").count() >= 2);
+    }
+
+    #[test]
+    fn stop_animation_clears_only_the_current_and_fades_active_states() {
+        let mut c = Core {
+            mlCurrentAnim: 1,
+            ..Default::default()
+        };
+        let mut e = unsafe { ent(&raw mut c, std::ptr::null_mut(), &HOST) };
+        e.stop_animation(0, 0.5);
+        e.stop_animation(2, 0.0);
+        e.stop_animation(3, 0.0);
+        assert_eq!(e.c.mlCurrentAnim, 1);
+        assert_eq!(take(), ["fade 0 0.5"]);
+        e.stop_animation(1, 0.0);
+        assert_eq!(e.c.mlCurrentAnim, -1);
+        assert_eq!(take(), ["reset", "off 1"]);
+    }
+
+    #[test]
+    fn stop_animations_resets_then_stops_every_state() {
+        let mut c = Core {
+            mlCurrentAnim: 2,
+            ..Default::default()
+        };
+        let mut e = unsafe { ent(&raw mut c, std::ptr::null_mut(), &HOST) };
+        e.stop_animations(0.0);
+        assert_eq!(e.c.mlCurrentAnim, -1);
+        assert_eq!(take(), ["reset", "off 0", "off 1"]);
     }
 }

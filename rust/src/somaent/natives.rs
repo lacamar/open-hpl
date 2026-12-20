@@ -1,20 +1,55 @@
-//! Script natives of `cSomaLuxEntity` that only read or write its `Core`.
-
+use super::driver::{Ent, Host};
 use super::ent_core::Core;
 use crate::somascript::s2_as::{Engine, Frame, Soma};
 use std::ffi::{c_char, c_void};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
 static CORE_OFFSET: AtomicUsize = AtomicUsize::new(0);
+static HOST: AtomicPtr<Host> = AtomicPtr::new(std::ptr::null_mut());
+
+fn core_at<'a>(ent: *mut c_void) -> &'a mut Core {
+    let slot = ent
+        .cast::<u8>()
+        .wrapping_add(CORE_OFFSET.load(Ordering::Relaxed));
+    unsafe { &mut **slot.cast::<*mut Core>() }
+}
 
 #[allow(clippy::mut_from_ref)]
 fn core(f: &Frame) -> &mut Core {
-    let slot = f
-        .this
-        .cast::<u8>()
-        .wrapping_add(CORE_OFFSET.load(Ordering::Relaxed));
-    // SAFETY: `this` is a live `cSomaLuxEntity` whose `mpCore` sits at the registered offset.
-    unsafe { &mut **slot.cast::<*mut Core>() }
+    core_at(f.this)
+}
+
+fn ent_at<'a>(ent: *mut c_void) -> Ent<'a> {
+    Ent {
+        c: core_at(ent),
+        ctx: ent,
+        h: unsafe { &*HOST.load(Ordering::Relaxed) },
+    }
+}
+
+pub(super) fn set_gui_active(c: &mut Core, on: bool, fade: f32) {
+    c.mbGuiDirty = true;
+    if fade > 0.0 {
+        c.mfGuiFadeSpeed = if on { 1.0 } else { -1.0 } / fade;
+        c.mbGuiActive |= on;
+        return;
+    }
+    c.mfGuiFadeSpeed = 0.0;
+    c.mfGuiFade = f32::from(u8::from(on));
+    c.mbGuiActive = on;
+}
+
+pub(super) fn stop_move(c: &mut Core) {
+    c.mMove.stop();
+    c.mRotate.stop();
+}
+
+fn for_matching<F: FnMut(*mut c_void)>(name: &[u8], mut each: F) {
+    unsafe extern "C" fn call<F: FnMut(*mut c_void)>(ent: *mut c_void, user: *mut c_void) {
+        unsafe { (*user.cast::<F>())(ent) }
+    }
+    let h = unsafe { &*HOST.load(Ordering::Relaxed) };
+    unsafe { (h.for_matching)(name.as_ptr(), name.len(), call::<F>, (&raw mut each).cast()) }
 }
 
 macro_rules! getters {
@@ -74,6 +109,26 @@ fn register_entity(e: Engine, t: &str) {
         "void SetCustomEffectsOffAlpha(float afAlpha)" => mfEffectsOffAlpha: f32,
     );
     s.method_new(t, "void Sleep()", |f| core(f).mbSleeping = true);
+    s.method_new(t, "void StopAllAnimations(float afFadeTime)", |f| {
+        ent_at(f.this).stop_animations(f.arg(0))
+    });
+    s.method_new(
+        t,
+        "void StopAnimation(const tString&in asName, float afFadeTime)",
+        |f| {
+            let mut e = ent_at(f.this);
+            let i = e.anim_index(f.str_arg(0));
+            e.stop_animation(i, f.arg(1));
+        },
+    );
+    s.method_new(t, "void StopAnimation(int alIdx, float afFadeTime)", |f| {
+        ent_at(f.this).stop_animation(f.arg(0), f.arg(1))
+    });
+    s.method_new(
+        t,
+        "void SetGuiActive(bool abX, float afFadeTime=0.0f)",
+        |f| set_gui_active(core(f), f.arg(0), f.arg(1)),
+    );
     s.method_new(t, "void SetDisableBreakable(bool abX)", |f| {
         if f.arg::<bool>(0) {
             core(f).mbBreakable = false;
@@ -106,6 +161,27 @@ fn register_props(e: Engine) {
             f.ret(core(f).mbCheckCollision)
         });
     }
+    for t in ["cLuxProp", "cLuxArea", "cLuxLiquidArea"]
+        .into_iter()
+        .filter(|t| has_type(e, t))
+    {
+        s.method(t, "void StopMove()", |f| stop_move(core(f)));
+    }
+    s.func(
+        "void Entity_StopAnimation(const tString &in asEntityName)",
+        |f| for_matching(f.str_arg(0), |p| ent_at(p).stop_animations(0.0)),
+    );
+    s.func(
+        "void Terminal_SetGuiActive(const tString& in asName, bool abX, float afFadeTime=0.0f)",
+        |f| {
+            let (on, fade) = (f.arg(1), f.arg(2));
+            for_matching(f.str_arg(0), |p| set_gui_active(core_at(p), on, fade));
+        },
+    );
+    s.func(
+        "void Prop_StopMovement(const tString &in asPropName)",
+        |f| for_matching(f.str_arg(0), |p| stop_move(core_at(p))),
+    );
     if has_type(e, "cLuxProp") {
         register_prop_only(&s);
     }
@@ -140,25 +216,55 @@ fn register_prop_only(s: &Soma) {
     });
 }
 
-/// # Safety
-/// `engine` is a live `asIScriptEngine`, `ty` a NUL-terminated type name and `core_offset` the
-/// offset of `cSomaLuxEntity::mpCore`.
+#[allow(clippy::missing_safety_doc)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_se_register_entity(
     engine: *mut c_void,
     ty: *const c_char,
     core_offset: usize,
+    host: *const Host,
 ) {
     CORE_OFFSET.store(core_offset, Ordering::Relaxed);
-    // SAFETY: caller contract.
+    HOST.store(host.cast_mut(), Ordering::Relaxed);
     let t = unsafe { std::ffi::CStr::from_ptr(ty) }.to_string_lossy();
     register_entity(Engine(engine), &t);
 }
 
-/// # Safety
-/// `engine` is a live `asIScriptEngine`.
+#[allow(clippy::missing_safety_doc)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_register_props(engine: *mut c_void, core_offset: usize) {
+pub unsafe extern "C" fn ohpl_se_register_props(
+    engine: *mut c_void,
+    core_offset: usize,
+    host: *const Host,
+) {
     CORE_OFFSET.store(core_offset, Ordering::Relaxed);
+    HOST.store(host.cast_mut(), Ordering::Relaxed);
     register_props(Engine(engine));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gui_active_snaps_without_fade_and_fades_with_it() {
+        let mut c = Core::default();
+        set_gui_active(&mut c, true, 0.0);
+        assert!(c.mbGuiActive && c.mbGuiDirty);
+        assert_eq!((c.mfGuiFade, c.mfGuiFadeSpeed), (1.0, 0.0));
+        set_gui_active(&mut c, false, 0.5);
+        assert!(c.mbGuiActive);
+        assert_eq!(c.mfGuiFadeSpeed, -2.0);
+        set_gui_active(&mut c, false, 0.0);
+        assert!(!c.mbGuiActive && c.mfGuiFade == 0.0);
+    }
+
+    #[test]
+    fn stop_move_halts_move_and_rotate() {
+        let mut c = Core::default();
+        c.mMove.moving = true;
+        c.mRotate.mode = 1;
+        stop_move(&mut c);
+        assert!(!c.mMove.moving && c.mRotate.mode == 0);
+    }
 }

@@ -303,18 +303,6 @@ pub extern "C" fn ohpl_gs1_play_plan(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_gs1_stop_plan(
-    has_mesh: bool,
-    idx: i32,
-    num_states: i32,
-    current: i32,
-    active: bool,
-    fade: f32,
-) -> i32 {
-    logic::stop_plan(has_mesh, idx, num_states, current, active, fade)
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn ohpl_gs1_max_interact_distance(own: f32, default: f32) -> f32 {
     logic::max_interact_distance(own, default)
 }

@@ -123,17 +123,23 @@ struct OhplSeHost
 {
 	void (*get_matrix)(void *, cMatrixf *);
 	void (*set_matrix_main)(void *, const cMatrixf *);
-	void (*run_callback)(void *, int which); // 0 move, 1 rotate
+	void (*run_callback)(void *, int which);
 	bool (*has_mesh)(void *);
 	void (*mesh_coverage)(void *, float);
 	void (*mesh_liquid)(void *, float);
 	void (*capture_effect_defaults)(void *);
 	void (*apply_effects_alpha)(void *);
+	int (*anim_count)(void *);
+	int (*anim_index)(void *, const unsigned char *, size_t);
+	bool (*anim_active)(void *, int);
+	void (*anim_fade_out)(void *, int, float);
+	void (*anim_off)(void *, int);
+	void (*anim_reset)(void *);
+	void (*for_matching)(const unsigned char *, size_t, void (*)(void *, void *), void *);
 };
 
 extern "C"
 {
-	void ohpl_se_stop_move(OhplSeCore *);
 	void ohpl_se_update_move(OhplSeCore *, void *ent, const OhplSeHost *, float dt);
 	void ohpl_se_set_liquid(OhplSeCore *, void *ent, const OhplSeHost *, float x);
 	void ohpl_se_fade_liquid(OhplSeCore *, void *ent, const OhplSeHost *, float target, float time);
@@ -141,8 +147,8 @@ extern "C"
 	void ohpl_se_set_effect_color(OhplSeCore *, void *ent, const OhplSeHost *, const cColor *);
 	void ohpl_se_fade_effect_color(OhplSeCore *, void *ent, const OhplSeHost *, const cColor *, float time);
 	void ohpl_se_update_effect_color(OhplSeCore *, void *ent, const OhplSeHost *, float dt);
-	void ohpl_se_register_entity(void *engine, const char *type, size_t core_offset);
-	void ohpl_se_register_props(void *engine, size_t core_offset);
+	void ohpl_se_register_entity(void *engine, const char *type, size_t core_offset, const OhplSeHost *);
+	void ohpl_se_register_props(void *engine, size_t core_offset, const OhplSeHost *);
 	OhplSeCore *ohpl_se_core_new();
 	void ohpl_se_core_free(OhplSeCore *);
 	struct OhplSeNames;

@@ -392,32 +392,6 @@ bool cSomaLuxEntity::GetAnimationIsPlaying()
 	return pState->IsActive() && (pState->IsLooping() || pState->IsOver() == false);
 }
 
-void cSomaLuxEntity::StopAnimation(int alIdx, float afFadeTime)
-{
-	bool bValid = mpMesh && alIdx >= 0 && alIdx < mpMesh->GetAnimationStateNum();
-	cAnimationState *pState = bValid ? mpMesh->GetAnimationState(alIdx) : NULL;
-	int lPlan = ohpl_gs1_stop_plan(mpMesh != NULL, alIdx, mpMesh ? mpMesh->GetAnimationStateNum() : 0, mpCore->mlCurrentAnim, pState && pState->IsActive(), afFadeTime);
-	if (lPlan & kOhplGs1StopClearCurrent)
-	{
-		mvAnimQueue.clear();
-		mpCore->mlCurrentAnim = -1;
-		SetAnimCallback("");
-	}
-	if (lPlan & kOhplGs1StopFade)
-		pState->FadeOut(afFadeTime);
-	else if (lPlan & kOhplGs1StopOff)
-		pState->SetActive(false);
-}
-
-void cSomaLuxEntity::StopAnimations(float afFadeTime)
-{
-	mvAnimQueue.clear();
-	mpCore->mlCurrentAnim = -1;
-	SetAnimCallback("");
-	for (int i = 0; mpMesh && i < mpMesh->GetAnimationStateNum(); ++i)
-		StopAnimation(i, afFadeTime);
-}
-
 void cSomaLuxEntity::UpdateAnimation(float afTimeStep)
 {
 	int lAction = ohpl_gs1_anim_update_action(mpMesh != NULL, mpCore->mlCurrentAnim, GetAnimationIsPlaying(), mvAnimQueue.empty() == false, GetAnimCallback() != "");
@@ -467,11 +441,6 @@ void cSomaLuxEntity::RotateAtSpeed(float afAcc, float afGoalSpeed, const cVector
 	ohpl_gs1_rotate_speed(&mpCore->mRotate, afAcc, afGoalSpeed, &avAxis, abResetSpeed, &avPivotLocal);
 }
 
-void cSomaLuxEntity::StopMove()
-{
-	ohpl_se_stop_move(mpCore);
-}
-
 static void RunMoveCallback(cSomaLuxEntity *apEnt, cSomaLuxEntity::eSeStr aWhich)
 {
 	tString sCallback = apEnt->SeStr(aWhich);
@@ -481,6 +450,8 @@ static void RunMoveCallback(cSomaLuxEntity *apEnt, cSomaLuxEntity::eSeStr aWhich
 	if (sCallback != "" && pMap && pMap->GetScript())
 		cSomaScriptRuntime::Get()->Call(pMap->GetScript(), "void " + sCallback + "(const tString &in)", [&](asIScriptContext *c) { c->SetArgObject(0, &sArgName1); });
 }
+
+template <class F> static void ForMatching(const tString &asName, F aFunc);
 
 static const OhplSeHost gSeHost = {
 	+[](void *c, cMatrixf *m) { *m = ((cSomaLuxEntity *)c)->GetMatrix(); },
@@ -494,6 +465,17 @@ static const OhplSeHost gSeHost = {
 	+[](void *c, float a) { ((cSomaLuxEntity *)c)->mpMesh->SetLiquidAmount(a); },
 	+[](void *c) { ((cSomaLuxEntity *)c)->CaptureEffectDefaults(); },
 	+[](void *c) { ((cSomaLuxEntity *)c)->ApplyEffectsAlpha(); },
+	+[](void *c) { cMeshEntity *m = ((cSomaLuxEntity *)c)->mpMesh; return m ? m->GetAnimationStateNum() : 0; },
+	+[](void *c, const unsigned char *n, size_t l) { cMeshEntity *m = ((cSomaLuxEntity *)c)->mpMesh; return m ? m->GetAnimationStateIndex(tString((const char *)n, l)) : -1; },
+	+[](void *c, int i) { return ((cSomaLuxEntity *)c)->mpMesh->GetAnimationState(i)->IsActive(); },
+	+[](void *c, int i, float f) { ((cSomaLuxEntity *)c)->mpMesh->GetAnimationState(i)->FadeOut(f); },
+	+[](void *c, int i) { ((cSomaLuxEntity *)c)->mpMesh->GetAnimationState(i)->SetActive(false); },
+	+[](void *c) {
+		cSomaLuxEntity *p = (cSomaLuxEntity *)c;
+		p->mvAnimQueue.clear();
+		p->SetAnimCallback("");
+	},
+	+[](const unsigned char *n, size_t l, void (*f)(void *, void *), void *u) { ForMatching(tString((const char *)n, l), [&](cSomaLuxEntity *p) { f(p, u); }); },
 };
 
 void cSomaLuxEntity::UpdateStaticMoveSound()
@@ -731,20 +713,6 @@ void cSomaLuxEntity::SetupGuiScreen(const tString &asSubMesh)
 	mpCore->mvGuiOrigin = vRows[0];
 	mpCore->mvGuiRight = vRows[1];
 	mpCore->mvGuiDown = vRows[2];
-}
-
-void cSomaLuxEntity::SetGuiActive(bool abX, float afFadeTime)
-{
-	mpCore->mbGuiDirty = true;
-	if (afFadeTime > 0)
-	{
-		mpCore->mfGuiFadeSpeed = (abX ? 1 : -1) / afFadeTime;
-		mpCore->mbGuiActive |= abX;
-		return;
-	}
-	mpCore->mfGuiFadeSpeed = 0;
-	mpCore->mfGuiFade = abX;
-	mpCore->mbGuiActive = abX;
 }
 
 void cSomaLuxEntity::UpdateGuiScreen()
@@ -2158,7 +2126,7 @@ static void RegisterEntityMethods(asIScriptEngine *e, const char *T)
 	SOMA_METHOD_NEW(e, T, "void GetClosestBody(const tString&in asCallbackFunc, const cVector3f&in avStart,const cVector3f&in avDir, float afRayLength)",
 					+[](E *p, S f, const cVector3f &st, const cVector3f &dir, float len) { SomaClosestBodyCallback(p->GetScript(), f, st, dir, len); });
 	SOMA_METHOD_NEW(e, T, "const tString& GetName()", +[](E *p) -> const tString & { return p->SeStrRef(cSomaLuxEntity::eSeStr_Name); });
-	ohpl_se_register_entity(e, T, offsetof(cSomaLuxEntity, mpCore));
+	ohpl_se_register_entity(e, T, offsetof(cSomaLuxEntity, mpCore), &gSeHost);
 	SOMA_METHOD_NEW(e, T, "const tString& GetClassName()", +[](E *p) -> const tString & {
 		if (p->GetScript() == NULL)
 			return p->SeStrRef(cSomaLuxEntity::eSeStr_ClassName);
@@ -2277,12 +2245,6 @@ static void RegisterEntityMethods(asIScriptEngine *e, const char *T)
 			p->PlayAnimation(n, 0, l, "");
 	});
 	SOMA_METHOD_NEW(e, T, "bool GetAnimationIsPlaying()", +[](E *p) { return p->GetAnimationIsPlaying(); });
-	SOMA_METHOD_NEW(e, T, "void StopAllAnimations(float afFadeTime)", +[](E *p, float f) { p->StopAnimations(f); });
-	SOMA_METHOD_NEW(e, T, "void StopAnimation(const tString&in asName, float afFadeTime)", +[](E *p, S n, float f) {
-		if (p->mpMesh)
-			p->StopAnimation(p->mpMesh->GetAnimationStateIndex(n), f);
-	});
-	SOMA_METHOD_NEW(e, T, "void StopAnimation(int alIdx, float afFadeTime)", +[](E *p, int i, float f) { p->StopAnimation(i, f); });
 	SOMA_METHOD_NEW(e, T, "void SetNormalizeAnimationWeights(bool abX)", +[](E *p, bool b) { if (p->mpMesh) p->mpMesh->SetNormalizeAnimationWeights(b); });
 	SOMA_METHOD_NEW(e, T, "cAnimationState@ GetCurrentAnimationState()",
 					+[](E *p) { return p->mpMesh && p->mpCore->mlCurrentAnim >= 0 ? p->mpMesh->GetAnimationState(p->mpCore->mlCurrentAnim) : (cAnimationState *)NULL; });
@@ -2311,7 +2273,6 @@ static void RegisterEntityMethods(asIScriptEngine *e, const char *T)
 							Warning("SOMA: GUI submesh '%s' not found on '%s'\n", sub.c_str(), p->GetName().c_str());
 					});
 	SOMA_METHOD_NEW(e, T, "void SetOnGuiFunction(const tString&in asFunction)", +[](E *p, S f) { p->SetOnGuiFunc(f); p->mpCore->mbGuiDirty = true; });
-	SOMA_METHOD_NEW(e, T, "void SetGuiActive(bool abX, float afFadeTime=0.0f)", +[](E *p, bool b, float f) { p->SetGuiActive(b, f); });
 	SOMA_METHOD_NEW(e, T, "bool HasActiveGui()", +[](E *p) { return p->mpImGui != NULL; });
 	SOMA_METHOD_NEW(e, T, "bool SetGuiIsFocused(bool abX, bool abShowMouse=true)", +[](E *p, bool b, bool mouse) {
 		if (p->mpImGui == NULL)
@@ -2672,7 +2633,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 	{
 		SOMA_METHOD(e, pType, "void MoveLinearTo(const cVector3f&in avGoal, float afAcc, float afMaxSpeed, float afSlowdownDist, bool abResetSpeed, const tString&in asCallback=\"\")",
 					+[](cSomaLuxEntity *p, const cVector3f &g, float a, float m, float d, bool r, const tString &cb) { p->MoveLinearTo(g, a, m, d, r, cb); });
-		SOMA_METHOD(e, pType, "void StopMove()", +[](cSomaLuxEntity *p) { p->StopMove(); });
 		SOMA_METHOD(e, pType, "void SetupCheckCollision(bool abCheckIfCenterInSide, bool abCheckDynamic, bool abCheckStatic, bool abCheckCharacters)",
 					+[](cSomaLuxEntity *p, bool c, bool d, bool st, bool ch) {
 						p->mpCore->mbCheckCenterInArea = c;
@@ -2691,7 +2651,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 	}
 	SOMA_METHOD(e, "cLuxLiquidArea", "void MoveLinearTo(const cVector3f&in avGoal, float afAcc, float afMaxSpeed, float afSlowdownDist, bool abResetSpeed, const tString&in asCallback=\"\")",
 				+[](cSomaLuxEntity *p, const cVector3f &g, float a, float m, float d, bool r, const tString &cb) { p->MoveLinearTo(g, a, m, d, r, cb); });
-	SOMA_METHOD(e, "cLuxLiquidArea", "void StopMove()", +[](cSomaLuxEntity *p) { p->StopMove(); });
 	SOMA_METHOD(e, "cLuxLiquidArea", "iPhysicsBody@ GetAreaBody()", +[](cSomaLuxEntity *p) { return p->GetMainBody(); });
 	for (const char *pType : vTypes)
 		if (e->GetTypeInfoByName(pType))
@@ -2741,7 +2700,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 			  +[](const tString &n, const tString &a, float f, bool l, bool, const tString &cb) { ForMatching(n, [&](cSomaLuxEntity *p) { p->PlayAnimation(a, f, l, cb); }); });
 	SOMA_FUNC(e, "void Entity_PlayProcAnimation(const tString &in asEntityName, const tString &in asAnimation, float afLength, bool abLoop=false, float afAmountFadeTime=0.1, float afSpeedFadeTime = -1.0f)",
 			  +[](const tString &n, const tString &a, float t, bool l, float af, float sf) { ForMatching(n, [&](cSomaLuxEntity *p) { p->PlayProcAnimation(a, t, l, af, sf); }); });
-	SOMA_FUNC(e, "void Entity_StopAnimation(const tString &in asEntityName)", +[](const tString &n) { ForMatching(n, [](cSomaLuxEntity *p) { p->StopAnimations(0); }); });
 	SOMA_FUNC(e, "void Entity_SetAnimationPaused(const tString &in asEntityName, const tString &in asAnimationName, bool abPaused = true)",
 			  +[](const tString &n, const tString &a, bool b) {
 				  ForMatching(n, [&](cSomaLuxEntity *p) {
@@ -2772,7 +2730,7 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 						if (pMat || asMat == "") pSub->SetCustomMaterial(pMat, true);
 					}
 				});
-	ohpl_se_register_props(e, offsetof(cSomaLuxEntity, mpCore));
+	ohpl_se_register_props(e, offsetof(cSomaLuxEntity, mpCore), &gSeHost);
 	SOMA_METHOD(e, "cLuxProp", "void SetHealth(float afX)", +[](cSomaLuxEntity *p, float x) { p->SetHealth(x); });
 	SOMA_METHOD(e, "cLuxProp", "void Break()", +[](cSomaLuxEntity *p) { p->Break(); });
 	SOMA_METHOD(e, "cLuxProp", "void SetLiquidAmount(float afAmount)", +[](cSomaLuxEntity *p, float x) { p->SetLiquidAmount(x); });
@@ -3113,8 +3071,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 				  cVector3f vGoal = pTarget->GetPosition();
 				  ForMatching(n, [&](cSomaLuxEntity *p) { p->MoveLinearTo(vGoal, a, m, d, r, cb); });
 			  });
-	SOMA_FUNC(e, "void Terminal_SetGuiActive(const tString& in asName, bool abX, float afFadeTime=0.0f)",
-			  +[](S n, bool b, float f) { ForMatching(n, [b, f](cSomaLuxEntity *p) { p->SetGuiActive(b, f); }); });
 	SOMA_FUNC(e, "bool Terminal_IsGuiActive(const tString& in asName)", +[](S n) { cSomaLuxEntity *p = Find(n); return p && p->mpCore->mbGuiActive; });
 	SOMA_FUNC(e, "void Terminal_SetShowMouse(const tString& in asPropName, bool abShow)",
 			  +[](S n, bool b) { ForMatching(n, [b](cSomaLuxEntity *p) { if (p->mpImGui) p->mpImGui->SetShowMouse(b); }); });
@@ -3158,7 +3114,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 		SOMA_FUNC(e, "void Terminal_StopImGuiFade(const tString&in asPropName, const tString&in asVarName)",
 				  +[](S n, S v) { if (cSomaImGui *g = Gui(n)) g->StopFade(SomaHash64(v)); });
 	}
-	SOMA_FUNC(e, "void Prop_StopMovement(const tString &in asPropName)", +[](S n) { ForMatching(n, [](cSomaLuxEntity *p) { p->StopMove(); }); });
 	SOMA_FUNC(e, "void Prop_AlignRotation(const tString &in asName, const tString &in asTargetEntity, float afAcceleration, float afMaxSpeed, float afSlowDownDist, bool abResetSpeed, const tString&in asCallback=\"\")",
 			  +[](S n, S t, float a, float m, float d, bool r, S cb) {
 				  cSomaLuxEntity *pTarget = Find(t);

@@ -101,15 +101,8 @@ pub const STOP_CLEAR_CURRENT: i32 = 1;
 pub const STOP_FADE: i32 = 2;
 pub const STOP_OFF: i32 = 4;
 
-pub fn stop_plan(
-    has_mesh: bool,
-    idx: i32,
-    num_states: i32,
-    current: i32,
-    active: bool,
-    fade: f32,
-) -> i32 {
-    if !has_mesh || idx < 0 || idx >= num_states {
+pub fn stop_plan(idx: i32, num_states: i32, current: i32, active: bool, fade: f32) -> i32 {
+    if idx < 0 || idx >= num_states {
         return 0;
     }
     let mut flags = if idx == current {

@@ -88,9 +88,6 @@ enum
 	kOhplGs1PlayMissingError = 1,
 	kOhplGs1PlayFade = 2,
 	kOhplGs1PlayNow = 3,
-	kOhplGs1StopClearCurrent = 1,
-	kOhplGs1StopFade = 2,
-	kOhplGs1StopOff = 4,
 };
 
 extern "C" {
@@ -119,7 +116,6 @@ extern "C" {
 	bool ohpl_gs1_break_energy_exceeds(float speed, float mass, float other_mass, float v1, float v2, float min_energy);
 	int ohpl_gs1_anim_update_action(bool has_mesh, int current, bool playing, bool queued, bool has_callback);
 	int ohpl_gs1_play_plan(bool has_mesh, int idx, bool name_empty, int num_states, float fade);
-	int ohpl_gs1_stop_plan(bool has_mesh, int idx, int num_states, int current, bool active, float fade);
 	float ohpl_gs1_max_interact_distance(float own, float def);
 	bool ohpl_gs1_connection_state(int state, int states_used, bool invert, int *out);
 	float ohpl_gs1_interact_connection_input(float t, bool invert);

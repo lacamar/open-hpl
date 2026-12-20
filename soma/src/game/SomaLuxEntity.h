@@ -259,14 +259,10 @@ public:
 		void OnBodyCollide(iPhysicsBody *apBody, iPhysicsBody *apCollideBody, cPhysicsContactData *apContactData) override;
 	} mBreakCallback;
 
-	// iLuxEntity animation controller on the mesh's animation states
 	int PlayAnimation(const tString &asName, float afFadeTime, bool abLoop, const tString &asCallback);
 	bool GetAnimationIsPlaying();
-	void StopAnimation(int alIdx, float afFadeTime);
-	void StopAnimations(float afFadeTime);
 	void UpdateAnimation(float afTimeStep);
 
-	// cMeshEntity ProcAnimations: eased submesh offsets from the .ent
 	struct cProcTrack
 	{
 		cSubMeshEntity *mpSub;
@@ -299,14 +295,8 @@ public:
 	cFogArea *mpLiquidFog = NULL;
 	void MoveAngularTo(const cMatrixf &a_mtxGoal, float afAcc, float afMaxSpeed, float afSlowdownDist, bool abResetSpeed, const cVector3f &avPivotLocal, const tString &asCallback);
 	void RotateAtSpeed(float afAcc, float afGoalSpeed, const cVector3f &avAxis, bool abResetSpeed, const cVector3f &avPivotLocal);
-	void StopMove();
 
-	// cLuxProp::CreateAndSetupGui: an ImGui drawn by the map's OnGui function
 	class cSomaImGui *mpImGui = NULL;
-	// cGuiSetEntity::FadeIn/FadeOut
-	void SetGuiActive(bool abX, float afFadeTime);
-	// cLuxProp::OnVariableUpdate gating of unfocused screens
-	// Prop GUI drawn on a submesh: a 3D gui set over the screen rectangle fitted from its UVs
 	cSubMeshEntity *mpGuiSubMesh = NULL;
 	void SetupGuiScreen(const tString &asSubMesh);
 	void UpdateGuiScreen();
