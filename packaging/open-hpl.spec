@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.61
+Version:        1.4.62
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,13 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.62-1
+- StopAnimation, StopAnimations, StopMove, SetGuiActive and their script bindings moved to Rust (somae
+- C++ bodies and declarations deleted
+- ohpl_gs1_stop_plan and ohpl_se_stop_move retired
+- no new C-ABI exports
+- 399 changed lines
+
 * Wed Dec 16 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.61-1
 - h21_direct removal already integrated as feb7a19
 - all six *_direct modules removed
