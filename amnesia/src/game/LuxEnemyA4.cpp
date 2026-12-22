@@ -75,17 +75,16 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 			ohpl_ga3_mover_update(pEnemy->mNav, &params, f[0], &host);
 			break;
 		}
-		case 2:		pEnemy->UpdateCanSeePlayer(f[0]); break;
-		case 3:		pEnemy->UpdatePlayerDetected(f[0]); break;
-		case 4:		pEnemy->UpdatePlayerInRange(f[0]); break;
-		case 5:		pEnemy->UpdateCheckStuckAtDoor(f[0]); break;
-		case 6:		pEnemy->UpdateCheckLastPlayerPos(f[0]); break;
-		case 7:		pEnemy->UpdateStateMachine(f[0]); break;
+		case 2: case 3: case 4: case 5: case 6: case 7: case 9: case 10:
+			pEnemy->Life(kOhplAeLife_Step, *apIo);
+			break;
 		case 8:		pEnemy->UpdateEnemySpecific(f[0]); break;
-		case 9:		pEnemy->UpdateCharBody(f[0]); break;
-		case 10:	pEnemy->UpdateRegenHealth(f[0]); break;
 		}
 		return 0;
+	case kOhplA4Op_STATE_EVENT:
+		return pEnemy->StateEventImplement(apIo->i[0], (eLuxEnemyStateEvent)apIo->i[1], static_cast<cLuxStateMessage*>(apIo->p[0])) ? 1 : 0;
+	case kOhplA4Op_PLAYER_IS_DETECTED:	return pEnemy->PlayerIsDetected() ? 1 : 0;
+	case kOhplA4Op_MOVER_PARAMS:	pEnemy->Ga3MoverParams(*static_cast<OhplGa3MoverParams*>(apIo->p[0])); return 0;
 
 	case kOhplA4Op_ANIM_NAME_EQ:	return pAnim->GetName() == static_cast<const char*>(apIo->p[1]) ? 1 : 0;
 	case kOhplA4Op_ANIM_IS_ACTIVE:	return pAnim->IsActive() ? 1 : 0;

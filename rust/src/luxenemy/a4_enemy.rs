@@ -31,15 +31,15 @@ const MOVE_SPEED_WALK: i32 = 0;
 
 const STEP_PF: i32 = 0;
 const STEP_MOVER: i32 = 1;
-const STEP_CAN_SEE: i32 = 2;
-const STEP_DETECTED: i32 = 3;
-const STEP_IN_RANGE: i32 = 4;
-const STEP_STUCK_DOOR: i32 = 5;
-const STEP_LAST_POS: i32 = 6;
-const STEP_STATE_MACHINE: i32 = 7;
+pub(super) const STEP_CAN_SEE: i32 = 2;
+pub(super) const STEP_DETECTED: i32 = 3;
+pub(super) const STEP_IN_RANGE: i32 = 4;
+pub(super) const STEP_STUCK_DOOR: i32 = 5;
+pub(super) const STEP_LAST_POS: i32 = 6;
+pub(super) const STEP_STATE_MACHINE: i32 = 7;
 const STEP_SPECIFIC: i32 = 8;
-const STEP_CHAR_BODY: i32 = 9;
-const STEP_REGEN: i32 = 10;
+pub(super) const STEP_CHAR_BODY: i32 = 9;
+pub(super) const STEP_REGEN: i32 = 10;
 
 fn ctx<'a>(b: &Base) -> &'a Ctx {
     // SAFETY: C++ sets `c` to the enemy's `OhplGa3Ctx` before any entry is called.

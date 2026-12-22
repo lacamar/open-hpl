@@ -627,3 +627,227 @@ mod life_tests {
         }
     }
 }
+
+mod step_tests {
+    use super::super::a4_enemy as e;
+    use super::super::a4_state::{Base, H, Io as A4Io, Table};
+    use super::super::ffi::{CHost, OhplGa3Host, ohpl_ga3_grunt_event};
+    use super::super::life::*;
+    use super::*;
+    use std::ffi::c_void;
+
+    type Update = fn(&mut Env);
+
+    const EVENT_REFUSED: i32 = 0;
+    const DT: f32 = 1.0 / 60.0;
+
+    struct Enemy {
+        fix: Box<Fix>,
+        fake: Fake,
+        ctx: Ctx,
+        grunt: bool,
+        a4_log: Vec<(u32, i32, i32, i32)>,
+    }
+
+    unsafe extern "C" fn ga3_call(ctx: *mut c_void, op: u32, io: *mut Io) -> i32 {
+        unsafe { (&mut *ctx.cast::<Fake>()).call(op, &mut *io) }
+    }
+
+    fn ga3_host(fake: *mut Fake) -> OhplGa3Host {
+        OhplGa3Host {
+            ctx: fake.cast(),
+            call: ga3_call,
+            nav: 0,
+        }
+    }
+
+    unsafe extern "C" fn a4_call(ctx: *mut c_void, op: u32, io: *mut A4Io) -> i32 {
+        let (x, io) = unsafe { (ctx.cast::<Enemy>(), &mut *io) };
+        let msg = io.p[0].cast::<Msg>();
+        let msg_type = if op == OP_STATE_EVENT {
+            unsafe { msg.as_ref() }.map_or(-1, |m| m.ty)
+        } else {
+            -1
+        };
+        let log = unsafe { &mut (*x).a4_log };
+        log.push((op, io.i[0], io.i[1], msg_type));
+        match op {
+            OP_STATE_EVENT if unsafe { (*x).grunt } => {
+                let host = ga3_host(unsafe { &raw mut (*x).fake });
+                let c = unsafe { &raw const (*x).ctx };
+                i32::from(unsafe { ohpl_ga3_grunt_event(c, &host, io.i[0], io.i[1], msg) })
+            }
+            OP_PLAYER_IS_DETECTED => 1,
+            OP_MOVER_PARAMS => {
+                unsafe { *io.p[0].cast::<MoverParams>() = params() };
+                0
+            }
+            _ => EVENT_REFUSED,
+        }
+    }
+
+    impl Enemy {
+        fn new(grunt: bool) -> Box<Self> {
+            let mut fix = Fix::new();
+            (fix.activation_distance, fix.fov_mul) = (12.0, 1.0);
+            (fix.max_regen_health, fix.regen_health_speed) = (120.0, 60.0);
+            (fix.forward_speed, fix.backward_speed) = (2.0, 1.0);
+            (fix.forward_acc, fix.forward_deacc) = (3.0, 4.0);
+            (fix.mover.stuck_counter, fix.stuck_at_door) = (0.05, true);
+            (fix.can_see, fix.los_count) = (true, 3);
+            let ctx = fix.ctx();
+            Box::new(Self {
+                fix,
+                fake: Fake::new(),
+                ctx,
+                grunt,
+                a4_log: Vec::new(),
+            })
+        }
+
+        fn step(&mut self, which: i32) {
+            let x = std::ptr::from_mut(self);
+            let mut b: Base = unsafe { std::mem::zeroed() };
+            b.c = unsafe { &raw mut (*x).ctx };
+            let table = Table {
+                ctx: x.cast(),
+                call: a4_call,
+            };
+            let host = ga3_host(unsafe { &raw mut (*x).fake });
+            let mut io = A4Io::new();
+            (io.i[0], io.f[0]) = (which, DT);
+            let r = life(&mut b, &H(&table), &mut CHost(&host), 0, LIFE_STEP, &io);
+            assert_eq!(r, 0);
+        }
+
+        fn direct(&mut self, run: impl FnOnce(&mut Env)) {
+            run(&mut Env::new(&self.ctx, &mut self.fake));
+        }
+
+        fn push(&mut self, ty: i32, custom_f: f32) {
+            self.fix.queue.msgs.push(Msg {
+                ty,
+                custom_f,
+                state: STATE_LAST,
+                ..Msg::default()
+            });
+        }
+
+        fn seen(&self) -> String {
+            let f = &self.fix;
+            format!(
+                "{:?} {:?} {:?} {:?} {:?}",
+                [f.cur, f.next, f.prev, f.los_count, f.stuck_door_id],
+                [
+                    f.can_see,
+                    f.detected,
+                    f.in_range,
+                    f.stuck_at_door,
+                    f.pf_moving
+                ],
+                [
+                    f.health,
+                    f.last_pos_count,
+                    f.look_count,
+                    f.wait_time,
+                    f.damage_count
+                ],
+                (f.last_known, &f.queue.msgs),
+                self.fake.log,
+            )
+        }
+    }
+
+    #[test]
+    fn each_step_runs_exactly_its_own_update() {
+        let updates: [(i32, Update); 7] = [
+            (e::STEP_CAN_SEE, |x| x.update_can_see_player(DT)),
+            (e::STEP_DETECTED, |x| x.update_player_detected(|_| true)),
+            (e::STEP_IN_RANGE, |x| x.update_player_in_range()),
+            (e::STEP_STUCK_DOOR, |x| x.update_check_stuck_at_door(DT)),
+            (e::STEP_LAST_POS, |x| x.update_check_last_player_pos(DT)),
+            (e::STEP_CHAR_BODY, |x| x.update_char_body(&params())),
+            (e::STEP_REGEN, |x| x.update_regen_health(DT)),
+        ];
+        let untouched = Enemy::new(false).seen();
+        for (which, update) in updates {
+            let (mut stepped, mut direct) = (Enemy::new(false), Enemy::new(false));
+            stepped.step(which);
+            direct.direct(update);
+            assert_eq!(stepped.seen(), direct.seen(), "step {which}");
+            assert_ne!(stepped.seen(), untouched, "step {which}");
+            let host_ops: Vec<u32> = stepped.a4_log.iter().map(|l| l.0).collect();
+            let expected: &[u32] = match which {
+                e::STEP_DETECTED => &[OP_PLAYER_IS_DETECTED],
+                e::STEP_CHAR_BODY => &[OP_MOVER_PARAMS],
+                _ => &[],
+            };
+            assert_eq!(host_ops, expected, "step {which}");
+        }
+        for foreign in [-1, 0, 1, 8, 11] {
+            let mut stepped = Enemy::new(false);
+            stepped.step(foreign);
+            assert_eq!(stepped.seen(), untouched, "step {foreign}");
+            assert!(stepped.a4_log.is_empty(), "step {foreign}");
+        }
+    }
+
+    #[test]
+    fn dead_player_is_never_asked_for_detection() {
+        let mut enemy = Enemy::new(false);
+        enemy.fake.dead = true;
+        enemy.step(e::STEP_DETECTED);
+        assert!(enemy.a4_log.is_empty() && !enemy.fix.detected);
+    }
+
+    #[test]
+    fn refused_state_events_fall_back_to_the_default_section() {
+        let mut enemy = Enemy::new(false);
+        enemy.push(MSG_TAKE_HIT, 1.0);
+        enemy.step(e::STEP_STATE_MACHINE);
+        let expected = [
+            (OP_STATE_EVENT, 0, EV_ENTER, -1),
+            (OP_STATE_EVENT, -1, EV_ENTER, -1),
+            (OP_STATE_EVENT, 0, EV_UPDATE, -1),
+            (OP_STATE_EVENT, -1, EV_UPDATE, -1),
+            (OP_STATE_EVENT, 0, EV_MESSAGE, MSG_TAKE_HIT),
+            (OP_STATE_EVENT, -1, EV_MESSAGE, MSG_TAKE_HIT),
+        ];
+        assert_eq!(enemy.a4_log, expected);
+        assert!(enemy.fix.queue.msgs.is_empty());
+    }
+
+    #[test]
+    fn grunt_events_through_the_host_match_the_direct_handler() {
+        let script = [
+            (MSG_PLAYER_IN_RANGE, 0.0),
+            (MSG_SOUND_HEARD, 0.5),
+            (MSG_PLAYER_DETECTED, 0.0),
+            (MSG_TIMEOUT, 0.0),
+            (MSG_TAKE_HIT, 6.0),
+            (MSG_ANIMATION_OVER, 0.0),
+            (MSG_PLAYER_UNDETECTED, 0.0),
+            (MSG_RESET, 0.0),
+        ];
+        let (mut hosted, mut direct) = (Enemy::new(true), Enemy::new(true));
+        let mut states = Vec::new();
+        for (seed, (ty, amount)) in (1u32..).zip(script) {
+            for enemy in [&mut hosted, &mut direct] {
+                enemy.fake.patrols = 2;
+                enemy.push(ty, amount);
+            }
+            c_srand(seed);
+            hosted.step(e::STEP_STATE_MACHINE);
+            c_srand(seed);
+            direct.direct(|x| {
+                let (st, q) = (x.st(), x.c.queue);
+                update_state_machine(&st, q, DT, &mut GruntHandler { e: x });
+            });
+            assert_eq!(hosted.seen(), direct.seen(), "message {ty}");
+            states.push(hosted.fix.cur);
+        }
+        assert!(direct.a4_log.is_empty());
+        states.dedup();
+        assert!(states.len() > 3, "{states:?}");
+    }
+}

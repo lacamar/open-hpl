@@ -1,9 +1,10 @@
 use super::a4_enemy as e;
 use super::a4_state::{Base, H, Io, Table};
-use super::ctx::{Ctx, s, sv};
+use super::ctx::{Ctx, Env, s, sv};
 use super::ffi::{CHost, OhplGa3Host};
 use super::host::Host;
-use super::machine::{Queue, STATE_LAST};
+use super::machine::{Handler, Msg, Queue, STATE_LAST, update_state_machine};
+use super::mover::MoverParams;
 use super::nav;
 use crate::math::v3;
 
@@ -12,10 +13,14 @@ pub const LIFE_FREE: u32 = 1;
 pub const LIFE_SETUP_AFTER_LOAD: u32 = 2;
 pub const LIFE_AFTER_WORLD_LOAD: u32 = 3;
 pub const LIFE_MAP_ENTER: u32 = 4;
+pub const LIFE_STEP: u32 = 5;
 
 pub const OP_NODE_CONTAINER: u32 = 130;
 pub const OP_NO_NODE_CONTAINER: u32 = 131;
 pub const OP_ASTAR_NEW: u32 = 132;
+pub const OP_STATE_EVENT: u32 = 133;
+pub const OP_PLAYER_IS_DETECTED: u32 = 134;
+pub const OP_MOVER_PARAMS: u32 = 135;
 pub const POSE_BIPED: i32 = 0;
 
 fn fill<T: Copy>(ps: &[*mut T], v: T) {
@@ -92,6 +97,38 @@ fn after_world_load(h: &H, nav_bits: u64) {
     }
 }
 
+impl Handler for &H<'_> {
+    fn event(&mut self, state: i32, ev: i32, msg: Option<&Msg>) -> bool {
+        let mut io = Io::new();
+        io.p[0] = msg.map_or(std::ptr::null_mut(), |m| {
+            std::ptr::from_ref(m).cast_mut().cast()
+        });
+        (io.i[0], io.i[1]) = (state, ev);
+        self.call(OP_STATE_EVENT, &mut io) != 0
+    }
+}
+
+fn mover_params(a4: &H) -> MoverParams {
+    let mut params = MoverParams::default();
+    a4.qp(OP_MOVER_PARAMS, (&raw mut params).cast());
+    params
+}
+
+fn step(c: &Ctx, mut a4: &H, ga3: &mut dyn Host, which: i32, dt: f32) {
+    let mut x = Env::new(c, ga3);
+    match which {
+        e::STEP_CAN_SEE => x.update_can_see_player(dt),
+        e::STEP_DETECTED => x.update_player_detected(|_| a4.q(OP_PLAYER_IS_DETECTED) != 0),
+        e::STEP_IN_RANGE => x.update_player_in_range(),
+        e::STEP_STUCK_DOOR => x.update_check_stuck_at_door(dt),
+        e::STEP_LAST_POS => x.update_check_last_player_pos(dt),
+        e::STEP_STATE_MACHINE => update_state_machine(&x.st(), c.queue, dt, &mut a4),
+        e::STEP_CHAR_BODY => x.update_char_body(&mover_params(a4)),
+        e::STEP_REGEN => x.update_regen_health(dt),
+        _ => {}
+    }
+}
+
 pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, nav_bits: u64, op: u32, io: &Io) -> u64 {
     match op {
         LIFE_NEW => new(b, io.p[0].cast(), io.i[0], io.f[0]),
@@ -102,6 +139,11 @@ pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, nav_bits: u64, op: u32, io
             if let Some(c) = unsafe { b.c.as_ref() } {
                 let feet = ga3.body_feet();
                 sv(c.start_position, v3(feet.x, feet.y + 0.1, feet.z));
+            }
+        }
+        LIFE_STEP => {
+            if let Some(c) = unsafe { b.c.as_ref() } {
+                step(c, a4, ga3, io.i[0], io.f[0]);
             }
         }
         _ => {}

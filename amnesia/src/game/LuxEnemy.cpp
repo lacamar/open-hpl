@@ -751,27 +751,6 @@ tString iLuxEnemy::GetCurrentPoseSuffix()
 
 //-----------------------------------------------------------------------
 
-bool iLuxEnemy::StateEvent(int alState, eLuxEnemyStateEvent aEvent, cLuxStateMessage *apMessage)
-{
-	bool bRet = StateEventImplement(alState, aEvent, apMessage);
-	if(bRet==false)
-		bRet = StateEventImplement(-1, aEvent, apMessage);
-	
-	return bRet;
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::UpdateStateMachine(float afTimeStep)
-{
-	OhplGa3Host host = Ga3Host();
-	ohpl_ga3_update_state_machine(&mGa3Ctx, &host, afTimeStep, Ga3RustStateMachine() ? NULL : &iLuxEnemy::Ga3StateCb, this);
-}
-
-//-----------------------------------------------------------------------
-
-//-----------------------------------------------------------------------
-
 void iLuxEnemy::ChangeSoundState(eLuxEnemySoundState aState)
 {
 	OhplA4Host h = A4Host();
@@ -787,68 +766,6 @@ void iLuxEnemy::UpdateAnimation(float afTimeStep)
 	OhplA4Host h = A4Host();
 	ohpl_a4_update_animation(&mA4,&h,afTimeStep);
 }
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::UpdateCharBody(float afTimeStep)
-{
-	OhplGa3Host host = Ga3Host();
-	OhplGa3MoverParams params;
-	Ga3MoverParams(params);
-	ohpl_ga3_update_char_body(&mGa3Ctx, &host, &params);
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::UpdateCanSeePlayer(float afTimeStep)
-{
-	OhplGa3Host host = Ga3Host();
-	ohpl_ga3_update_can_see_player(&mGa3Ctx, &host, afTimeStep);
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::UpdatePlayerDetected(float afTimeStep)
-{
-	OhplGa3Host host = Ga3Host();
-	ohpl_ga3_update_player_detected(&mGa3Ctx, &host, &iLuxEnemy::Ga3DetectedCb, this);
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::UpdatePlayerInRange(float afTimeStep)
-{
-	OhplGa3Host host = Ga3Host();
-	ohpl_ga3_update_player_in_range(&mGa3Ctx, &host);
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::UpdateCheckStuckAtDoor(float afTimeStep)
-{
-	OhplGa3Host host = Ga3Host();
-	ohpl_ga3_update_check_stuck_at_door(&mGa3Ctx, &host, afTimeStep);
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::UpdateCheckLastPlayerPos(float afTimeStep)
-{
-	OhplGa3Host host = Ga3Host();
-	ohpl_ga3_update_check_last_player_pos(&mGa3Ctx, &host, afTimeStep);
-}
-
-//-----------------------------------------------------------------------
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::UpdateRegenHealth(float afTimeStep)
-{
-	OhplGa3Host host = Ga3Host();
-	ohpl_ga3_update_regen_health(&mGa3Ctx, &host, afTimeStep);
-}
-
-//-----------------------------------------------------------------------
 
 //-----------------------------------------------------------------------
 
@@ -1604,16 +1521,6 @@ void iLuxEnemy::Ga3MoverParams(OhplGa3MoverParams &aParams)
 		aParams.walkToRun[i] = mfWalkToRunSpeed[i];
 		aParams.runToWalk[i] = mfRunToWalkSpeed[i];
 	}
-}
-
-bool iLuxEnemy::Ga3StateCb(void *apEnemy, int alState, int alEvent, const OhplGa3Msg *apMessage)
-{
-	return static_cast<iLuxEnemy*>(apEnemy)->StateEventImplement(alState, (eLuxEnemyStateEvent)alEvent, (cLuxStateMessage*)apMessage);
-}
-
-bool iLuxEnemy::Ga3DetectedCb(void *apEnemy)
-{
-	return static_cast<iLuxEnemy*>(apEnemy)->PlayerIsDetected();
 }
 
 static void Ga3Put(float *apDest, const cVector3f &avV)

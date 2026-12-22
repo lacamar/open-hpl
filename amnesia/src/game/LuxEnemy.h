@@ -416,8 +416,6 @@ public:
 	OhplGa3Host Ga3Host();
 	void Ga3MoverParams(OhplGa3MoverParams &aParams);
 	static int Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo);
-	static bool Ga3StateCb(void *apEnemy, int alState, int alEvent, const OhplGa3Msg *apMessage);
-	static bool Ga3DetectedCb(void *apEnemy);
 	OhplA4Host A4Host();
 	uint64_t Life(uint32_t alOp, const OhplA4Io &aIo = OhplA4Io());
 	void A4bDump();
@@ -554,23 +552,12 @@ protected:
 
 	tString GetCurrentPoseSuffix();
 
-	bool StateEvent(int alState, eLuxEnemyStateEvent aEvent, cLuxStateMessage *apMessage);
 	virtual bool StateEventImplement(int alState, eLuxEnemyStateEvent aEvent, cLuxStateMessage *apMessage)=0;
-	virtual bool Ga3RustStateMachine(){ return false;}
 	virtual const tString* Ga3SoundName(int alKind){ return NULL;}
-
-	void UpdateStateMachine(float afTimeStep);
 
 	void ChangeSoundState(eLuxEnemySoundState aState);
 
 	void UpdateAnimation(float afTimeStep);
-	void UpdateCharBody(float afTimeStep);
-	void UpdateCanSeePlayer(float afTimeStep);
-	void UpdatePlayerDetected(float afTimeStep);
-	void UpdatePlayerInRange(float afTimeStep);
-	void UpdateCheckStuckAtDoor(float afTimeStep);
-	void UpdateCheckLastPlayerPos(float afTimeStep);
-	void UpdateRegenHealth(float afTimeStep);
 
 	//////////////////////////////
 	// Callbacks
@@ -900,7 +887,6 @@ public:
 	void UpdateEnemySpecific(float afTimeStep) override;
 
 	bool StateEventImplement(int alState, eLuxEnemyStateEvent aEvent, cLuxStateMessage *apMessage) override;
-	bool Ga3RustStateMachine(){ return GetEnemyType() == eLuxEnemyType_Grunt;}
 	const tString* Ga3SoundName(int alKind) override;
 	bool InRangeOfFood(iPhysicsBody *apFoodBody) override;
 	void OnRenderSolidImplemented(cRendererCallbackFunctions* apFunctions) override;

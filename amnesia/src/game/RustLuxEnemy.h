@@ -233,15 +233,11 @@ enum
 };
 
 extern "C" {
-typedef bool (*OhplGa3StateCb)(void *ctx, int state, int ev, const OhplGa3Msg *msg);
-typedef bool (*OhplGa3DetectedCb)(void *ctx);
-
 size_t ohpl_ga3_queue_len(const OhplGa3Queue *q);
 bool ohpl_ga3_queue_get(const OhplGa3Queue *q, size_t i, OhplGa3Msg *out);
 void ohpl_ga3_queue_push_raw(OhplGa3Queue *q, const OhplGa3Msg *m);
 
 void ohpl_ga3_send_message(const OhplGa3Ctx *c, const OhplGa3Host *h, int ty, float time, bool local, const float *v, float f, int i);
-void ohpl_ga3_update_state_machine(const OhplGa3Ctx *c, const OhplGa3Host *h, float dt, OhplGa3StateCb cb, void *cbCtx);
 bool ohpl_ga3_grunt_event(const OhplGa3Ctx *c, const OhplGa3Host *h, int state, int ev, const OhplGa3Msg *m);
 bool ohpl_ga3_grunt_player_is_detected(const OhplGa3Ctx *c, const OhplGa3Host *h);
 float ohpl_ga3_grunt_damage_mul(int cur);
@@ -252,13 +248,6 @@ float ohpl_ga3_mover_speed_mul(uint64_t nav, const OhplGa3MoverParams *p, const 
 float ohpl_ga3_mover_move_speed(const OhplGa3Host *h);
 float ohpl_ga3_mover_wanted_speed_amount(const OhplGa3Host *h);
 
-void ohpl_ga3_update_can_see_player(const OhplGa3Ctx *c, const OhplGa3Host *h, float dt);
-void ohpl_ga3_update_player_in_range(const OhplGa3Ctx *c, const OhplGa3Host *h);
-void ohpl_ga3_update_check_stuck_at_door(const OhplGa3Ctx *c, const OhplGa3Host *h, float dt);
-void ohpl_ga3_update_check_last_player_pos(const OhplGa3Ctx *c, const OhplGa3Host *h, float dt);
-void ohpl_ga3_update_regen_health(const OhplGa3Ctx *c, const OhplGa3Host *h, float dt);
-void ohpl_ga3_update_player_detected(const OhplGa3Ctx *c, const OhplGa3Host *h, OhplGa3DetectedCb cb, void *cbCtx);
-void ohpl_ga3_update_char_body(const OhplGa3Ctx *c, const OhplGa3Host *h, const OhplGa3MoverParams *p);
 void ohpl_ga3_update_moving(const OhplGa3Ctx *c, const OhplGa3Host *h);
 
 int ohpl_ga3_search_for_player_node(const OhplGa3Ctx *c, const OhplGa3Host *h, int iters, float a, float b, float d, const float (*p)[4]);

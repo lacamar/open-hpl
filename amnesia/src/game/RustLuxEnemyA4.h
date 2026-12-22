@@ -101,11 +101,15 @@ enum OhplA4Op : uint32_t
 	kOhplA4Op_NODE_CONTAINER = 130,
 	kOhplA4Op_NO_NODE_CONTAINER = 131,
 	kOhplA4Op_ASTAR_NEW = 132,
+	kOhplA4Op_STATE_EVENT = 133,
+	kOhplA4Op_PLAYER_IS_DETECTED = 134,
+	kOhplA4Op_MOVER_PARAMS = 135,
 };
 
 enum OhplAeLife : uint32_t
 {
 	kOhplAeLife_New, kOhplAeLife_Free, kOhplAeLife_SetupAfterLoad, kOhplAeLife_AfterWorldLoad, kOhplAeLife_MapEnter,
+	kOhplAeLife_Step,
 };
 
 struct OhplA4Base

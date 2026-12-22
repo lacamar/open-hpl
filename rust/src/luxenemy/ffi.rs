@@ -4,7 +4,7 @@
 use super::ctx::{Ctx, Env};
 use super::grunt::{self, GruntHandler};
 use super::host::{Host, Io, v_of};
-use super::machine::{Handler, Msg, Queue, update_state_machine};
+use super::machine::{Msg, Queue};
 use super::mover::{MoverParams, MoverState};
 use super::nav;
 use super::pathfinder::{self, PfWin};
@@ -42,21 +42,6 @@ impl Host for CHost<'_> {
             }
         }
         inner(op, io)
-    }
-}
-
-type StateCb = unsafe extern "C" fn(*mut c_void, i32, i32, *const Msg) -> bool;
-
-struct CHandler {
-    cb: StateCb,
-    ctx: *mut c_void,
-}
-
-impl Handler for CHandler {
-    fn event(&mut self, state: i32, ev: i32, msg: Option<&Msg>) -> bool {
-        let p = msg.map_or(std::ptr::null(), std::ptr::from_ref);
-        // SAFETY: `cb` and `ctx` come from the C++ caller; `p` outlives the call.
-        unsafe { (self.cb)(self.ctx, state, ev, p) }
     }
 }
 
@@ -128,27 +113,6 @@ pub unsafe extern "C" fn ohpl_ga3_send_message(
     // SAFETY: caller contract.
     let v = unsafe { v3p(v) };
     e.send(ty, time, local, v, f, i);
-}
-
-/// `cb` null runs the Grunt handler in Rust.
-///
-/// # Safety
-/// `c` and `h` are live for the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_update_state_machine(
-    c: *const Ctx,
-    h: *const OhplGa3Host,
-    dt: f32,
-    cb: Option<StateCb>,
-    cb_ctx: *mut c_void,
-) {
-    env!(e, c, h);
-    let st = e.st();
-    let q = e.c.queue;
-    match cb {
-        Some(cb) => update_state_machine(&st, q, dt, &mut CHandler { cb, ctx: cb_ctx }),
-        None => update_state_machine(&st, q, dt, &mut GruntHandler { e }),
-    }
 }
 
 /// # Safety
@@ -257,53 +221,6 @@ pub unsafe extern "C" fn ohpl_ga3_mover_move_speed(h: *const OhplGa3Host) -> f32
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_ga3_mover_wanted_speed_amount(h: *const OhplGa3Host) -> f32 {
     MoverState::wanted_speed_amount(host!(h))
-}
-
-macro_rules! sense_fn {
-    ($name:ident, $m:ident $(, $a:ident: $t:ty)*) => {
-        /// # Safety
-        /// `c`, `h` are live.
-        #[unsafe(no_mangle)]
-        pub unsafe extern "C" fn $name(c: *const Ctx, h: *const OhplGa3Host $(, $a: $t)*) {
-            env!(e, c, h);
-            e.$m($($a),*);
-        }
-    };
-}
-
-sense_fn!(ohpl_ga3_update_can_see_player, update_can_see_player, dt: f32);
-sense_fn!(ohpl_ga3_update_player_in_range, update_player_in_range);
-sense_fn!(ohpl_ga3_update_check_stuck_at_door, update_check_stuck_at_door, dt: f32);
-sense_fn!(ohpl_ga3_update_check_last_player_pos, update_check_last_player_pos, dt: f32);
-sense_fn!(ohpl_ga3_update_regen_health, update_regen_health, dt: f32);
-
-/// `detected_now` is the enemy type's `PlayerIsDetected()`; it is only evaluated when the player lives.
-///
-/// # Safety
-/// `c`, `h` are live; `cb` accepts `cb_ctx`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_update_player_detected(
-    c: *const Ctx,
-    h: *const OhplGa3Host,
-    cb: unsafe extern "C" fn(*mut c_void) -> bool,
-    cb_ctx: *mut c_void,
-) {
-    // SAFETY: caller contract.
-    env!(e, c, h);
-    e.update_player_detected(|_| unsafe { cb(cb_ctx) });
-}
-
-/// # Safety
-/// `c`, `h`, `p` are live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_update_char_body(
-    c: *const Ctx,
-    h: *const OhplGa3Host,
-    p: *const MoverParams,
-) {
-    // SAFETY: caller contract.
-    env!(e, c, h);
-    e.update_char_body(unsafe { &*p });
 }
 
 /// # Safety
