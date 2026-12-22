@@ -164,34 +164,19 @@ fn list_apply(s: &mut CamDirState, o: &Ops) {
     }
 }
 
-/// # Safety
-/// As `collapse_update`.
-pub unsafe fn camdir_update(s: *mut CamDirState, h: &HostB, dt: f32) {
-    let sanity = h.q(bq::SANITY);
-    // SAFETY: caller contract.
-    let mut st = unsafe { *s };
+pub fn camdir_update(st: &mut CamDirState, sanity: f32, dt: f32) {
     let mut o = Ops::default();
     let n = (st.count as usize).min(CAMDIR_CAP);
     let list: Vec<Vector2f> = st.list.get(..n).unwrap_or(&[]).to_vec();
     helpers::camdir_update(&mut st.k, &list, sanity, dt, &mut o);
-    list_apply(&mut st, &o);
-    // SAFETY: caller contract.
-    unsafe { *s = st };
+    list_apply(st, &o);
 }
 
-/// # Safety
-/// `s` valid.
-pub unsafe fn camdir_add(s: *mut CamDirState, yaw: bool, x: f32) -> f32 {
-    // SAFETY: caller contract.
-    let s = unsafe { &mut *s };
+pub fn camdir_add(s: &mut CamDirState, yaw: bool, x: f32) -> f32 {
     helpers::camdir_add_and_get(&mut s.k, s.count == 0, yaw, x)
 }
 
-/// # Safety
-/// `s` valid.
-pub unsafe fn camdir_reset(s: *mut CamDirState) {
-    // SAFETY: caller contract.
-    let s = unsafe { &mut *s };
+pub fn camdir_reset(s: &mut CamDirState) {
     s.k.sway_active = 0;
     s.count = 0;
     s.k.sway_add = Vector2f::default();
@@ -601,7 +586,6 @@ macro_rules! ffi {
 }
 
 ffi!(ohpl_a2b_collapse_update, collapse_update, Collapse);
-ffi!(ohpl_a2b_camdir_update, camdir_update, CamDirState);
 ffi!(ohpl_a2b_hurt_update, hurt_update, HurtState);
 ffi!(ohpl_a2b_lookat_update, lookat_update, LookAtState);
 ffi!(ohpl_a2b_flashback_update, flashback_update, Flashback);
@@ -619,22 +603,6 @@ pub unsafe extern "C" fn ohpl_a2b_collapse_clear(
 ) {
     // SAFETY: caller contract.
     unsafe { collapse_clear(s, active, reset_random) };
-}
-
-/// # Safety
-/// `s` valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a2b_camdir_add(s: *mut CamDirState, yaw: bool, x: f32) -> f32 {
-    // SAFETY: caller contract.
-    unsafe { camdir_add(s, yaw, x) }
-}
-
-/// # Safety
-/// `s` valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a2b_camdir_reset(s: *mut CamDirState) {
-    // SAFETY: caller contract.
-    unsafe { camdir_reset(s) };
 }
 
 /// # Safety

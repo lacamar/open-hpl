@@ -225,50 +225,10 @@ float cLuxPlayerInsanityCollapse::HostQuery(void *apCtx, uint32_t alKind, float 
 
 //-----------------------------------------------------------------------
 
-cLuxPlayerCamDirEffects::cLuxPlayerCamDirEffects(cLuxPlayer *apPlayer) : iLuxPlayerHelper(apPlayer, "LuxPlayerCamDirEffects")
+float LuxPlhHost(void *apPlayer, uint32_t alKind, float afA, float afB)
 {
-	mS.k.mfStartSwayMaxSanity =  gpBase->mpGameCfg->GetFloat("Player_Sanity","StartSwayMaxSanity",0);
-	mS.k.mlMaxPositions = gpBase->mpGameCfg->GetInt("Player_Sanity","SwayMaxSavedPositions",0);
-	mS.mlCount = 0;
-}
-
-cLuxPlayerCamDirEffects::~cLuxPlayerCamDirEffects()
-{
-
-}
-
-//-----------------------------------------------------------------------
-
-void cLuxPlayerCamDirEffects::Reset()
-{
-	ohpl_a2b_camdir_reset(&mS);
-}
-
-//-----------------------------------------------------------------------
-
-
-void cLuxPlayerCamDirEffects::Update(float afTimeStep)
-{
-	OhplA2bHost h = {this, NULL, HostQuery, NULL};
-	ohpl_a2b_camdir_update(&mS, &h, afTimeStep);
-}
-
-//-----------------------------------------------------------------------
-
-float cLuxPlayerCamDirEffects::AddAndGetYawAdd(float afX)
-{
-	return ohpl_a2b_camdir_add(&mS, true, afX);
-}
-
-float cLuxPlayerCamDirEffects::AddAndGetPitchAdd(float afX)
-{
-	return ohpl_a2b_camdir_add(&mS, false, afX);
-}
-
-float cLuxPlayerCamDirEffects::HostQuery(void *apCtx, uint32_t alKind, float afA, float afB)
-{
-	cLuxPlayerCamDirEffects *p = (cLuxPlayerCamDirEffects*)apCtx;
-	if(alKind == kOhplA2bQSanity) return p->mpPlayer->GetSanity();
+	cLuxPlayer *p = (cLuxPlayer*)apPlayer;
+	if(alKind == kOhplA2bQSanity) return p->GetSanity();
 	return 0;
 }
 

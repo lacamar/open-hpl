@@ -73,7 +73,9 @@ struct OhplA2bDump
 
 		cLuxPlayerInsanityCollapse *pCol = p->GetInsanityCollapse();
 		Words("col", &pCol->mS, sizeof(pCol->mS), 1<<5);
-		Words("cam", &p->GetCamDirEffects()->mS.k, sizeof(p->GetCamDirEffects()->mS.k));
+		size_t lCamSize;
+		const void *pCam = ohpl_plh_state(p->GetCamDirEffects()->mpS, &lCamSize);
+		Words("cam", pCam, lCamSize);
 		Words("hurt", &p->mpHurt->mS, sizeof(p->mpHurt->mS));
 		Words("look", &p->GetHelperLookAt()->mS, sizeof(p->GetHelperLookAt()->mS));
 		cLuxPlayerFlashback *fb = p->GetHelperFlashback();

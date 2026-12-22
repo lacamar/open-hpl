@@ -147,16 +147,6 @@ struct OhplGa2Collapse
 	float mfSleepTime, mfWakeUpSpeedMul, mfAwakenSanity, mfSleepRandomMinTime, mfSleepRandomMaxTime;
 };
 
-struct OhplGa2CamDir
-{
-	float mfStartSwayMaxSanity;
-	uint32_t mbSwayActive;
-	hpl::cVector2f mvSwayAdd;
-	int32_t mlMaxPositions;
-	float mfSwayAlpha;
-	hpl::cVector2f mvNextAdd;
-};
-
 struct OhplGa2Hurt
 {
 	float mfEffectStartHealth, mfMinMoveMul, mfMaxPantCount, mfPantSpeed, mfPantSize;

@@ -43,6 +43,9 @@ mod move_state;
 #[cfg(test)]
 mod move_state_tests;
 pub(crate) mod ops;
+mod plh_a;
+#[cfg(test)]
+mod plh_a_tests;
 mod sanity;
 mod states_base;
 mod states_ffi;

@@ -92,11 +92,10 @@ fn run<S>(id: u32, a: &[u32; 5], st: &mut S, hb: &HostB) -> u32 {
     let s = std::ptr::from_mut(st);
     let x = f32::from_bits(a[0]);
     let (b0, b1, b2, b3) = (a[0] != 0, a[1] != 0, a[2] != 0, a[3] != 0);
-    // SAFETY: `s` points at a state of the type the id names; `hb` outlives the call; the host only touches the replay.
     unsafe {
         match id {
             0 => h::collapse_update(s.cast(), hb, x),
-            1 => h::camdir_update(s.cast(), hb, x),
+            1 => h::camdir_update(&mut *s.cast(), hb.q(h::bq::SANITY), x),
             2 => h::hurt_update(s.cast(), hb, x),
             3 => h::lookat_update(s.cast(), hb, x),
             4 => h::flashback_update(s.cast(), hb, x),
@@ -107,8 +106,8 @@ fn run<S>(id: u32, a: &[u32; 5], st: &mut S, hb: &HostB) -> u32 {
             9 => h::lantern_set_disabled(s.cast(), hb, b0),
             10 => h::dark_set_active(s.cast(), hb, b0),
             11 => h::collapse_clear(s.cast(), b0, b1),
-            12 => return h::camdir_add(s.cast(), b0, f32::from_bits(a[1])).to_bits(),
-            13 => h::camdir_reset(s.cast()),
+            12 => return h::camdir_add(&mut *s.cast(), b0, f32::from_bits(a[1])).to_bits(),
+            13 => h::camdir_reset(&mut *s.cast()),
             14 => h::hurt_reset(s.cast()),
             15 => h::lookat_reset(s.cast()),
             16 => h::lookat_set_target(

@@ -80,28 +80,25 @@ private:
 
 //----------------------------------------------
 
+float LuxPlhHost(void *apPlayer, uint32_t alKind, float afA, float afB);
+
 class cLuxPlayerCamDirEffects : public iLuxPlayerHelper
 {
 friend struct OhplA2bDump;
 public:
-	cLuxPlayerCamDirEffects(cLuxPlayer *apPlayer);
-	~cLuxPlayerCamDirEffects();
+	cLuxPlayerCamDirEffects(cLuxPlayer *apPlayer) : iLuxPlayerHelper(apPlayer, "LuxPlayerCamDirEffects"),
+		mpS(ohpl_plh_camdir_new({apPlayer, LuxPlhHost}, gpBase->mpGameCfg->GetFloat("Player_Sanity","StartSwayMaxSanity",0),
+			gpBase->mpGameCfg->GetInt("Player_Sanity","SwayMaxSavedPositions",0))) {}
+	~cLuxPlayerCamDirEffects(){ ohpl_plh_free(mpS); }
 
-	void Reset();
+	void Reset(){ ohpl_plh_reset(mpS); }
+	void Update(float afTimeStep){ ohpl_plh_update(mpS, afTimeStep); }
 
-	void Update(float afTimeStep);
-
-	float AddAndGetYawAdd(float afX);
-	float AddAndGetPitchAdd(float afX);
+	float AddAndGetYawAdd(float afX){ return ohpl_plh_camdir_add(mpS, true, afX); }
+	float AddAndGetPitchAdd(float afX){ return ohpl_plh_camdir_add(mpS, false, afX); }
 
 private:
-	static float HostQuery(void *apCtx, uint32_t alKind, float afA, float afB);
-	OhplA2bCamDir mS;
-
-
-
-
-
+	OhplPlh *mpS;
 };
 
 //----------------------------------------------

@@ -86,13 +86,6 @@ enum OhplA2bOp : uint32_t
 	kOhplA2bLanternMatrix = 302,
 };
 
-struct OhplA2bCamDir
-{
-	OhplGa2CamDir k;
-	uint32_t mlCount;
-	hpl::cVector2f mvList[256];
-};
-
 struct OhplA2bHurt
 {
 	OhplGa2Hurt k;
@@ -219,9 +212,18 @@ void ohpl_a2_vitals(OhplA2Core *c, const OhplA2Host *h, int32_t which, float amo
 void ohpl_a2_spin_head(OhplA2Core *c, const OhplA2Host *h, float speed);
 void ohpl_a2b_collapse_update(OhplGa2Collapse *s, const OhplA2bHost *h, float dt);
 void ohpl_a2b_collapse_clear(OhplGa2Collapse *s, bool active, bool resetRandom);
-void ohpl_a2b_camdir_update(OhplA2bCamDir *s, const OhplA2bHost *h, float dt);
-float ohpl_a2b_camdir_add(OhplA2bCamDir *s, bool yaw, float x);
-void ohpl_a2b_camdir_reset(OhplA2bCamDir *s);
+struct OhplPlh;
+struct OhplPlhHost
+{
+	void *ctx;
+	float (*query)(void *ctx, uint32_t kind, float a, float b);
+};
+OhplPlh *ohpl_plh_camdir_new(OhplPlhHost host, float start_max_sanity, int32_t max_positions);
+void ohpl_plh_free(OhplPlh *p);
+void ohpl_plh_reset(OhplPlh *p);
+void ohpl_plh_update(OhplPlh *p, float dt);
+float ohpl_plh_camdir_add(OhplPlh *p, bool yaw, float x);
+const void *ohpl_plh_state(const OhplPlh *p, size_t *size);
 void ohpl_a2b_hurt_update(OhplA2bHurt *s, const OhplA2bHost *h, float dt);
 void ohpl_a2b_hurt_reset(OhplA2bHurt *s);
 void ohpl_a2b_lookat_update(OhplA2bLookAt *s, const OhplA2bHost *h, float dt);
