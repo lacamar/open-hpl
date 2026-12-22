@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.64
+Version:        1.4.65
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,9 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.65-1
+- Fix shared temp dir in shader cache test (open-hpl-gjxb)
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.64-1
 - PlhHost shell and cLuxPlayerCamDirEffects moved to Rust
 - C++ class is a header-only facade
