@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.62
+Version:        1.4.63
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.63-1
+- EN2-c1: iLuxEnemy update steps 2-7, 9, 10 run in Rust via ohpl_ae_life Step
+- C++ bodies, declarations, callbacks and 8 ohpl_ga3_update_* seams removed
+- step dispatch, state -1 fallback and Grunt parity tests added
+- 15/15 enemy scenario dumps identical to base
+
 * Sun Dec 20 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.62-1
 - StopAnimation, StopAnimations, StopMove, SetGuiActive and their script bindings moved to Rust (somae
 - C++ bodies and declarations deleted
