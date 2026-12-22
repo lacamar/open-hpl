@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.63
+Version:        1.4.64
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.64-1
+- PlhHost shell and cLuxPlayerCamDirEffects moved to Rust
+- C++ class is a header-only facade
+- the three ohpl_a2b_camdir_* seams are retired. SpawnPS and InsanityCollapse stay in .153.8 and .153.
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.63-1
 - EN2-c1: iLuxEnemy update steps 2-7, 9, 10 run in Rust via ohpl_ae_life Step
 - C++ bodies, declarations, callbacks and 8 ohpl_ga3_update_* seams removed
