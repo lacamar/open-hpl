@@ -8,6 +8,77 @@ pub const CALLBACK_MOVE: i32 = 0;
 pub const CALLBACK_ROTATE: i32 = 1;
 
 #[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Text {
+    pub p: *const u8,
+    pub n: usize,
+}
+
+impl Text {
+    pub fn new(s: &[u8]) -> Text {
+        Text {
+            p: s.as_ptr(),
+            n: s.len(),
+        }
+    }
+}
+
+pub const ARG_FLOAT: i32 = 0;
+pub const ARG_INT: i32 = 1;
+pub const ARG_ADDRESS: i32 = 2;
+pub const ARG_STRING: i32 = 3;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Arg {
+    pub kind: i32,
+    pub f: f32,
+    pub i: i32,
+    pub p: *mut c_void,
+    pub s: Text,
+}
+
+impl Arg {
+    fn of(kind: i32) -> Arg {
+        Arg {
+            kind,
+            f: 0.0,
+            i: 0,
+            p: std::ptr::null_mut(),
+            s: Text::new(b""),
+        }
+    }
+
+    pub fn float(f: f32) -> Arg {
+        Arg {
+            f,
+            ..Arg::of(ARG_FLOAT)
+        }
+    }
+
+    pub fn int(i: i32) -> Arg {
+        Arg {
+            i,
+            ..Arg::of(ARG_INT)
+        }
+    }
+
+    pub fn address(p: *mut c_void) -> Arg {
+        Arg {
+            p,
+            ..Arg::of(ARG_ADDRESS)
+        }
+    }
+
+    pub fn string(s: &[u8]) -> Arg {
+        Arg {
+            s: Text::new(s),
+            ..Arg::of(ARG_STRING)
+        }
+    }
+}
+
+#[repr(C)]
 pub struct Host {
     pub get_matrix: unsafe extern "C" fn(*mut c_void, *mut Matrixf),
     pub set_matrix_main: unsafe extern "C" fn(*mut c_void, *const Matrixf),
@@ -29,6 +100,7 @@ pub struct Host {
         unsafe extern "C" fn(*mut c_void, *mut c_void),
         *mut c_void,
     ),
+    pub call_entity: unsafe extern "C" fn(*mut c_void, Text, *const Arg, usize, *mut bool),
 }
 
 pub(super) struct Ent<'a> {
@@ -303,16 +375,17 @@ pub unsafe extern "C" fn ohpl_se_update_effect_color(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::math::IDENTITY;
+    use crate::somaent::fake::call_entity;
     use std::cell::RefCell;
 
     thread_local! {
         static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     }
 
-    fn log(s: String) {
+    pub fn log(s: String) {
         LOG.with(|l| l.borrow_mut().push(s));
     }
 
@@ -363,7 +436,7 @@ mod tests {
         unsafe { f(std::ptr::null_mut(), u) };
     }
 
-    const HOST: Host = Host {
+    pub const HOST: Host = Host {
         get_matrix,
         set_matrix_main,
         run_callback,
@@ -379,9 +452,10 @@ mod tests {
         anim_off,
         anim_reset,
         for_matching,
+        call_entity,
     };
 
-    fn take() -> Vec<String> {
+    pub fn take() -> Vec<String> {
         LOG.with(|l| std::mem::take(&mut *l.borrow_mut()))
     }
 

@@ -1,3 +1,4 @@
+use super::actions;
 use super::driver::{Ent, Host};
 use super::ent_core::Core;
 use crate::somascript::s2_as::{Engine, Frame, Soma};
@@ -7,7 +8,17 @@ use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 static CORE_OFFSET: AtomicUsize = AtomicUsize::new(0);
 static HOST: AtomicPtr<Host> = AtomicPtr::new(std::ptr::null_mut());
 
-fn core_at<'a>(ent: *mut c_void) -> &'a mut Core {
+pub(super) fn host() -> &'static Host {
+    unsafe { &*HOST.load(Ordering::Relaxed) }
+}
+
+#[cfg(test)]
+pub(super) fn install(core_offset: usize, host: &'static Host) {
+    CORE_OFFSET.store(core_offset, Ordering::Relaxed);
+    HOST.store(std::ptr::from_ref(host).cast_mut(), Ordering::Relaxed);
+}
+
+pub(super) fn core_at<'a>(ent: *mut c_void) -> &'a mut Core {
     let slot = ent
         .cast::<u8>()
         .wrapping_add(CORE_OFFSET.load(Ordering::Relaxed));
@@ -23,7 +34,7 @@ fn ent_at<'a>(ent: *mut c_void) -> Ent<'a> {
     Ent {
         c: core_at(ent),
         ctx: ent,
-        h: unsafe { &*HOST.load(Ordering::Relaxed) },
+        h: host(),
     }
 }
 
@@ -48,7 +59,7 @@ fn for_matching<F: FnMut(*mut c_void)>(name: &[u8], mut each: F) {
     unsafe extern "C" fn call<F: FnMut(*mut c_void)>(ent: *mut c_void, user: *mut c_void) {
         unsafe { (*user.cast::<F>())(ent) }
     }
-    let h = unsafe { &*HOST.load(Ordering::Relaxed) };
+    let h = host();
     unsafe { (h.for_matching)(name.as_ptr(), name.len(), call::<F>, (&raw mut each).cast()) }
 }
 
@@ -139,6 +150,17 @@ fn register_entity(e: Engine, t: &str) {
         c.mbGuiDirty = true;
         c.mbGuiCacheForced = true;
     });
+    s.method_new(t, "float GetMaxInteractDistance()", |f| {
+        f.ret(actions::max_interact_distance(f.this))
+    });
+    s.method_new(
+        t,
+        "bool CanInteract(int alType, iPhysicsBody@ apBody)",
+        |f| {
+            f.ret(actions::can_interact(f.this, f.arg(0), f.handle_arg(1)));
+            f.release_handles();
+        },
+    );
     s.method_new(t, "bool IsEffectsFading()", |f| {
         f.ret(core(f).mfEffectsFadeSpeed != 0.0)
     });

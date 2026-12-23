@@ -453,6 +453,22 @@ static void RunMoveCallback(cSomaLuxEntity *apEnt, cSomaLuxEntity::eSeStr aWhich
 
 template <class F> static void ForMatching(const tString &asName, F aFunc);
 
+static void SetScriptArgs(asIScriptContext *apCtx, const OhplSeArg *apArgs, size_t alNum, std::vector<tString> &avStrings)
+{
+	avStrings.reserve(alNum);
+	for (size_t i = 0; i < alNum; ++i)
+	{
+		const OhplSeArg &a = apArgs[i];
+		switch (a.kind)
+		{
+		case kOhplSeArg_FLOAT: apCtx->SetArgFloat(i, a.f); break;
+		case kOhplSeArg_INT: apCtx->SetArgDWord(i, a.i); break;
+		case kOhplSeArg_ADDRESS: apCtx->SetArgAddress(i, a.p); break;
+		case kOhplSeArg_STRING: apCtx->SetArgObject(i, &avStrings.emplace_back(a.s.Str())); break;
+		}
+	}
+}
+
 static const OhplSeHost gSeHost = {
 	+[](void *c, cMatrixf *m) { *m = ((cSomaLuxEntity *)c)->GetMatrix(); },
 	+[](void *c, const cMatrixf *m) { ((cSomaLuxEntity *)c)->SetMatrix(*m, true); },
@@ -476,6 +492,14 @@ static const OhplSeHost gSeHost = {
 		p->SetAnimCallback("");
 	},
 	+[](const unsigned char *n, size_t l, void (*f)(void *, void *), void *u) { ForMatching(tString((const char *)n, l), [&](cSomaLuxEntity *p) { f(p, u); }); },
+	+[](void *c, OhplSeText d, const OhplSeArg *a, size_t n, bool *r) {
+		std::vector<tString> v;
+		auto args = [&](asIScriptContext *x) { SetScriptArgs(x, a, n, v); };
+		if (r)
+			*r = ((cSomaLuxEntity *)c)->CallBool(d.Str(), args, *r);
+		else
+			((cSomaLuxEntity *)c)->Call(d.Str(), args);
+	},
 };
 
 void cSomaLuxEntity::UpdateStaticMoveSound()
@@ -963,19 +987,6 @@ void cSomaLuxEntity::UpdateGui(float afTimeStep)
 	cSomaImGui::SetCurrent(pPrev);
 }
 
-float cSomaLuxEntity::GetMaxInteractDistance()
-{
-	return ohpl_gs1_max_interact_distance(mpCore->mfMaxInteractDistance, cSomaLuxGame::Get() ? cSomaLuxGame::Get()->GetDefaultInteractDistance(mpCore->meType) : 2.0f);
-}
-
-bool cSomaLuxEntity::CanInteract(int alType, iPhysicsBody *apBody)
-{
-	return CallBool("bool CanInteract(int alType, iPhysicsBody@ apBody)", [&](asIScriptContext *c) {
-		c->SetArgDWord(0, alType);
-		c->SetArgAddress(1, apBody);
-	}, false);
-}
-
 void cSomaLuxEntity::SetEffectBaseColor(const cColor &aCol) { ohpl_se_set_effect_color(mpCore, this, &gSeHost, &aCol); }
 
 void cSomaLuxEntity::FadeEffectBaseColor(const cColor &aCol, float afTime) { ohpl_se_fade_effect_color(mpCore, this, &gSeHost, &aCol, afTime); }
@@ -1438,7 +1449,7 @@ static bool SomaGetClosestEntity(const cVector3f &avStart, const cVector3f &avDi
 		}
 		if (pEnt->mpCore->mbActive == false)
 			continue;
-		if (hit.second->GetCollide() == false && (pEnt->mpCore->mbInteractionDisabled || pEnt->CanInteract(alType, hit.second) == false))
+		if (hit.second->GetCollide() == false && (pEnt->mpCore->mbInteractionDisabled || ohpl_se_can_interact(pEnt, alType, hit.second) == false))
 			continue;
 		apEntOut = pEnt;
 		apBodyOut = hit.second;
@@ -2218,8 +2229,6 @@ static void RegisterEntityMethods(asIScriptEngine *e, const char *T)
 	SOMA_METHOD_NEW(e, T, "cMaterial@ GetBaseMaterial()", +[](E *p) {
 		return p->mpMesh && p->mpMesh->GetSubMeshEntityNum() > 0 ? p->mpMesh->GetSubMeshEntity(0)->GetMaterial() : (cMaterial *)NULL;
 	});
-	SOMA_METHOD_NEW(e, T, "float GetMaxInteractDistance()", +[](E *p) { return p->GetMaxInteractDistance(); });
-	SOMA_METHOD_NEW(e, T, "bool CanInteract(int alType, iPhysicsBody@ apBody)", +[](E *p, int t, iPhysicsBody *b) { return p->CanInteract(t, b); });
 	SOMA_METHOD_NEW(e, T, "bool OnInteract(int alType, iPhysicsBody@ apBody, const cVector3f &in avFocusPos, const tString&in asData)",
 					+[](E *p, int t, iPhysicsBody *b, const cVector3f &v, S d) { return p->OnInteract(t, b, v, d); });
 	SOMA_METHOD_NEW(e, T, "int GetInteractIconId(int alType, iPhysicsBody@ apBody)", +[](E *p, int t, iPhysicsBody *b) {

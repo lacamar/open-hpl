@@ -302,8 +302,6 @@ public:
 	void UpdateGuiScreen();
 	void UpdateGui(float afTimeStep);
 	std::vector<std::pair<tString, bool>> mvAnimQueue;
-	float GetMaxInteractDistance();
-	bool CanInteract(int alType, iPhysicsBody *apBody);
 	bool OnInteract(int alType, iPhysicsBody *apBody, const cVector3f &avFocusPos, const tString &asData);
 	// HPL3 areas are raycastable bodies that collide with nothing
 	void CreateAreaBody(iPhysicsWorld *apWorld);

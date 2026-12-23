@@ -302,11 +302,6 @@ pub extern "C" fn ohpl_gs1_play_plan(
     logic::play_plan(has_mesh, idx, name_empty, num_states, fade)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_gs1_max_interact_distance(own: f32, default: f32) -> f32 {
-    logic::max_interact_distance(own, default)
-}
-
 /// Writes the state to send; false when the connection does not take `state`.
 ///
 /// # Safety

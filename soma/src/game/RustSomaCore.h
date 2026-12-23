@@ -119,6 +119,26 @@ struct OhplSeCore
 
 static_assert(sizeof(OhplSeCore) == 664, "OhplSeCore layout");
 
+struct OhplSeText
+{
+	const unsigned char *p;
+	size_t n;
+	hpl::tString Str() const { return hpl::tString((const char *)p, n); }
+};
+
+enum { kOhplSeArg_FLOAT, kOhplSeArg_INT, kOhplSeArg_ADDRESS, kOhplSeArg_STRING };
+
+struct OhplSeArg
+{
+	int kind;
+	float f;
+	int i;
+	void *p;
+	OhplSeText s;
+};
+
+static_assert(sizeof(OhplSeArg) == 40, "OhplSeArg layout");
+
 struct OhplSeHost
 {
 	void (*get_matrix)(void *, cMatrixf *);
@@ -136,6 +156,7 @@ struct OhplSeHost
 	void (*anim_off)(void *, int);
 	void (*anim_reset)(void *);
 	void (*for_matching)(const unsigned char *, size_t, void (*)(void *, void *), void *);
+	void (*call_entity)(void *, OhplSeText decl, const OhplSeArg *, size_t, bool *ret);
 };
 
 extern "C"
@@ -149,6 +170,7 @@ extern "C"
 	void ohpl_se_update_effect_color(OhplSeCore *, void *ent, const OhplSeHost *, float dt);
 	void ohpl_se_register_entity(void *engine, const char *type, size_t core_offset, const OhplSeHost *);
 	void ohpl_se_register_props(void *engine, size_t core_offset, const OhplSeHost *);
+	bool ohpl_se_can_interact(void *ent, int type, void *body);
 	OhplSeCore *ohpl_se_core_new();
 	void ohpl_se_core_free(OhplSeCore *);
 	struct OhplSeNames;
