@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.65
+Version:        1.4.66
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,10 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.66-1
+- Ported cSomaLuxEntity GetMaxInteractDistance and CanInteract to Rust, added the call_entity host op 
+- ohpl_se_can_interact added as a stated exception for SomaGetClosestEntity (SOE-d). 308 changed lines
+
 * Tue Dec 22 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.65-1
 - Fix shared temp dir in shader cache test (open-hpl-gjxb)
 
