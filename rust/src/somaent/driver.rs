@@ -191,18 +191,83 @@ impl Ent<'_> {
         }
     }
 
-    fn set_liquid(&mut self, x: f32) {
-        self.c.mfLiquidAmount = x;
-        self.c.mfLiquidTarget = x;
-        self.c.mfLiquidSpeed = 0.0;
-        unsafe {
-            if (self.h.has_mesh)(self.ctx) {
-                (self.h.mesh_liquid)(self.ctx, x)
-            }
+    fn show_liquid(&self, x: f32) {
+        if unsafe { (self.h.has_mesh)(self.ctx) } {
+            unsafe { (self.h.mesh_liquid)(self.ctx, x) }
         }
     }
 
-    fn set_effect_base_color(&mut self, col: Color) {
+    pub(super) fn set_liquid(&mut self, x: f32) {
+        self.c.mfLiquidAmount = x;
+        self.c.mfLiquidTarget = x;
+        self.c.mfLiquidSpeed = 0.0;
+        self.show_liquid(x);
+    }
+
+    pub(super) fn fade_liquid(&mut self, target: f32, time: f32) {
+        let c = &mut *self.c;
+        if effects::liquid_fade(
+            target,
+            time,
+            c.mfLiquidAmount,
+            &mut c.mfLiquidTarget,
+            &mut c.mfLiquidSpeed,
+        ) {
+            self.set_liquid(target);
+        }
+    }
+
+    pub(super) fn update_liquid(&mut self, dt: f32) {
+        let c = &mut *self.c;
+        let (target, speed) = (c.mfLiquidTarget, c.mfLiquidSpeed);
+        match effects::liquid_update(dt, &mut c.mfLiquidAmount, target, speed) {
+            LIQUID_SNAP => self.set_liquid(target),
+            LIQUID_MOVED => self.show_liquid(self.c.mfLiquidAmount),
+            _ => {}
+        }
+    }
+
+    pub(super) fn fade_effect_color(&mut self, col: Color, time: f32) {
+        let c = &mut *self.c;
+        if effects::color_fade_begin(time, &mut c.mfEffectColorTime, &mut c.mfEffectColorT) {
+            self.set_effect_base_color(col);
+            return;
+        }
+        c.mEffectColorFrom = c.mEffectBaseColor;
+        c.mEffectColorTo = col;
+    }
+
+    pub(super) fn update_effect_color(&mut self, dt: f32) {
+        let has_mesh = unsafe { (self.h.has_mesh)(self.ctx) };
+        let c = &mut *self.c;
+        let flags = effects::update_fades(
+            &mut c.mfMeshFadeAlpha,
+            c.mfMeshFadeSpeed,
+            has_mesh,
+            &mut c.mfEffectsAlpha,
+            &mut c.mfEffectsFadeSpeed,
+            c.mfEffectsOffAlpha,
+            dt,
+        );
+        if flags & effects::UPDATE_MESH != 0 {
+            unsafe { (self.h.mesh_coverage)(self.ctx, self.c.mfMeshFadeAlpha) };
+        }
+        if flags & effects::UPDATE_EFFECTS != 0 {
+            unsafe { (self.h.apply_effects_alpha)(self.ctx) };
+        }
+        let c = &mut *self.c;
+        if let Some(col) = effects::color_fade_step(
+            c.mEffectColorFrom,
+            c.mEffectColorTo,
+            &mut c.mfEffectColorTime,
+            &mut c.mfEffectColorT,
+            dt,
+        ) {
+            self.set_effect_base_color(col);
+        }
+    }
+
+    pub(super) fn set_effect_base_color(&mut self, col: Color) {
         unsafe { (self.h.capture_effect_defaults)(self.ctx) };
         self.c.mEffectBaseColor = col;
         unsafe { (self.h.apply_effects_alpha)(self.ctx) };
@@ -235,147 +300,8 @@ pub unsafe extern "C" fn ohpl_se_update_move(
     unsafe { ent(c, ctx, h) }.update_move(dt);
 }
 
-/// # Safety
-/// See `ent`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_set_liquid(
-    c: *mut Core,
-    ctx: *mut c_void,
-    h: *const Host,
-    x: f32,
-) {
-    // SAFETY: caller contract.
-    unsafe { ent(c, ctx, h) }.set_liquid(x);
-}
-
-/// # Safety
-/// See `ent`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_fade_liquid(
-    c: *mut Core,
-    ctx: *mut c_void,
-    h: *const Host,
-    target: f32,
-    time: f32,
-) {
-    // SAFETY: caller contract.
-    let mut e = unsafe { ent(c, ctx, h) };
-    let (amount, mut tgt, mut speed) = (e.c.mfLiquidAmount, e.c.mfLiquidTarget, e.c.mfLiquidSpeed);
-    let snap = effects::liquid_fade(target, time, amount, &mut tgt, &mut speed);
-    (e.c.mfLiquidTarget, e.c.mfLiquidSpeed) = (tgt, speed);
-    if snap {
-        e.set_liquid(target);
-    }
-}
-
-/// # Safety
-/// See `ent`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_update_liquid(
-    c: *mut Core,
-    ctx: *mut c_void,
-    h: *const Host,
-    dt: f32,
-) {
-    // SAFETY: caller contract.
-    let mut e = unsafe { ent(c, ctx, h) };
-    let mut amount = e.c.mfLiquidAmount;
-    let r = effects::liquid_update(dt, &mut amount, e.c.mfLiquidTarget, e.c.mfLiquidSpeed);
-    e.c.mfLiquidAmount = amount;
-    if r == LIQUID_SNAP {
-        let t = e.c.mfLiquidTarget;
-        e.set_liquid(t);
-    } else if r == LIQUID_MOVED {
-        // SAFETY: plain value calls.
-        unsafe {
-            if (e.h.has_mesh)(e.ctx) {
-                (e.h.mesh_liquid)(e.ctx, amount)
-            }
-        }
-    }
-}
-
-/// # Safety
-/// See `ent`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_set_effect_color(
-    c: *mut Core,
-    ctx: *mut c_void,
-    h: *const Host,
-    col: *const Color,
-) {
-    // SAFETY: caller contract.
-    unsafe { ent(c, ctx, h).set_effect_base_color(*col) }
-}
-
-/// # Safety
-/// See `ent`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_fade_effect_color(
-    c: *mut Core,
-    ctx: *mut c_void,
-    h: *const Host,
-    col: *const Color,
-    time: f32,
-) {
-    // SAFETY: caller contract.
-    let mut e = unsafe { ent(c, ctx, h) };
-    let col = unsafe { *col };
-    let (mut t0, mut t) = (e.c.mfEffectColorTime, e.c.mfEffectColorT);
-    let now = effects::color_fade_begin(time, &mut t0, &mut t);
-    (e.c.mfEffectColorTime, e.c.mfEffectColorT) = (t0, t);
-    if now {
-        e.set_effect_base_color(col);
-        return;
-    }
-    e.c.mEffectColorFrom = e.c.mEffectBaseColor;
-    e.c.mEffectColorTo = col;
-}
-
-/// # Safety
-/// See `ent`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_update_effect_color(
-    c: *mut Core,
-    ctx: *mut c_void,
-    h: *const Host,
-    dt: f32,
-) {
-    // SAFETY: caller contract.
-    let mut e = unsafe { ent(c, ctx, h) };
-    let has_mesh = unsafe { (e.h.has_mesh)(ctx) };
-    let k = &mut *e.c;
-    let flags = effects::update_fades(
-        &mut k.mfMeshFadeAlpha,
-        k.mfMeshFadeSpeed,
-        has_mesh,
-        &mut k.mfEffectsAlpha,
-        &mut k.mfEffectsFadeSpeed,
-        k.mfEffectsOffAlpha,
-        dt,
-    );
-    if flags & effects::UPDATE_MESH != 0 {
-        // SAFETY: plain value call.
-        unsafe { (e.h.mesh_coverage)(ctx, e.c.mfMeshFadeAlpha) };
-    }
-    if flags & effects::UPDATE_EFFECTS != 0 {
-        // SAFETY: plain call.
-        unsafe { (e.h.apply_effects_alpha)(ctx) };
-    }
-    let k = &mut *e.c;
-    if let Some(col) = effects::color_fade_step(
-        k.mEffectColorFrom,
-        k.mEffectColorTo,
-        &mut k.mfEffectColorTime,
-        &mut k.mfEffectColorT,
-        dt,
-    ) {
-        e.set_effect_base_color(col);
-    }
-}
-
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::math::IDENTITY;
     use crate::somaent::fake::call_entity;
@@ -485,32 +411,34 @@ pub(super) mod tests {
     #[test]
     fn liquid_fade_snaps_without_time_and_steps_with_it() {
         let mut c = Core::default();
-        let p = &raw mut c;
-        unsafe { ohpl_se_fade_liquid(p, std::ptr::null_mut(), &HOST, 0.5, 0.0) };
-        assert_eq!(
-            (c.mfLiquidAmount, take()),
-            (0.5, vec!["mesh 0.5".to_string()])
-        );
-        unsafe { ohpl_se_fade_liquid(p, std::ptr::null_mut(), &HOST, 1.0, 1.0) };
-        assert_eq!((c.mfLiquidTarget, c.mfLiquidSpeed), (1.0, 0.5));
-        unsafe { ohpl_se_update_liquid(p, std::ptr::null_mut(), &HOST, 0.5) };
-        assert_eq!(c.mfLiquidAmount, 0.75);
-        assert_eq!(take(), vec!["mesh 0.75".to_string()]);
+        let mut e = unsafe { ent(&raw mut c, std::ptr::null_mut(), &HOST) };
+        e.fade_liquid(0.5, 0.0);
+        assert_eq!(e.c.mfLiquidAmount, 0.5);
+        assert_eq!(take(), ["mesh 0.5"]);
+        e.fade_liquid(1.0, 1.0);
+        assert_eq!((e.c.mfLiquidTarget, e.c.mfLiquidSpeed), (1.0, 0.5));
+        e.update_liquid(0.5);
+        assert_eq!(e.c.mfLiquidAmount, 0.75);
+        assert_eq!(take(), ["mesh 0.75"]);
+        e.update_liquid(1.0);
+        assert_eq!((e.c.mfLiquidAmount, e.c.mfLiquidSpeed), (1.0, 0.0));
+        e.update_liquid(1.0);
+        assert_eq!(take(), ["mesh 1"]);
     }
 
     #[test]
     fn effect_color_fade_ends_on_the_target() {
         let mut c = Core::default();
-        let p = &raw mut c;
+        let mut e = unsafe { ent(&raw mut c, std::ptr::null_mut(), &HOST) };
         let to = Color {
             r: 0.0,
             g: 0.0,
             b: 0.0,
             a: 1.0,
         };
-        unsafe { ohpl_se_fade_effect_color(p, std::ptr::null_mut(), &HOST, &to, 1.0) };
-        unsafe { ohpl_se_update_effect_color(p, std::ptr::null_mut(), &HOST, 2.0) };
-        assert_eq!(c.mEffectBaseColor, to);
+        e.fade_effect_color(to, 1.0);
+        e.update_effect_color(2.0);
+        assert_eq!(e.c.mEffectBaseColor, to);
         assert!(take().iter().filter(|s| *s == "fx").count() >= 2);
     }
 

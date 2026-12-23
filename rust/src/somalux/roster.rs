@@ -289,14 +289,16 @@ mod tests {
                 (i32::from(code == op::ENT && io.i[0] == e::HAS_SCRIPT), io)
             }
         }
-        let mut core = Box::new(Core::default());
-        core.mbActive = true;
-        core.mfVariableUpdateRate = -1.0;
+        let mut fake = crate::somaent::fake::FakeEnt::new();
+        fake.core.mbActive = true;
+        fake.core.mfVariableUpdateRate = -1.0;
+        fake.core.mfLiquidSpeed = 0.5;
+        fake.core.mfLiquidTarget = 9.0;
         let names = Box::new(Names::default());
         let mut r = Roster::default();
         r.add(Ent {
-            ent: 7,
-            core: &*core,
+            ent: fake.ptr() as usize,
+            core: &*fake.core,
             names: &*names,
         });
         let rec = Rec(Default::default());
@@ -317,10 +319,9 @@ mod tests {
             (op::ENT, e::MOVE),
             (op::ENT, e::CHAR_COLLISION),
             (op::ENT, e::PROC_ANIMATIONS),
-            (op::ENT, e::EFFECT_COLOR),
-            (op::ENT, e::LIQUID_AMOUNT),
             (op::ENT, e::GUI),
         ];
         assert_eq!(log, want);
+        assert_eq!(crate::somaent::driver::tests::take(), ["mesh 0.25"]);
     }
 }

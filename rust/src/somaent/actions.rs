@@ -1,6 +1,6 @@
 use super::driver::{Arg, Text};
 use super::logic;
-use super::natives::{core_at, host};
+use super::natives::{core_at, ent_at, host};
 use crate::somalux::s5c_game::ohpl_s5c_game_interact_distance;
 use std::ffi::c_void;
 
@@ -15,6 +15,12 @@ pub(super) fn max_interact_distance(ent: *mut c_void) -> f32 {
         c.mfMaxInteractDistance,
         ohpl_s5c_game_interact_distance(c.meType),
     )
+}
+
+pub(crate) fn update_fades(ent: *mut c_void, dt: f32) {
+    let mut e = ent_at(ent);
+    e.update_effect_color(dt);
+    e.update_liquid(dt);
 }
 
 pub(super) fn can_interact(ent: *mut c_void, kind: i32, body: *mut c_void) -> bool {

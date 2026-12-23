@@ -557,8 +557,6 @@ static int32_t EntOp(cSomaLuxEntity *pEnt, OhplS5Io *io, const tString &asIn)
 	case kOhplS9Ent_MOVE: pEnt->UpdateMove(fDt); return 0;
 	case kOhplS9Ent_CHAR_COLLISION: pEnt->UpdateCharCollision(); return 0;
 	case kOhplS9Ent_PROC_ANIMATIONS: pEnt->UpdateProcAnimations(fDt); return 0;
-	case kOhplS9Ent_EFFECT_COLOR: pEnt->UpdateEffectColor(fDt); return 0;
-	case kOhplS9Ent_LIQUID_AMOUNT: pEnt->UpdateLiquidAmount(fDt); return 0;
 	case kOhplS9Ent_GUI: pEnt->UpdateGui(fDt); return 0;
 	case kOhplS9Ent_ATTACHMENT: pEnt->UpdateAttachment(); return 0;
 	case kOhplS9Ent_LOOKS_AT: return SomaPlayerLooksAt(pEnt, (cCamera *)io->p[1]);

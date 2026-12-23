@@ -162,12 +162,6 @@ struct OhplSeHost
 extern "C"
 {
 	void ohpl_se_update_move(OhplSeCore *, void *ent, const OhplSeHost *, float dt);
-	void ohpl_se_set_liquid(OhplSeCore *, void *ent, const OhplSeHost *, float x);
-	void ohpl_se_fade_liquid(OhplSeCore *, void *ent, const OhplSeHost *, float target, float time);
-	void ohpl_se_update_liquid(OhplSeCore *, void *ent, const OhplSeHost *, float dt);
-	void ohpl_se_set_effect_color(OhplSeCore *, void *ent, const OhplSeHost *, const cColor *);
-	void ohpl_se_fade_effect_color(OhplSeCore *, void *ent, const OhplSeHost *, const cColor *, float time);
-	void ohpl_se_update_effect_color(OhplSeCore *, void *ent, const OhplSeHost *, float dt);
 	void ohpl_se_register_entity(void *engine, const char *type, size_t core_offset, const OhplSeHost *);
 	void ohpl_se_register_props(void *engine, size_t core_offset, const OhplSeHost *);
 	bool ohpl_se_can_interact(void *ent, int type, void *body);

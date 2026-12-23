@@ -987,20 +987,7 @@ void cSomaLuxEntity::UpdateGui(float afTimeStep)
 	cSomaImGui::SetCurrent(pPrev);
 }
 
-void cSomaLuxEntity::SetEffectBaseColor(const cColor &aCol) { ohpl_se_set_effect_color(mpCore, this, &gSeHost, &aCol); }
-
-void cSomaLuxEntity::FadeEffectBaseColor(const cColor &aCol, float afTime) { ohpl_se_fade_effect_color(mpCore, this, &gSeHost, &aCol, afTime); }
-
-void cSomaLuxEntity::UpdateEffectColor(float afTimeStep) { ohpl_se_update_effect_color(mpCore, this, &gSeHost, afTimeStep); }
-
 // Negative length plays backwards from wherever the animation is
-// official cLuxProp::SetLiquidAmount 0xc766d0, FadeLiquidAmountTo 0xc76700, UpdateLiquidAmount 0xc8ade0
-void cSomaLuxEntity::SetLiquidAmount(float afX) { ohpl_se_set_liquid(mpCore, this, &gSeHost, afX); }
-
-void cSomaLuxEntity::FadeLiquidAmountTo(float afTarget, float afTime) { ohpl_se_fade_liquid(mpCore, this, &gSeHost, afTarget, afTime); }
-
-void cSomaLuxEntity::UpdateLiquidAmount(float afTimeStep) { ohpl_se_update_liquid(mpCore, this, &gSeHost, afTimeStep); }
-
 void cSomaLuxEntity::PlayProcAnimation(const tString &asName, float afLength, bool abLoop, float afAmountFadeTime, float afSpeedFadeTime)
 {
 	for (cProcAnim &anim : mvProcAnims)
@@ -2668,8 +2655,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 	for (const char *pType : vTypes)
 		if (e->GetTypeInfoByName(pType))
 		{
-			SOMA_METHOD(e, pType, "void SetEffectBaseColor(const cColor&in aColor)", +[](cSomaLuxEntity *p, const cColor &c) { p->mpCore->mfEffectColorTime = 0; p->SetEffectBaseColor(c); });
-			SOMA_METHOD(e, pType, "void FadeEffectBaseColor(const cColor &in aDestColor, float afTime)", +[](cSomaLuxEntity *p, const cColor &c, float t) { p->FadeEffectBaseColor(c, t); });
 			SOMA_METHOD(e, pType, "bool CollidesWithPlayer()", +[](cSomaLuxEntity *p) { return p->CollidesWithPlayer(); });
 			SOMA_METHOD(e, pType, "bool CheckCharacterCollision(iCharacterBody @apBody, cLuxMap @apMap)", +[](cSomaLuxEntity *p, iCharacterBody *b, void *) {
 				if (b == NULL || p->mpCore->mbActive == false)
@@ -2701,10 +2686,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 							return false;
 						});
 		}
-	SOMA_FUNC(e, "void Entity_SetEffectBaseColor(const tString &in asEntityName,const cColor&in aColor)",
-			  +[](const tString &n, const cColor &c) { ForMatching(n, [&](cSomaLuxEntity *p) { p->mpCore->mfEffectColorTime = 0; p->SetEffectBaseColor(c); }); });
-	SOMA_FUNC(e, "void Entity_FadeEffectBaseColor(const tString &in asEntityName,const cColor&in aColor, float afTime)",
-			  +[](const tString &n, const cColor &c, float t) { ForMatching(n, [&](cSomaLuxEntity *p) { p->FadeEffectBaseColor(c, t); }); });
 	SOMA_FUNC(e, "void Entity_PlayAnimation(const tString &in asEntityName, const tString &in asAnimation, float afFadeTime=0.1f, bool abLoop=false, bool abPlayTransition=true, const tString &in asCallback = \"\")",
 			  +[](const tString &n, const tString &a, float f, bool l, bool, const tString &cb) { ForMatching(n, [&](cSomaLuxEntity *p) { p->PlayAnimation(a, f, l, cb); }); });
 	SOMA_FUNC(e, "void Entity_PlayProcAnimation(const tString &in asEntityName, const tString &in asAnimation, float afLength, bool abLoop=false, float afAmountFadeTime=0.1, float afSpeedFadeTime = -1.0f)",
@@ -2742,8 +2723,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 	ohpl_se_register_props(e, offsetof(cSomaLuxEntity, mpCore), &gSeHost);
 	SOMA_METHOD(e, "cLuxProp", "void SetHealth(float afX)", +[](cSomaLuxEntity *p, float x) { p->SetHealth(x); });
 	SOMA_METHOD(e, "cLuxProp", "void Break()", +[](cSomaLuxEntity *p) { p->Break(); });
-	SOMA_METHOD(e, "cLuxProp", "void SetLiquidAmount(float afAmount)", +[](cSomaLuxEntity *p, float x) { p->SetLiquidAmount(x); });
-	SOMA_METHOD(e, "cLuxProp", "void FadeLiquidAmountTo(float afTargetAmount, float afTime)", +[](cSomaLuxEntity *p, float x, float t) { p->FadeLiquidAmountTo(x, t); });
 	SOMA_FUNC(e, "void Prop_SetHealth(const tString &in asPropName, float afHealth)", +[](const tString &n, float x) { ForMatching(n, [x](cSomaLuxEntity *p) { p->SetHealth(x); }); });
 	SOMA_FUNC(e, "void Prop_AddHealth(const tString &in asPropName, float afHealth)", +[](const tString &n, float x) { ForMatching(n, [x](cSomaLuxEntity *p) { p->SetHealth(p->mpCore->mfHealth + x); }); });
 	SOMA_FUNC(e, "float Prop_GetHealth(const tString &in asPropName)", +[](const tString &n) { cSomaLuxEntity *p = Find(n); return p ? p->mpCore->mfHealth : 0.0f; });

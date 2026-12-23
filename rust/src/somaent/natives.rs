@@ -2,6 +2,7 @@ use super::actions;
 use super::driver::{Ent, Host};
 use super::ent_core::Core;
 use crate::somascript::s2_as::{Engine, Frame, Soma};
+use crate::types::Color;
 use std::ffi::{c_char, c_void};
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
@@ -30,7 +31,7 @@ fn core(f: &Frame) -> &mut Core {
     core_at(f.this)
 }
 
-fn ent_at<'a>(ent: *mut c_void) -> Ent<'a> {
+pub(super) fn ent_at<'a>(ent: *mut c_void) -> Ent<'a> {
     Ent {
         c: core_at(ent),
         ctx: ent,
@@ -161,6 +162,14 @@ fn register_entity(e: Engine, t: &str) {
             f.release_handles();
         },
     );
+    s.method_new(t, "void SetEffectBaseColor(const cColor&in aColor)", |f| {
+        set_effect_color(f.this, *f.rf(0))
+    });
+    s.method_new(
+        t,
+        "void FadeEffectBaseColor(const cColor &in aDestColor, float afTime)",
+        |f| ent_at(f.this).fade_effect_color(*f.rf(0), f.arg(1)),
+    );
     s.method_new(t, "bool IsEffectsFading()", |f| {
         f.ret(core(f).mfEffectsFadeSpeed != 0.0)
     });
@@ -168,6 +177,12 @@ fn register_entity(e: Engine, t: &str) {
 
 fn has_type(e: Engine, t: &str) -> bool {
     cfg!(test) || e.type_by_name(t.as_bytes()).is_some()
+}
+
+fn set_effect_color(ent: *mut c_void, col: Color) {
+    let mut e = ent_at(ent);
+    e.c.mfEffectColorTime = 0.0;
+    e.set_effect_base_color(col);
 }
 
 fn register_props(e: Engine) {
@@ -194,6 +209,14 @@ fn register_props(e: Engine) {
         |f| for_matching(f.str_arg(0), |p| ent_at(p).stop_animations(0.0)),
     );
     s.func(
+        "void Entity_SetEffectBaseColor(const tString &in asEntityName,const cColor&in aColor)",
+        |f| for_matching(f.str_arg(0), |p| set_effect_color(p, *f.rf(1))),
+    );
+    s.func(
+        "void Entity_FadeEffectBaseColor(const tString &in asEntityName,const cColor&in aColor, float afTime)",
+        |f| for_matching(f.str_arg(0), |p| ent_at(p).fade_effect_color(*f.rf(1), f.arg(2))),
+    );
+    s.func(
         "void Terminal_SetGuiActive(const tString& in asName, bool abX, float afFadeTime=0.0f)",
         |f| {
             let (on, fade) = (f.arg(1), f.arg(2));
@@ -218,6 +241,14 @@ fn register_prop_only(s: &Soma) {
     s.method("cLuxProp", "bool IsMoving()", |f| {
         f.ret(core(f).mMove.moving)
     });
+    s.method("cLuxProp", "void SetLiquidAmount(float afAmount)", |f| {
+        ent_at(f.this).set_liquid(f.arg(0))
+    });
+    s.method(
+        "cLuxProp",
+        "void FadeLiquidAmountTo(float afTargetAmount, float afTime)",
+        |f| ent_at(f.this).fade_liquid(f.arg(0), f.arg(1)),
+    );
     s.method("cLuxProp", "float GetHealth()", |f| f.ret(core(f).mfHealth));
     s.method("cLuxProp", "float GetLastInteractConnectionState()", |f| {
         f.ret(core(f).mfInteractConnectionState)
@@ -267,6 +298,25 @@ pub unsafe extern "C" fn ohpl_se_register_props(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::somaent::driver::tests::take;
+    use crate::somaent::fake::FakeEnt;
+
+    #[test]
+    fn set_effect_color_cancels_a_running_fade() {
+        let mut e = FakeEnt::new();
+        let p = e.ptr();
+        let color = |r| Color {
+            r,
+            ..Default::default()
+        };
+        ent_at(p).fade_effect_color(color(1.0), 2.0);
+        assert_eq!(core_at(p).mfEffectColorTime, 2.0);
+        assert!(take().is_empty());
+        set_effect_color(p, color(0.5));
+        actions::update_fades(p, 1.0);
+        assert_eq!(core_at(p).mEffectBaseColor, color(0.5));
+        assert_eq!(take(), ["fx", "fx"]);
+    }
 
     #[test]
     fn gui_active_snaps_without_fade_and_fades_with_it() {

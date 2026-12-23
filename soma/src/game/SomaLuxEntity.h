@@ -236,12 +236,6 @@ public:
 	void ChangeConnectionState(int alState);
 
 	std::vector<cColor> mvEffectDefaults;
-	void SetEffectBaseColor(const cColor &aCol);
-	void FadeEffectBaseColor(const cColor &aCol, float afTime);
-	void UpdateEffectColor(float afTimeStep);
-	void SetLiquidAmount(float afX);
-	void FadeLiquidAmountTo(float afTarget, float afTime);
-	void UpdateLiquidAmount(float afTimeStep);
 	bool CollidesWithPlayer();
 
 	void SetHealth(float afX);

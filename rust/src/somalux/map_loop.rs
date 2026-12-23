@@ -7,6 +7,7 @@ use super::s5_input_ffi::Io;
 use super::s5_scriptable::ohpl_s5_ts_idle;
 use super::s5c_game::{Ops, with_ops};
 use super::s9_map::{ohpl_s9_map_stamp, timers_update};
+use crate::somaent::actions::update_fades;
 use crate::somaent::ent_core::Core;
 use crate::somaent::names::{Names, ohpl_se_names_set};
 use std::ffi::c_void;
@@ -44,18 +45,16 @@ pub mod ent_op {
     pub const MOVE: i32 = 11;
     pub const CHAR_COLLISION: i32 = 12;
     pub const PROC_ANIMATIONS: i32 = 13;
-    pub const EFFECT_COLOR: i32 = 14;
-    pub const LIQUID_AMOUNT: i32 = 15;
-    pub const GUI: i32 = 16;
-    pub const ATTACHMENT: i32 = 17;
-    pub const LOOKS_AT: i32 = 18;
-    pub const COLL_NUM: i32 = 19;
-    pub const COLL_GET: i32 = 20;
-    pub const COLL_REMOVE: i32 = 21;
-    pub const COLL_WAS: i32 = 22;
-    pub const COLL_NOW: i32 = 23;
-    pub const COLL_SWAP: i32 = 24;
-    pub const COLL_CALL: i32 = 25;
+    pub const GUI: i32 = 14;
+    pub const ATTACHMENT: i32 = 15;
+    pub const LOOKS_AT: i32 = 16;
+    pub const COLL_NUM: i32 = 17;
+    pub const COLL_GET: i32 = 18;
+    pub const COLL_REMOVE: i32 = 19;
+    pub const COLL_WAS: i32 = 20;
+    pub const COLL_NOW: i32 = 21;
+    pub const COLL_SWAP: i32 = 22;
+    pub const COLL_CALL: i32 = 23;
 }
 
 const TYPE_AREA: i32 = 1;
@@ -185,8 +184,7 @@ pub fn update(o: &dyn Ops, map: usize, roster: &Roster, dt: f32) {
             }
         });
         on(roster, i, |e, _| {
-            ent_op(o, ent_op::EFFECT_COLOR, e, dt);
-            ent_op(o, ent_op::LIQUID_AMOUNT, e, dt);
+            update_fades(e as *mut c_void, dt);
             ent_op(o, ent_op::GUI, e, dt);
         });
     }

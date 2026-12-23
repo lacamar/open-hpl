@@ -3,12 +3,12 @@
 //! oriented-box geometry. Object creation, physics, mesh and script calls stay C++, which replays
 //! the ops and plans returned here.
 
-mod actions;
+pub(crate) mod actions;
 pub mod driver;
 pub mod effects;
 pub mod ent_core;
 #[cfg(test)]
-mod fake;
+pub(crate) mod fake;
 mod ffi;
 pub mod geom;
 pub mod logic;
