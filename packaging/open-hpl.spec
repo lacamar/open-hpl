@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.66
+Version:        1.4.67
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.67-1
+- Effect colour and liquid fades run in Rust: natives registered from natives.rs, map_loop.rs calls up
+- s9 only compared through the s5 map lines
+- soma round trip has the same 13 diffs. s8dm-soma has 32 unmatched frames in one run, limited to HUD 
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.66-1
 - Ported cSomaLuxEntity GetMaxInteractDistance and CanInteract to Rust, added the call_entity host op 
 - ohpl_se_can_interact added as a stated exception for SomaGetClosestEntity (SOE-d). 308 changed lines
