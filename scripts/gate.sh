@@ -8,7 +8,6 @@
 #   --games "G ..."   only these games (default: all, or those --changed-since selects)
 #   --scratch DIR      scratch root prefix (<DIR>-cpp, <DIR>-rust). Default: --quick keeps a per-checkout scratch under
 #                      $XDG_CACHE_HOME/open-hpl/gate (warm shader/map caches, faster boots); full gates use a fresh one in --out
-# Exit 0 only when ctest and every map pass (known failures excepted), every dump has a baseline and agrees, and the round trips match.
 set -uo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/open-hpl/gate
