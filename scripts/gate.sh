@@ -8,12 +8,12 @@
 #   --games "G ..."   only these games (default: all, or those --changed-since selects)
 #   --scratch DIR      scratch root prefix (<DIR>-cpp, <DIR>-rust). Default: --quick keeps a per-checkout scratch under
 #                      $XDG_CACHE_HOME/open-hpl/gate (warm shader/map caches, faster boots); full gates use a fresh one in --out
-# Exit 0 only when every map passes (known failures excepted), every dump agrees and the round trips match.
+# Exit 0 only when ctest and every map pass (known failures excepted), every dump has a baseline and agrees, and the round trips match.
 set -uo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd); cd "$REPO"
 CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/open-hpl/gate
 QUICK=; IMPLS=rust; BUILD=${OPENHPL_BUILD_DIR:-$REPO/amnesia/src/build}; OUT=; DO_BUILD=1; SAVES=1
-SINCE=; ONLY=; JOBS=1; BASELINE=$CACHE/baseline; SCRATCH=
+SINCE=; ONLY=; CTEST_FAILED=0; JOBS=1; BASELINE=$CACHE/baseline; SCRATCH=
 while [ $# -gt 0 ]; do
 	case $1 in
 	--quick) QUICK=1 ;;
@@ -78,7 +78,8 @@ if [ -n "$DO_BUILD" ]; then
 	make -C "$BUILD" -j"$(nproc)" Soma Amnesia Amfp Launcher PhysicsNewtonTests CStringTests PlatformXdgPathTests \
 		HpslTranspilerTests GlslToVulkanTests TraceRecorderTests > "$OUT/build.log" 2>&1 \
 		|| { say "BUILD FAILED"; grep -m10 -E 'error|Error' "$OUT/build.log" | tee -a "$SUM"; exit 1; }
-	say "ctest: $(ctest --test-dir "$BUILD" 2>&1 | grep -E 'tests passed|tests failed' | tail -1)"
+	ctest --test-dir "$BUILD" > "$OUT/ctest.log" 2>&1 || CTEST_FAILED=1
+	say "ctest: $(grep -E 'tests passed|tests failed' "$OUT/ctest.log" | tail -1)"
 	say "toolchain: $(rustc -V 2>&1); $(gcc --version 2>&1 | head -1)"
 fi
 
@@ -382,11 +383,13 @@ if [ -n "$SAVES" ] && has amnesia; then
 	fi
 fi
 
-python3 - "$OUT" "$KNOWN" "$IMPLS" "${QUICK:-0}" "${SAVES:-0}" "$BASELINE" "$CACHE/flaky.tsv" "$GAMES" "$REPO" <<'EOF' | tee -a "$SUM"
+python3 - "$OUT" "$KNOWN" "$IMPLS" "${QUICK:-0}" "${SAVES:-0}" "$BASELINE" "$CACHE/flaky.tsv" "$GAMES" "$REPO" "$CTEST_FAILED" <<'EOF' | tee -a "$SUM"
 import datetime, filecmp, json, os, re, struct, subprocess, sys
-out, known, impls, quick, saves, base, flaky, games, repo = sys.argv[1:]
+out, known, impls, quick, saves, base, flaky, games, repo, ctest_failed = sys.argv[1:]
 known, impls, quick, saves, games = known.split(), impls.split(), quick == "1", saves == "1", games.split()
 bad = 0
+if ctest_failed == "1":
+    print("ctest FAIL (see ctest.log)"); bad += 1
 
 def rows(p):
     d = json.load(open(p)); m = d.get("maps", d)
@@ -747,7 +750,7 @@ if not quick:
         if not ok(got):
             print(f"{name}: MISSING DUMP"); bad += 1
         elif not has_base or not ok(ref):
-            print(f"{name} rust vs baseline: no baseline dump")
+            print(f"{name} rust vs baseline: no baseline dump"); bad += 1
         else:
             s, why = same(name, ref, got)
             print(f"{name} rust vs baseline: {why}"); bad += not s
@@ -758,7 +761,12 @@ if saves:
             t = open(os.path.join(out, f"rt-soma-{impl}.log"), errors="replace").read()
             m = re.search(r"round-trip diffs: (\d+)", t)
             print(f"soma save round trip {impl}: {m.group(1) + ' diffs' if m else 'NO RESULT'}")
-            bad += not m
+            allowed = set(open(os.path.join(repo, "scripts/soma-roundtrip-known.diff")).read().splitlines())
+            diffs = [l for l in t[m.end():].splitlines() if l.startswith(("-", "+"))] if m else []
+            unknown = [l for l in diffs if re.sub(r"\|tm\d+$", "|tm", l) not in allowed]
+            short = bool(m) and len(diffs) < 2 * int(m.group(1))
+            print("".join(f"  FAIL {l}\n" for l in unknown) + ("  FAIL diff lines missing from log\n" if short else ""), end="")
+            bad += not m or bool(unknown) or short
         if "amnesia" in games:
             a = open(os.path.join(out, f"rt-amnesia-{impl}.log"), errors="replace").read()
             m = re.search(r"structure diffs A-B: (\d+)\s+B-C: (\d+)", a)
@@ -771,7 +779,7 @@ if saves:
                              ("inventory GUI vs C++ baseline", "inv-gui-cmp.log", r"steps \d+ failed 0")):
             p = os.path.join(out, f)
             if f == "inv-gui-cmp.log" and not os.path.isdir(os.path.join(base, "gui")):
-                print(f"{label}: no baseline gui dir in {base}")
+                print(f"{label}: no baseline gui dir in {base}"); bad += 1
                 continue
             good = os.path.exists(p) and re.search(rx, open(p, errors="replace").read())
             print(f"{label}: " + ("ok" if good else "FAIL"))
