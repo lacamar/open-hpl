@@ -270,6 +270,21 @@ fn register_props(e: Engine) {
             "void GiveDamage(float afAmount, int alStrength, const tString&in asType, const tString&in asSource)",
             |f| actions::give_damage(f.this, f.arg(0), f.arg(1), f.str_arg(2), f.str_arg(3)),
         );
+        s.method(t, "bool CollidesWithPlayer()", |f| {
+            f.ret(actions::collides_with_player(f.this))
+        });
+        s.method(
+            t,
+            "bool CheckCharacterCollision(iCharacterBody @apBody, cLuxMap @apMap)",
+            |f| {
+                f.ret(actions::collides_with_character(f.this, f.handle_arg(0)));
+                f.release_handles();
+            },
+        );
+        s.method(t, "bool CheckEntityCollision(iLuxEntity@ apEntity)", |f| {
+            f.ret(actions::collides_with_entity(f.this, f.handle_arg(0)));
+            f.release_handles();
+        });
     }
     for t in ["cLuxProp", "cLuxCritter"]
         .into_iter()

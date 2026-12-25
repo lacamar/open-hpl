@@ -84,7 +84,7 @@ impl Roster {
         self.flushed = self.destroyed.len();
     }
 
-    fn by_name(&self, name: &[u8]) -> usize {
+    pub(crate) fn by_name(&self, name: &[u8]) -> usize {
         if let Some(&p) = self.by_name.get(&to_lower(name)) {
             return p;
         }

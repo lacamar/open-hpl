@@ -2,6 +2,7 @@ use super::effects::{self, LIQUID_MOVED, LIQUID_SNAP};
 use super::ent_core::Core;
 use super::logic::{self, STOP_CLEAR_CURRENT, STOP_FADE, STOP_OFF};
 use super::names::Names;
+use crate::somalux::roster::Roster;
 use crate::somaui::s8d::ImGui;
 use crate::types::{Color, Matrixf, Vector3f};
 use std::ffi::c_void;
@@ -127,6 +128,9 @@ pub struct Host {
     pub names: unsafe extern "C" fn(*mut c_void) -> *mut Names,
     pub update_gui_screen: unsafe extern "C" fn(*mut c_void),
     pub gui: unsafe extern "C" fn(*mut c_void, *mut Gui),
+    pub roster: unsafe extern "C" fn(usize) -> *const Roster,
+    pub entities_collide: unsafe extern "C" fn(*mut c_void, *mut c_void) -> bool,
+    pub box_collides: unsafe extern "C" fn(*mut c_void, *const Vector3f, *const Vector3f) -> bool,
 }
 
 pub(super) struct Ent<'a> {
@@ -331,8 +335,9 @@ pub(crate) mod tests {
     use super::*;
     use crate::math::IDENTITY;
     use crate::somaent::fake::{
-        bodies, break_callback, break_joints, call_entity, call_map, create_entity, destroy_entity,
-        gui, map_or_current, names, play_particles, play_sound, set_break, update_gui_screen, vars,
+        bodies, box_collides, break_callback, break_joints, call_entity, call_map, create_entity,
+        destroy_entity, entities_collide, gui, map_or_current, names, play_particles, play_sound,
+        roster, set_break, update_gui_screen, vars,
     };
     use std::cell::RefCell;
 
@@ -426,6 +431,9 @@ pub(crate) mod tests {
         names,
         update_gui_screen,
         gui,
+        roster,
+        entities_collide,
+        box_collides,
     };
 
     pub fn take() -> Vec<String> {

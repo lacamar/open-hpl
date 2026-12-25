@@ -236,7 +236,6 @@ public:
 	void ChangeConnectionState(int alState);
 
 	std::vector<cColor> mvEffectDefaults;
-	bool CollidesWithPlayer();
 
 	void AddBodyCallback();
 	void OnPhysicsCollision(iPhysicsBody *apBody, iPhysicsBody *apCollideBody, const cPhysicsContactData &aData);

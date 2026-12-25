@@ -81,6 +81,7 @@ public:
 
 	cSomaLuxEntity *GetEntity(const tString &asName);
 	cSomaLuxEntity *GetEntity(const struct cSomaID &aID);
+	const OhplSoRoster *GetRoster() const { return mpRoster; }
 	cSomaEntSpan GetEntities() const
 	{
 		cSomaEntSpan s;

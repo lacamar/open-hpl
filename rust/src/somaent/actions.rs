@@ -4,10 +4,12 @@ use super::names::Names;
 use super::natives::{core_at, ent_at, host};
 use super::procanim;
 use crate::engine_api::body::Body;
+use crate::engine_api::char::Char;
 use crate::engine_api::ent::Ent;
-use crate::math::{fma, normalized, sub3, translation, v3};
+use crate::math::{add3, fma, mul3, normalized, sub3, translation, v3};
 use crate::resources::vars::{Vars, vars};
 use crate::somalux::s5c_game::ohpl_s5c_game_interact_distance;
+use crate::somalux::s5d_player::ohpl_s5d_body;
 use crate::somaui::ffi_s8d as imgui;
 use crate::types::{Matrixf, Vector3f};
 use std::ffi::c_void;
@@ -148,6 +150,42 @@ pub unsafe extern "C" fn ohpl_se_can_interact(
     body: *mut c_void,
 ) -> bool {
     can_interact(ent, kind, body)
+}
+
+pub(super) fn collides_with_player(ent: *mut c_void) -> bool {
+    let h = host();
+    let map = unsafe { (h.map_or_current)(ent) };
+    if map == 0 || !core_at(ent).mbActive {
+        return false;
+    }
+    let player = unsafe { &*(h.roster)(map) }.by_name(b"Player");
+    player != 0 && unsafe { (h.entities_collide)(ent, player as *mut c_void) }
+}
+
+pub(super) fn collides_with_entity(ent: *mut c_void, other: *mut c_void) -> bool {
+    if other.is_null() || !core_at(ent).mbActive {
+        return false;
+    }
+    let h = host();
+    if names_of(other).name() == b"Player" {
+        return collides_with_player(ent);
+    }
+    unsafe { (h.entities_collide)(ent, other) }
+}
+
+pub(super) fn collides_with_character(ent: *mut c_void, body: *mut c_void) -> bool {
+    let Some(b) = (unsafe { Char::from_body(body as usize) }) else {
+        return false;
+    };
+    if !core_at(ent).mbActive {
+        return false;
+    }
+    if body == ohpl_s5d_body() {
+        return collides_with_player(ent);
+    }
+    let half = mul3(b.size(), 0.5);
+    let (min, max) = (sub3(b.position(), half), add3(b.position(), half));
+    unsafe { (host().box_collides)(ent, &min, &max) }
 }
 
 pub(super) fn set_health(ent: *mut c_void, health: f32) {
@@ -307,10 +345,13 @@ mod tests {
     use crate::engine_api::body::nt;
     use crate::engine_api::tests::fake_body;
     use crate::math::IDENTITY;
+    use crate::physics::character::CharState;
     use crate::somaent::driver::tests::take;
     use crate::somaent::fake::{FakeEnt, spawn_next};
     use crate::somaent::names::ohpl_se_names_set;
     use crate::somaent::procanim::{TrackDef, ohpl_se_proc_add};
+    use crate::somalux::roster::Roster;
+    use crate::somalux::s5d_player;
     use crate::somaui::s8d::ImGui;
     use crate::somaui::s8d_tests::detached_im;
 
@@ -605,5 +646,63 @@ mod tests {
             v3(0.5, 1.0, -2.0),
         );
         assert_eq!(got, v3(0.5, 4.0, -2.0));
+    }
+
+    #[test]
+    fn player_collision_needs_an_active_entity_and_a_player_on_the_map() {
+        let (mut e, mut player) = (FakeEnt::named("door"), FakeEnt::named("Player"));
+        let mut map = Roster::default();
+        assert!(!collides_with_player(e.ptr()));
+        e.map = &raw const map as usize;
+        assert!(!collides_with_player(e.ptr()));
+        player.join(&mut map);
+        e.map = &raw const map as usize;
+        assert!(take().is_empty());
+        assert!(collides_with_player(e.ptr()));
+        e.collides = false;
+        assert!(!collides_with_player(e.ptr()));
+        assert_eq!(take(), ["collide Player"; 2]);
+        e.core.mbActive = false;
+        assert!(!collides_with_player(e.ptr()));
+        assert!(take().is_empty());
+    }
+
+    #[test]
+    fn entity_collision_resolves_the_player_through_the_map() {
+        let (mut e, mut other) = (FakeEnt::named("door"), FakeEnt::named("crate"));
+        let mut player = FakeEnt::named("Player");
+        assert!(collides_with_entity(e.ptr(), other.ptr()));
+        assert_eq!(take(), ["collide crate"]);
+        assert!(!collides_with_entity(e.ptr(), std::ptr::null_mut()));
+        assert!(!collides_with_entity(e.ptr(), player.ptr()));
+        e.core.mbActive = false;
+        assert!(!collides_with_entity(e.ptr(), other.ptr()));
+        assert!(take().is_empty());
+    }
+
+    #[test]
+    fn character_collision_tests_the_body_box_or_the_player() {
+        let mut state: Box<CharState> = Box::new(unsafe { std::mem::zeroed() });
+        state.position = v3(1.0, 2.0, 3.0);
+        state.size = v3(1.0, 2.0, 4.0);
+        let mut body = [0, &raw const *state as usize];
+        let body: *mut c_void = body.as_mut_ptr().cast();
+        let mut e = FakeEnt::named("door");
+        assert!(collides_with_character(e.ptr(), body));
+        assert_eq!(take(), ["box 0.5 1 1 1.5 3 5"]);
+        assert!(!collides_with_character(e.ptr(), std::ptr::null_mut()));
+
+        s5d_player::new(1);
+        s5d_player::set_body(body as usize);
+        let (mut map, mut player) = (Roster::default(), FakeEnt::named("Player"));
+        player.join(&mut map);
+        e.map = &raw const map as usize;
+        assert!(collides_with_character(e.ptr(), body));
+        assert_eq!(take(), ["collide Player"]);
+        s5d_player::free();
+
+        e.core.mbActive = false;
+        assert!(!collides_with_character(e.ptr(), body));
+        assert!(take().is_empty());
     }
 }

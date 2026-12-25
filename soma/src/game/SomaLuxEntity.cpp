@@ -538,6 +538,9 @@ static const OhplSeHost gSeHost = {
 		cSubMeshEntity *s = p->mpGuiSubMesh;
 		*g = {p->mpImGui, s != NULL, s && s->GetRenderFrameCount() == iRenderer::GetRenderFrameCount()};
 	},
+	+[](size_t m) { return (const void *)((cSomaLuxMap *)m)->GetRoster(); },
+	+[](void *a, void *b) { return SomaEntitiesCollide((cSomaLuxEntity *)a, (cSomaLuxEntity *)b); },
+	+[](void *c, const cVector3f *a, const cVector3f *b) { return SomaEntityCollidesAABB((cSomaLuxEntity *)c, *a, *b); },
 };
 
 void cSomaLuxEntity::UpdateStaticMoveSound()
@@ -996,13 +999,6 @@ void cSomaGuiScreenRenderer::OnPostSolidDraw(cRendererCallbackFunctions *apFunct
 	apFunctions->SetMatrix(NULL);
 	apFunctions->SetFlatProjection();
 	apFunctions->SetNormalFrustumProjection();
-}
-
-bool cSomaLuxEntity::CollidesWithPlayer()
-{
-	cSomaLuxMap *pMap = mpMap ? mpMap : cSomaLuxMap::GetCurrent();
-	cSomaLuxEntity *pPlayer = pMap ? pMap->GetEntity("Player") : NULL;
-	return pPlayer && mpCore->mbActive && SomaEntitiesCollide(this, pPlayer);
 }
 
 void cSomaLuxEntity::AddBodyCallback()
@@ -2544,19 +2540,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 	for (const char *pType : vTypes)
 		if (e->GetTypeInfoByName(pType))
 		{
-			SOMA_METHOD(e, pType, "bool CollidesWithPlayer()", +[](cSomaLuxEntity *p) { return p->CollidesWithPlayer(); });
-			SOMA_METHOD(e, pType, "bool CheckCharacterCollision(iCharacterBody @apBody, cLuxMap @apMap)", +[](cSomaLuxEntity *p, iCharacterBody *b, void *) {
-				if (b == NULL || p->mpCore->mbActive == false)
-					return false;
-				if (cSomaLuxPlayer::Get() && b == cSomaLuxPlayer::Get()->GetCharacterBody())
-					return p->CollidesWithPlayer();
-				return SomaEntityCollidesAABB(p, b->GetPosition() - b->GetSize() * 0.5f, b->GetPosition() + b->GetSize() * 0.5f);
-			});
-			SOMA_METHOD(e, pType, "bool CheckEntityCollision(iLuxEntity@ apEntity)", +[](cSomaLuxEntity *p, cSomaLuxEntity *c) {
-				if (c == NULL || p->mpCore->mbActive == false)
-					return false;
-				return c->GetName() == "Player" ? p->CollidesWithPlayer() : SomaEntitiesCollide(p, c);
-			});
 			SOMA_METHOD(e, pType, "bool CheckShapeCollision(iCollideShape @apShape, const cMatrixf &in a_mtxTransform, cLuxMap @apMap)",
 						+[](cSomaLuxEntity *p, iCollideShape *s, const cMatrixf &m, void *) {
 							if (s == NULL || p->mpCore->mbActive == false)

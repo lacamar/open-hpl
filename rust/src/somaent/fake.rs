@@ -4,6 +4,7 @@ use super::ent_core::Core;
 use super::names::Names;
 use super::natives::install;
 use crate::resources::vars::Vars;
+use crate::somalux::roster::{Roster, ohpl_so_roster_add};
 use crate::somaui::ffi_s8d::ohpl_s8d_current;
 use crate::somaui::s8d::ImGui;
 use crate::types::{Matrixf, Vector3f};
@@ -34,6 +35,7 @@ pub struct FakeEnt {
     pub imgui: usize,
     pub has_sub_mesh: bool,
     pub sub_mesh_rendered: bool,
+    pub collides: bool,
 }
 
 impl FakeEnt {
@@ -47,6 +49,19 @@ impl FakeEnt {
             map,
             ..FakeEnt::new()
         }
+    }
+
+    pub fn named(name: &str) -> FakeEnt {
+        let mut e = FakeEnt::new();
+        e.names.set_name(name.as_bytes());
+        e.core.mbActive = true;
+        e.collides = true;
+        e
+    }
+
+    pub fn join(&mut self, map: &mut Roster) {
+        let ent = self.ptr() as usize;
+        unsafe { ohpl_so_roster_add(map, ent, &raw const *self.core, &raw const *self.names) };
     }
 
     pub fn ptr(&mut self) -> P {
@@ -169,3 +184,22 @@ pub unsafe extern "C" fn play_particles(map: usize, name: Text, file: Text, m: *
 }
 
 pub unsafe extern "C" fn set_break(_: unsafe extern "C" fn(P)) {}
+
+pub unsafe extern "C" fn roster(map: usize) -> *const Roster {
+    map as *const Roster
+}
+
+pub unsafe extern "C" fn entities_collide(a: P, b: P) -> bool {
+    let other = String::from_utf8_lossy(unsafe { &*names(b) }.name());
+    log(format!("collide {other}"));
+    unsafe { (*a.cast::<FakeEnt>()).collides }
+}
+
+pub unsafe extern "C" fn box_collides(e: P, min: *const Vector3f, max: *const Vector3f) -> bool {
+    let (a, b) = unsafe { (*min, *max) };
+    log(format!(
+        "box {} {} {} {} {} {}",
+        a.x, a.y, a.z, b.x, b.y, b.z
+    ));
+    unsafe { (*e.cast::<FakeEnt>()).collides }
+}

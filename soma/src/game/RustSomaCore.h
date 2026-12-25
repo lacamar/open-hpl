@@ -194,6 +194,9 @@ struct OhplSeHost
 	struct OhplSeNames *(*names)(void *);
 	void (*update_gui_screen)(void *);
 	void (*gui)(void *, OhplSeGui *);
+	const void *(*roster)(size_t map);
+	bool (*entities_collide)(void *, void *);
+	bool (*box_collides)(void *, const cVector3f *min, const cVector3f *max);
 };
 
 extern "C"
