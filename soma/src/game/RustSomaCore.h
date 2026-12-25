@@ -7,6 +7,8 @@
 #include <cstdint>
 #include "RustSomaEntity.h"
 
+namespace hpl { class cSubMeshEntity; }
+
 // Layout of hpl::cID (script tID); the map's UID="a b c" attribute
 struct cSomaID
 {
@@ -139,12 +141,25 @@ struct OhplSeArg
 
 static_assert(sizeof(OhplSeArg) == 40, "OhplSeArg layout");
 
+struct OhplSeTrack
+{
+	hpl::cSubMeshEntity *sub;
+	cMatrixf base;
+	bool rotate, reverse;
+	cVector3f axes;
+	float min, max;
+	int cycles;
+	OhplSeText easing;
+};
+
+static_assert(sizeof(OhplSeTrack) == 120, "OhplSeTrack layout");
+
 struct OhplSeHost
 {
 	void (*get_matrix)(void *, cMatrixf *);
 	void (*set_matrix_main)(void *, const cMatrixf *);
 	void (*run_callback)(void *, int which);
-	bool (*has_mesh)(void *);
+	void *(*mesh)(void *);
 	void (*mesh_coverage)(void *, float);
 	void (*mesh_liquid)(void *, float);
 	void (*capture_effect_defaults)(void *);
@@ -161,6 +176,7 @@ struct OhplSeHost
 	const void *(*vars)(void *, bool instance);
 	void (*do_break)(void *);
 	void (*set_break)(void (*)(void *));
+	struct OhplSeNames *(*names)(void *);
 };
 
 extern "C"
@@ -174,6 +190,7 @@ extern "C"
 	struct OhplSeNames;
 	OhplSeNames *ohpl_se_names_new();
 	void ohpl_se_names_free(OhplSeNames *);
+	void ohpl_se_proc_add(OhplSeNames *, OhplSeText name, const OhplSeTrack *, size_t);
 	const unsigned char *ohpl_se_names_get(const OhplSeNames *, size_t, size_t *len);
 	const unsigned char *ohpl_se_var_get(OhplSeNames *, const unsigned char *, size_t, bool insert, size_t *len);
 	void ohpl_se_var_set(OhplSeNames *, const unsigned char *, size_t, const unsigned char *, size_t);

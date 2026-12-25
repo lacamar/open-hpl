@@ -254,26 +254,6 @@ public:
 	bool GetAnimationIsPlaying();
 	void UpdateAnimation(float afTimeStep);
 
-	struct cProcTrack
-	{
-		cSubMeshEntity *mpSub;
-		cMatrixf m_mtxBase;
-		bool mbRotate, mbReverse;
-		cVector3f mvAxes;
-		float mfMin, mfMax;
-		int mlCycles;
-		tString msEasing;
-	};
-	struct cProcAnim
-	{
-		tString msName;
-		std::vector<cProcTrack> mvTracks;
-		OhplGs1Proc mState;
-	};
-	std::vector<cProcAnim> mvProcAnims;
-	void PlayProcAnimation(const tString &asName, float afLength, bool abLoop, float afAmountFadeTime, float afSpeedFadeTime);
-	void UpdateProcAnimations(float afTimeStep);
-
 	void MoveLinearTo(const cVector3f &avGoal, float afAcc, float afMaxSpeed, float afSlowdownDist, bool abResetSpeed, const tString &asCallback);
 	void UpdateMove(float afTimeStep);
 	void UpdateStaticMoveSound();

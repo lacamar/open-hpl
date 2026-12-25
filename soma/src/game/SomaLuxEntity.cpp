@@ -478,7 +478,7 @@ static const OhplSeHost gSeHost = {
 		cSomaLuxEntity *p = (cSomaLuxEntity *)c;
 		RunMoveCallback(p, w ? cSomaLuxEntity::eSeStr_RotateCallback : cSomaLuxEntity::eSeStr_MoveCallback);
 	},
-	+[](void *c) { return ((cSomaLuxEntity *)c)->mpMesh != NULL; },
+	+[](void *c) { return (void *)((cSomaLuxEntity *)c)->mpMesh; },
 	+[](void *c, float a) { ((cSomaLuxEntity *)c)->mpMesh->SetCoverageAmount(a); },
 	+[](void *c, float a) { ((cSomaLuxEntity *)c)->mpMesh->SetLiquidAmount(a); },
 	+[](void *c) { ((cSomaLuxEntity *)c)->CaptureEffectDefaults(); },
@@ -506,6 +506,7 @@ static const OhplSeHost gSeHost = {
 	+[](void *c, bool i) { return (const void *)(i ? &((cSomaLuxEntity *)c)->mInstanceVars : &((cSomaLuxEntity *)c)->mVars); },
 	+[](void *c) { ((cSomaLuxEntity *)c)->DoBreak(); },
 	+[](void (*f)(void *)) { gpSeBreak = f; },
+	+[](void *c) { return ((cSomaLuxEntity *)c)->mpNames; },
 };
 
 void cSomaLuxEntity::UpdateStaticMoveSound()
@@ -991,43 +992,6 @@ void cSomaLuxEntity::UpdateGui(float afTimeStep)
 		});
 	mpImGui->End();
 	cSomaImGui::SetCurrent(pPrev);
-}
-
-// Negative length plays backwards from wherever the animation is
-void cSomaLuxEntity::PlayProcAnimation(const tString &asName, float afLength, bool abLoop, float afAmountFadeTime, float afSpeedFadeTime)
-{
-	for (cProcAnim &anim : mvProcAnims)
-	{
-		if (anim.msName != asName)
-			continue;
-		ohpl_gs1_proc_play(&anim.mState, afLength, abLoop, afAmountFadeTime, afSpeedFadeTime);
-		mpCore->mbProcDirty = true;
-	}
-}
-
-void cSomaLuxEntity::UpdateProcAnimations(float afTimeStep)
-{
-	if (!mpCore->mbProcDirty)
-		return;
-	mpCore->mbProcDirty = false;
-	std::map<cSubMeshEntity *, cMatrixf> mapMatrices;
-	for (cProcAnim &anim : mvProcAnims)
-	{
-		for (cProcTrack &track : anim.mvTracks)
-			mapMatrices.emplace(track.mpSub, track.m_mtxBase);
-		if (!anim.mState.active)
-			continue;
-		mpCore->mbProcDirty |= ohpl_gs1_proc_step(&anim.mState, afTimeStep);
-		for (cProcTrack &track : anim.mvTracks)
-		{
-			cMatrixf mtxOffset;
-			ohpl_gs1_proc_track(&anim.mState, track.mbRotate, track.mbReverse, &track.mvAxes, track.mfMin, track.mfMax, track.mlCycles,
-								(const unsigned char *)track.msEasing.data(), track.msEasing.size(), &mtxOffset);
-			mapMatrices[track.mpSub] = cMath::MatrixMul(mapMatrices[track.mpSub], mtxOffset);
-		}
-	}
-	for (auto &it : mapMatrices)
-		it.first->SetMatrix(it.second);
 }
 
 bool cSomaLuxEntity::CollidesWithPlayer()
@@ -2584,8 +2548,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 		static thread_local cVector3f v;
 		v = o->CreateBoundingVolume().GetLocalMax();
 		return v; });
-	SOMA_METHOD(e, "cMeshEntity", "void ProcPlayFadeToName(const tString &in asName,float afAnimTime,bool abLoop, float afFadeTime)",
-				+[](cMeshEntity *m, const tString &s, float t, bool l, float f) { if (cSomaLuxEntity *p = Owner(m)) p->PlayProcAnimation(s, t, l, f, -1); });
 	SOMA_METHOD(e, "cMeshEntity", "int GetSocketNum()", +[](cMeshEntity *m) { cSomaLuxEntity *p = Owner(m); return p ? (int)p->mvSockets.size() : 0; });
 	SOMA_METHOD(e, "cMeshEntity", "cNode3D@ GetSocketFromIndex(int alIdx)", +[](cMeshEntity *m, int i) { cSomaLuxEntity *p = Owner(m); return p ? p->GetSocketNode(i) : (cNode3D *)NULL; });
 	SOMA_METHOD(e, "cMeshEntity", "cNode3D@ GetSocket(const tString&in asName)", +[](cMeshEntity *m, const tString &s) -> cNode3D * {
@@ -2660,8 +2622,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 		}
 	SOMA_FUNC(e, "void Entity_PlayAnimation(const tString &in asEntityName, const tString &in asAnimation, float afFadeTime=0.1f, bool abLoop=false, bool abPlayTransition=true, const tString &in asCallback = \"\")",
 			  +[](const tString &n, const tString &a, float f, bool l, bool, const tString &cb) { ForMatching(n, [&](cSomaLuxEntity *p) { p->PlayAnimation(a, f, l, cb); }); });
-	SOMA_FUNC(e, "void Entity_PlayProcAnimation(const tString &in asEntityName, const tString &in asAnimation, float afLength, bool abLoop=false, float afAmountFadeTime=0.1, float afSpeedFadeTime = -1.0f)",
-			  +[](const tString &n, const tString &a, float t, bool l, float af, float sf) { ForMatching(n, [&](cSomaLuxEntity *p) { p->PlayProcAnimation(a, t, l, af, sf); }); });
 	SOMA_FUNC(e, "void Entity_SetAnimationPaused(const tString &in asEntityName, const tString &in asAnimationName, bool abPaused = true)",
 			  +[](const tString &n, const tString &a, bool b) {
 				  ForMatching(n, [&](cSomaLuxEntity *p) {

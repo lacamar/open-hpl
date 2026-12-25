@@ -1,6 +1,9 @@
 use super::driver::{Arg, Text};
 use super::logic;
+use super::names::Names;
 use super::natives::{core_at, ent_at, host};
+use super::procanim;
+use crate::engine_api::ent::Ent;
 use crate::resources::vars::{Vars, vars};
 use crate::somalux::s5c_game::ohpl_s5c_game_interact_distance;
 use std::ffi::c_void;
@@ -14,6 +17,10 @@ fn breaks<R>(f: impl FnOnce(&mut Vec<(usize, usize)>) -> R) -> R {
 
 fn vars_of<'a>(ent: *mut c_void, instance: bool) -> &'a Vars {
     unsafe { vars((host().vars)(ent, instance)) }
+}
+
+fn names_of<'a>(ent: *mut c_void) -> &'a mut Names {
+    unsafe { &mut *(host().names)(ent) }
 }
 
 fn script_call(ent: *mut c_void, decl: &str, args: &[Arg], ret: *mut bool) {
@@ -33,6 +40,31 @@ pub(crate) fn update_fades(ent: *mut c_void, dt: f32) {
     let mut e = ent_at(ent);
     e.update_effect_color(dt);
     e.update_liquid(dt);
+}
+
+pub(super) fn play_proc_animation(
+    ent: *mut c_void,
+    name: &[u8],
+    length: f32,
+    looping: bool,
+    amount_fade: f32,
+    speed_fade: f32,
+) {
+    for a in names_of(ent).procs.iter_mut().filter(|a| a.name == name) {
+        a.state.play(length, looping, amount_fade, speed_fade);
+        core_at(ent).mbProcDirty = true;
+    }
+}
+
+pub(crate) fn update_proc_animations(ent: *mut c_void, dt: f32) {
+    if !core_at(ent).mbProcDirty {
+        return;
+    }
+    let (dirty, matrices) = procanim::update(&mut names_of(ent).procs, dt);
+    core_at(ent).mbProcDirty = dirty;
+    for (sub, m) in matrices {
+        unsafe { Ent::from_entity(sub) }.set_matrix(&m);
+    }
 }
 
 pub(super) fn can_interact(ent: *mut c_void, kind: i32, body: *mut c_void) -> bool {
@@ -123,8 +155,69 @@ pub(crate) fn forget_map(map: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine_api::tests::fake_body;
+    use crate::math::{IDENTITY, v3};
     use crate::somaent::driver::tests::take;
     use crate::somaent::fake::FakeEnt;
+    use crate::somaent::procanim::{TrackDef, ohpl_se_proc_add};
+
+    fn slide(sub: usize, max: f32, easing: &[u8]) -> TrackDef {
+        let mut base = IDENTITY;
+        base.m[0][3] = 1.0;
+        TrackDef {
+            sub,
+            base,
+            rotate: false,
+            reverse: false,
+            axes: v3(1.0, 0.0, 0.0),
+            min: 0.0,
+            max,
+            cycles: 1,
+            easing: Text::new(easing),
+        }
+    }
+
+    fn add_anim(e: &mut FakeEnt, name: &[u8], tracks: &[TrackDef]) {
+        let names = &raw mut *e.names;
+        unsafe { ohpl_se_proc_add(names, Text::new(name), tracks.as_ptr(), tracks.len()) };
+    }
+
+    fn x_of(sub: usize) -> f32 {
+        unsafe { Ent::from_entity(sub) }.local_position().x
+    }
+
+    #[test]
+    fn proc_animation_moves_its_sub_meshes_until_it_ends() {
+        let mut e = FakeEnt::new();
+        let (lid, idle) = (fake_body("lid"), fake_body("idle"));
+        add_anim(&mut e, b"open", &[slide(lid, 4.0, b"")]);
+        add_anim(
+            &mut e,
+            b"other",
+            &[slide(lid, 8.0, b""), slide(idle, 8.0, b"")],
+        );
+        play_proc_animation(e.ptr(), b"missing", 1.0, false, 0.0, 0.0);
+        update_proc_animations(e.ptr(), 0.5);
+        assert_eq!((x_of(lid), x_of(idle)), (0.0, 0.0));
+        play_proc_animation(e.ptr(), b"open", 1.0, false, 0.0, 0.0);
+        update_proc_animations(e.ptr(), 0.5);
+        assert_eq!((x_of(lid), x_of(idle)), (3.0, 1.0));
+        assert!(e.core.mbProcDirty);
+        update_proc_animations(e.ptr(), 0.5);
+        assert_eq!(x_of(lid), 5.0);
+        assert!(!e.core.mbProcDirty);
+    }
+
+    #[test]
+    fn active_proc_animations_stack_on_a_shared_sub_mesh() {
+        let mut e = FakeEnt::new();
+        let lid = fake_body("lid");
+        add_anim(&mut e, b"a", &[slide(lid, 4.0, b"")]);
+        add_anim(&mut e, b"a", &[slide(lid, 2.0, b"sineinout")]);
+        play_proc_animation(e.ptr(), b"a", 1.0, false, 0.0, 0.0);
+        update_proc_animations(e.ptr(), 0.25);
+        assert!((x_of(lid) - 2.292_893).abs() < 1e-5);
+    }
 
     #[test]
     fn can_interact_returns_the_script_answer() {

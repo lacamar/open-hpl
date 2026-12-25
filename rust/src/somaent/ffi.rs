@@ -4,7 +4,6 @@ use super::effects;
 use super::geom::{self, Obb};
 use super::logic::{self, GuiGate};
 use super::motion::{self, Move, Rotate};
-use super::procanim::{self, ProcAnim, Track};
 use super::props::{self, Op, Vars};
 use crate::string_ffi::units;
 use crate::types::{Color, Matrixf, Vector3f};
@@ -14,7 +13,6 @@ const _: () = {
     use std::mem::{offset_of, size_of};
     assert!(size_of::<Move>() == 32 && offset_of!(Move, goal) == 4);
     assert!(size_of::<Rotate>() == 108 && offset_of!(Rotate, goal) == 4);
-    assert!(size_of::<ProcAnim>() == 28 && offset_of!(ProcAnim, time) == 4);
 };
 
 /// # Safety
@@ -191,58 +189,6 @@ pub extern "C" fn ohpl_gs1_effects_on(alpha: f32, active: bool) -> bool {
 pub unsafe extern "C" fn ohpl_gs1_light_lit(col: *const Color, on: bool) -> bool {
     // SAFETY: caller contract.
     effects::light_lit(unsafe { rd(col) }, on)
-}
-
-/// # Safety
-/// `a` is exclusively borrowed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_proc_play(
-    a: *mut ProcAnim,
-    length: f32,
-    looping: bool,
-    amount_fade: f32,
-    speed_fade: f32,
-) {
-    // SAFETY: caller contract.
-    unsafe { rw(a).play(length, looping, amount_fade, speed_fade) }
-}
-
-/// # Safety
-/// `a` is exclusively borrowed.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_proc_step(a: *mut ProcAnim, dt: f32) -> bool {
-    // SAFETY: caller contract.
-    unsafe { rw(a).step(dt) }
-}
-
-/// # Safety
-/// Pointers are valid; `easing` holds `easing_len` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_proc_track(
-    a: *const ProcAnim,
-    rotate: bool,
-    reverse: bool,
-    axes: *const Vector3f,
-    min: f32,
-    max: f32,
-    cycles: i32,
-    easing: *const u8,
-    easing_len: usize,
-    out: *mut Matrixf,
-) {
-    // SAFETY: caller contract.
-    unsafe {
-        let t = Track {
-            rotate,
-            reverse,
-            axes: rd(axes),
-            min,
-            max,
-            cycles,
-            easing: units(easing, easing_len),
-        };
-        wr(out, procanim::track_offset(&*a, &t));
-    }
 }
 
 #[unsafe(no_mangle)]

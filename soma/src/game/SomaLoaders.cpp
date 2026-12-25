@@ -4,6 +4,7 @@
 #include "RustSomaUi.h"
 
 #include "resources/WorldLoaderHpm.h"
+#include <list>
 
 cSomaGenericEntityLoader::cSomaGenericEntityLoader(const tString &asName) : cEntityLoader_Object(asName)
 {
@@ -125,8 +126,9 @@ static void LoadProcAnimations(cXmlElement *apElem, cSomaLuxEntity *apEnt)
 		cXmlElement *pAnimElem = it.Next()->ToElement();
 		if (pAnimElem == NULL)
 			continue;
-		cSomaLuxEntity::cProcAnim anim;
-		anim.msName = pAnimElem->GetAttributeString("Name", "");
+		std::vector<OhplSeTrack> vTracks;
+		std::list<tString> lstEasing;
+		tString sName = pAnimElem->GetAttributeString("Name", "");
 		cXmlNodeListIterator trackIt = pAnimElem->GetChildIterator();
 		while (trackIt.HasNext())
 		{
@@ -136,11 +138,12 @@ static void LoadProcAnimations(cXmlElement *apElem, cSomaLuxEntity *apEnt)
 				continue;
 			tString sAxes = pTrack->GetAttributeString("Axes", "");
 			cVector3f vAxes(sAxes.find('X') != tString::npos, sAxes.find('Y') != tString::npos, sAxes.find('Z') != tString::npos);
-			anim.mvTracks.push_back({pSub, pSub->GetLocalMatrix(), pTrack->GetAttributeString("Type", "") == "rotate", pTrack->GetAttributeBool("ReverseMotion", false), vAxes,
-									 pTrack->GetAttributeFloat("OffsetMin", 0), pTrack->GetAttributeFloat("OffsetMax", 0), pTrack->GetAttributeInt("Cycles", 1),
-									 pTrack->GetAttributeString("Easing", "")});
+			const tString &sEasing = lstEasing.emplace_back(pTrack->GetAttributeString("Easing", ""));
+			vTracks.push_back({pSub, pSub->GetLocalMatrix(), pTrack->GetAttributeString("Type", "") == "rotate", pTrack->GetAttributeBool("ReverseMotion", false), vAxes,
+							   pTrack->GetAttributeFloat("OffsetMin", 0), pTrack->GetAttributeFloat("OffsetMax", 0), pTrack->GetAttributeInt("Cycles", 1),
+							   {(const unsigned char *)sEasing.data(), sEasing.size()}});
 		}
-		apEnt->mvProcAnims.push_back(anim);
+		ohpl_se_proc_add(apEnt->mpNames, {(const unsigned char *)sName.data(), sName.size()}, vTracks.data(), vTracks.size());
 	}
 }
 

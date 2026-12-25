@@ -64,6 +64,16 @@ fn for_matching<F: FnMut(*mut c_void)>(name: &[u8], mut each: F) {
     unsafe { (h.for_matching)(name.as_ptr(), name.len(), call::<F>, (&raw mut each).cast()) }
 }
 
+fn mesh_owner(mesh: *mut c_void) -> Option<*mut c_void> {
+    let mut owner = None;
+    for_matching(b"*", |ent| {
+        if owner.is_none() && unsafe { (host().mesh)(ent) } == mesh {
+            owner = Some(ent);
+        }
+    });
+    owner
+}
+
 macro_rules! getters {
     ($s:expr, $t:expr; $($decl:literal => $field:ident),* $(,)?) => {
         $($s.method_new($t, $decl, |f| f.ret(core(f).$field));)*
@@ -217,6 +227,23 @@ fn register_props(e: Engine) {
         |f| for_matching(f.str_arg(0), |p| ent_at(p).fade_effect_color(*f.rf(1), f.arg(2))),
     );
     s.func(
+        "void Entity_PlayProcAnimation(const tString &in asEntityName, const tString &in asAnimation, float afLength, bool abLoop=false, float afAmountFadeTime=0.1, float afSpeedFadeTime = -1.0f)",
+        |f| {
+            for_matching(f.str_arg(0), |p| {
+                actions::play_proc_animation(p, f.str_arg(1), f.arg(2), f.arg(3), f.arg(4), f.arg(5))
+            })
+        },
+    );
+    s.method(
+        "cMeshEntity",
+        "void ProcPlayFadeToName(const tString &in asName,float afAnimTime,bool abLoop, float afFadeTime)",
+        |f| {
+            if let Some(p) = mesh_owner(f.this) {
+                actions::play_proc_animation(p, f.str_arg(0), f.arg(1), f.arg(2), f.arg(3), -1.0)
+            }
+        },
+    );
+    s.func(
         "void Terminal_SetGuiActive(const tString& in asName, bool abX, float afFadeTime=0.0f)",
         |f| {
             let (on, fade) = (f.arg(1), f.arg(2));
@@ -339,7 +366,7 @@ pub unsafe extern "C" fn ohpl_se_register_props(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::somaent::driver::tests::take;
+    use crate::somaent::driver::tests::{MESH, take};
     use crate::somaent::fake::FakeEnt;
 
     #[test]
@@ -370,6 +397,13 @@ mod tests {
         assert_eq!(c.mfGuiFadeSpeed, -2.0);
         set_gui_active(&mut c, false, 0.0);
         assert!(!c.mbGuiActive && c.mfGuiFade == 0.0);
+    }
+
+    #[test]
+    fn mesh_owner_is_the_first_entity_with_that_mesh() {
+        let _e = FakeEnt::new();
+        assert_eq!(mesh_owner(MESH).map(|p| p as usize), Some(1));
+        assert_eq!(mesh_owner(std::ptr::null_mut()), None);
     }
 
     #[test]

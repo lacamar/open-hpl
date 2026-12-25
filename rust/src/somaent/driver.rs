@@ -1,6 +1,7 @@
 use super::effects::{self, LIQUID_MOVED, LIQUID_SNAP};
 use super::ent_core::Core;
 use super::logic::{self, STOP_CLEAR_CURRENT, STOP_FADE, STOP_OFF};
+use super::names::Names;
 use crate::types::{Color, Matrixf, Vector3f};
 use std::ffi::c_void;
 
@@ -83,7 +84,7 @@ pub struct Host {
     pub get_matrix: unsafe extern "C" fn(*mut c_void, *mut Matrixf),
     pub set_matrix_main: unsafe extern "C" fn(*mut c_void, *const Matrixf),
     pub run_callback: unsafe extern "C" fn(*mut c_void, i32),
-    pub has_mesh: unsafe extern "C" fn(*mut c_void) -> bool,
+    pub mesh: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
     pub mesh_coverage: unsafe extern "C" fn(*mut c_void, f32),
     pub mesh_liquid: unsafe extern "C" fn(*mut c_void, f32),
     pub capture_effect_defaults: unsafe extern "C" fn(*mut c_void),
@@ -105,6 +106,7 @@ pub struct Host {
     pub vars: unsafe extern "C" fn(*mut c_void, bool) -> *const u8,
     pub do_break: unsafe extern "C" fn(*mut c_void),
     pub set_break: unsafe extern "C" fn(unsafe extern "C" fn(*mut c_void)),
+    pub names: unsafe extern "C" fn(*mut c_void) -> *mut Names,
 }
 
 pub(super) struct Ent<'a> {
@@ -196,7 +198,7 @@ impl Ent<'_> {
     }
 
     fn show_liquid(&self, x: f32) {
-        if unsafe { (self.h.has_mesh)(self.ctx) } {
+        if !unsafe { (self.h.mesh)(self.ctx) }.is_null() {
             unsafe { (self.h.mesh_liquid)(self.ctx, x) }
         }
     }
@@ -242,7 +244,7 @@ impl Ent<'_> {
     }
 
     pub(super) fn update_effect_color(&mut self, dt: f32) {
-        let has_mesh = unsafe { (self.h.has_mesh)(self.ctx) };
+        let has_mesh = !unsafe { (self.h.mesh)(self.ctx) }.is_null();
         let c = &mut *self.c;
         let flags = effects::update_fades(
             &mut c.mfMeshFadeAlpha,
@@ -308,7 +310,7 @@ pub unsafe extern "C" fn ohpl_se_update_move(
 pub(crate) mod tests {
     use super::*;
     use crate::math::IDENTITY;
-    use crate::somaent::fake::{call_entity, do_break, map_or_current, set_break, vars};
+    use crate::somaent::fake::{call_entity, do_break, map_or_current, names, set_break, vars};
     use std::cell::RefCell;
 
     thread_local! {
@@ -329,8 +331,10 @@ pub(crate) mod tests {
     unsafe extern "C" fn run_callback(_: *mut c_void, w: i32) {
         log(format!("cb {w}"));
     }
-    unsafe extern "C" fn has_mesh(_: *mut c_void) -> bool {
-        true
+    pub const MESH: *mut c_void = 16 as *mut c_void;
+
+    unsafe extern "C" fn mesh(_: *mut c_void) -> *mut c_void {
+        MESH
     }
     unsafe extern "C" fn mesh_f(_: *mut c_void, a: f32) {
         log(format!("mesh {a}"));
@@ -363,14 +367,16 @@ pub(crate) mod tests {
         f: unsafe extern "C" fn(*mut c_void, *mut c_void),
         u: *mut c_void,
     ) {
-        unsafe { f(std::ptr::null_mut(), u) };
+        for ent in 1..3 {
+            unsafe { f(ent as *mut c_void, u) };
+        }
     }
 
     pub const HOST: Host = Host {
         get_matrix,
         set_matrix_main,
         run_callback,
-        has_mesh,
+        mesh,
         mesh_coverage: mesh_f,
         mesh_liquid: mesh_f,
         capture_effect_defaults: nop,
@@ -387,6 +393,7 @@ pub(crate) mod tests {
         vars,
         do_break,
         set_break,
+        names,
     };
 
     pub fn take() -> Vec<String> {

@@ -318,7 +318,6 @@ mod tests {
             (op::ENT, e::SOCKETS),
             (op::ENT, e::MOVE),
             (op::ENT, e::CHAR_COLLISION),
-            (op::ENT, e::PROC_ANIMATIONS),
             (op::ENT, e::GUI),
         ];
         assert_eq!(log, want);

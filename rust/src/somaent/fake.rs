@@ -1,6 +1,7 @@
 use super::driver::tests::{HOST, log};
 use super::driver::{ARG_ADDRESS, ARG_FLOAT, ARG_INT, ARG_STRING, Arg, Text};
 use super::ent_core::Core;
+use super::names::Names;
 use super::natives::install;
 use crate::resources::vars::Vars;
 use std::ffi::c_void;
@@ -16,6 +17,7 @@ pub struct FakeEnt {
     pub map: usize,
     pub vars: Box<Vars>,
     pub instance: Box<Vars>,
+    pub names: Box<Names>,
 }
 
 impl FakeEnt {
@@ -62,6 +64,10 @@ pub unsafe extern "C" fn call_entity(e: P, d: Text, a: *const Arg, n: usize, ret
 
 pub unsafe extern "C" fn map_or_current(e: P) -> usize {
     unsafe { (*e.cast::<FakeEnt>()).map }
+}
+
+pub unsafe extern "C" fn names(e: P) -> *mut Names {
+    unsafe { &raw mut *(*e.cast::<FakeEnt>()).names }
 }
 
 pub unsafe extern "C" fn vars(e: P, instance: bool) -> *const u8 {

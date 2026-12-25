@@ -1,9 +1,12 @@
-//! Procedural sub-mesh animations (`cProcAnim`): the playback state and the eased track offsets.
-
-use crate::math::{PI, clamp, cos, fma, matrix_rotate, matrix_translate, sin, to_rad, v3};
+use super::driver::Text;
+use super::names::Names;
+use crate::math::{
+    PI, clamp, cos, fma, matrix_mul, matrix_rotate, matrix_translate, sin, to_rad, v3,
+};
+use crate::string_ffi::units;
 use crate::types::{Matrixf, Vector3f};
+use std::collections::BTreeMap;
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProcAnim {
     pub active: bool,
@@ -80,18 +83,83 @@ impl ProcAnim {
     }
 }
 
-pub struct Track<'a> {
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct TrackDef {
+    pub sub: usize,
+    pub base: Matrixf,
     pub rotate: bool,
     pub reverse: bool,
     pub axes: Vector3f,
     pub min: f32,
     pub max: f32,
     pub cycles: i32,
-    pub easing: &'a [u8],
+    pub easing: Text,
 }
 
-/// The offset matrix a track adds to its sub-mesh at the animation's current time and amount.
-pub fn track_offset(anim: &ProcAnim, t: &Track) -> Matrixf {
+const _: () = assert!(size_of::<TrackDef>() == 120);
+
+pub struct Track {
+    pub def: TrackDef,
+    pub easing: Vec<u8>,
+}
+
+pub struct Anim {
+    pub name: Vec<u8>,
+    pub tracks: Vec<Track>,
+    pub state: ProcAnim,
+}
+
+pub fn update(anims: &mut [Anim], dt: f32) -> (bool, BTreeMap<usize, Matrixf>) {
+    let mut dirty = false;
+    let mut matrices = BTreeMap::new();
+    for a in anims {
+        for t in &a.tracks {
+            matrices.entry(t.def.sub).or_insert(t.def.base);
+        }
+        if !a.state.active {
+            continue;
+        }
+        dirty |= a.state.step(dt);
+        for t in &a.tracks {
+            if let Some(m) = matrices.get_mut(&t.def.sub) {
+                *m = matrix_mul(m, &track_offset(&a.state, t));
+            }
+        }
+    }
+    (dirty, matrices)
+}
+
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_se_proc_add(
+    names: *mut Names,
+    name: Text,
+    tracks: *const TrackDef,
+    count: usize,
+) {
+    let (procs, name, tracks) = unsafe {
+        (
+            &mut (*names).procs,
+            units(name.p, name.n),
+            units(tracks, count),
+        )
+    };
+    procs.push(Anim {
+        name: name.to_vec(),
+        tracks: tracks
+            .iter()
+            .map(|&def| Track {
+                def,
+                easing: unsafe { units(def.easing.p, def.easing.n) }.to_vec(),
+            })
+            .collect(),
+        state: ProcAnim::default(),
+    });
+}
+
+pub fn track_offset(anim: &ProcAnim, track: &Track) -> Matrixf {
+    let t = &track.def;
     let mut f = anim.time * t.cycles as f32;
     f = if !anim.looping && anim.time >= 1.0 {
         1.0
@@ -101,7 +169,7 @@ pub fn track_offset(anim: &ProcAnim, t: &Track) -> Matrixf {
     if t.reverse {
         f = if f < 0.5 { f * 2.0 } else { 2.0 - f * 2.0 };
     }
-    match t.easing {
+    match track.easing.as_slice() {
         b"sinein" => f = 1.0 - cos(f * PI / 2.0),
         b"sineout" => f = sin(f * PI / 2.0),
         b"sineinout" => f = fma(-0.5f32, cos(f * PI), 0.5f32),

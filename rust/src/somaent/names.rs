@@ -1,5 +1,6 @@
 //! Name and callback strings of `cSomaLuxEntity`; the C++ shell holds one box and indexes it by `eSeStr`.
 
+use super::procanim::Anim;
 use std::collections::BTreeMap;
 
 pub const COUNT: usize = 14;
@@ -8,6 +9,7 @@ pub const COUNT: usize = 14;
 pub struct Names {
     s: [Vec<u8>; COUNT],
     vars: BTreeMap<Vec<u8>, Vec<u8>>,
+    pub(super) procs: Vec<Anim>,
 }
 
 impl Names {

@@ -1,8 +1,6 @@
 #ifndef SOMA_RUST_SOMA_ENTITY_H
 #define SOMA_RUST_SOMA_ENTITY_H
 
-// C ABI of rust/src/somaent/ffi.rs (layouts: rust/src/somaent/{motion,procanim,geom}.rs).
-
 #include <cstddef>
 #include <cstdint>
 #include "math/RustTypes.h"
@@ -22,12 +20,6 @@ struct OhplGs1Rotate
 	float acc = 0, max_speed = 0, slowdown = 0, speed = 0;
 };
 
-struct OhplGs1Proc
-{
-	bool active = false, looping = false;
-	float time = 0, speed = 0, speed_target = 0, speed_step = 0, amount = 1, amount_step = 0;
-};
-
 struct OhplGs1Obb
 {
 	hpl::cVector3f center;
@@ -37,7 +29,6 @@ struct OhplGs1Obb
 
 static_assert(sizeof(OhplGs1Move) == 32 && offsetof(OhplGs1Move, goal) == 4, "OhplGs1Move layout");
 static_assert(sizeof(OhplGs1Rotate) == 108 && offsetof(OhplGs1Rotate, goal) == 4, "OhplGs1Rotate layout");
-static_assert(sizeof(OhplGs1Proc) == 28 && offsetof(OhplGs1Proc, time) == 4, "OhplGs1Proc layout");
 static_assert(sizeof(OhplGs1Obb) == 60, "OhplGs1Obb layout");
 
 struct OhplGs1VarsOps
@@ -104,11 +95,6 @@ extern "C" {
 	void ohpl_gs1_effect_color(const hpl::cColor *def, const hpl::cColor *base, float alpha, hpl::cColor *out);
 	bool ohpl_gs1_effects_on(float alpha, bool active);
 	bool ohpl_gs1_light_lit(const hpl::cColor *col, bool on);
-
-	void ohpl_gs1_proc_play(OhplGs1Proc *, float length, bool looping, float amount_fade, float speed_fade);
-	bool ohpl_gs1_proc_step(OhplGs1Proc *, float dt);
-	void ohpl_gs1_proc_track(const OhplGs1Proc *, bool rotate, bool reverse, const hpl::cVector3f *axes, float min, float max, int cycles,
-							 const unsigned char *easing, size_t easing_len, hpl::cMatrixf *out);
 
 	bool ohpl_gs1_break_gate(bool breakable, bool broken, bool active, float speed, bool has_map, double time, double start);
 	bool ohpl_gs1_break_energy_exceeds(float speed, float mass, float other_mass, float v1, float v2, float min_energy);
