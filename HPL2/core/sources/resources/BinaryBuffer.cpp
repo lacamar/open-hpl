@@ -28,6 +28,9 @@
 
 namespace hpl {
 
+	cBinaryBuffer::cBinaryBuffer(const tWString& asFile) : msFile(asFile), mpImpl(ohpl_bb_new()) {}
+	cBinaryBuffer::~cBinaryBuffer() { ohpl_bb_free(mpImpl); }
+
 	bool cBinaryBuffer::Load()
 	{
 		if(msFile == _W(""))

@@ -26,6 +26,7 @@
 #include "resources/LowLevelResources.h"
 #include "resources/FileSearcher.h"
 #include "resources/ResourceBase.h"
+#include "resources/ParticleManager.h"
 
 #include "system/LowLevelSystem.h"
 
@@ -106,6 +107,15 @@ namespace hpl {
 	iResourceManager::~iResourceManager()
 	{
 		ohpl_h3_mgr_free(mpRs);
+	}
+
+	cParticleManager::cParticleManager(cGraphics* apGraphics,cResources *apResources)
+		: iResourceManager(apResources->GetFileSearcher(), apResources->GetLowLevel(), apResources->GetLowLevelSystem()),
+		  mpGraphics(apGraphics), mpResources(apResources) {}
+
+	cParticleManager::~cParticleManager()
+	{
+		ohpl_h3f_shutdown(mpRs, H3Ops(), OHPL_H3S_PARTICLE);
 	}
 
 	//-----------------------------------------------------------------------

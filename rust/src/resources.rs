@@ -18,6 +18,9 @@ pub mod h3_ops;
 mod h3_tests;
 pub mod h4_ffi;
 pub mod h4_handler;
+mod h4_ops;
+#[cfg(test)]
+mod h4_ops_tests;
 pub mod h4_res;
 pub mod lang;
 pub mod lang_ffi;

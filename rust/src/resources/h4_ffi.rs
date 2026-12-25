@@ -1,6 +1,7 @@
 //! C ABI of `h4_res.rs`, mirrored in `HPL2/core/include/resources/RustResourcesH4.h`.
 
-use super::h4_res::{Res, ResOps};
+use super::h4_ops;
+use super::h4_res::Res;
 use crate::backend::sdl::fs;
 use crate::physics::cxx::{CxxStr, cxx, ptr_member, val_member};
 use crate::platform::{Kind, SystemEnv, special_path};
@@ -8,14 +9,6 @@ use crate::resmgr;
 use crate::string_ffi::units;
 use crate::system::ser_file::narrow;
 use std::ffi::{CStr, c_char, c_void};
-
-/// # Safety
-/// `ops` is a valid table whose callbacks accept its `ctx` for the life of the returned handle.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h4_res_new(ops: *const ResOps) -> *mut Res {
-    // SAFETY: caller contract; the table is plain data.
-    Box::into_raw(Box::new(Res::new(unsafe { std::ptr::read(ops) })))
-}
 
 /// # Safety
 /// `r` live; pointers valid for their lengths.
@@ -92,55 +85,16 @@ pub unsafe extern "C" fn ohpl_h4_res_dirs_file(
     unsafe { &*r }.load_resource_dirs_file(unsafe { units(file, n) }, unsafe { units(alt, an) })
 }
 
-/// # Safety
-/// `r` live; `name` valid for `n` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h4_res_load_xml(
-    r: *mut Res,
-    name: *const u8,
-    n: usize,
-) -> *mut c_void {
-    // SAFETY: caller contract.
-    unsafe { &mut *r }.load_xml_document(unsafe { units(name, n) })
-}
-
-/// # Safety
-/// `r` live; `name` valid for `n` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h4_res_load_bin(
-    r: *mut Res,
-    name: *const u8,
-    n: usize,
-) -> *mut c_void {
-    // SAFETY: caller contract.
-    unsafe { &mut *r }.load_binary_buffer(unsafe { units(name, n) })
-}
-
-/// # Safety
-/// `r` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h4_res_destroy_xml(r: *mut Res, doc: *mut c_void) {
-    // SAFETY: caller contract.
-    unsafe { &mut *r }.destroy_xml_document(doc);
-}
-
-/// # Safety
-/// `r` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h4_res_destroy_bin(r: *mut Res, buf: *mut c_void) {
-    // SAFETY: caller contract.
-    unsafe { &mut *r }.destroy_binary_buffer(buf);
-}
-
 const RS: usize = 40;
-const INIT: usize = 48;
-const FILE_SEARCHER: usize = 80;
+pub(super) const INIT: usize = 48;
+pub(super) const LOW_LEVEL_RESOURCES: usize = 56;
+pub(super) const FILE_SEARCHER: usize = 80;
 
 unsafe fn res<'a>(this: *const u8) -> &'a mut Res {
     unsafe { ptr_member(this, RS) }
 }
 
-fn slot(this: *const u8, off: usize) -> *mut *mut c_void {
+pub(super) fn slot(this: *const u8, off: usize) -> *mut *mut c_void {
     this.cast_mut().wrapping_add(off).cast()
 }
 
@@ -166,6 +120,17 @@ cxx! { res;
     "_ZN3hpl10cResources12DumpManagersEPKc" dump_managers[this, r](when: *const c_char) => r.dump_managers(CStr::from_ptr(when));
     "_ZN3hpl10cResources6UpdateEf" update[this, r](dt: f32) => r.update(i64::from(dt.to_bits().cast_signed()));
     "_ZN3hpl10cResources15GetFileSearcherEv" file_searcher[this, r]() -> *mut c_void => val_member(this, FILE_SEARCHER);
+    "_ZN3hpl10cResources11GetLowLevelEv" low_level[this, r]() -> *mut c_void => val_member(this, LOW_LEVEL_RESOURCES);
+    "_ZN3hpl10cResources15LoadXmlDocumentERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE" load_xml[this, r](file: *const CxxStr) -> *mut c_void => r.load_xml_document(CxxStr::bytes(file));
+    "_ZN3hpl10cResources18DestroyXmlDocumentEPNS_12iXmlDocumentE" destroy_xml[this, r](doc: *mut c_void) => r.destroy_xml_document(doc);
+    "_ZN3hpl10cResources16LoadBinaryBufferERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE" load_bin[this, r](file: *const CxxStr) -> *mut c_void => r.load_binary_buffer(CxxStr::bytes(file));
+    "_ZN3hpl10cResources19DestroyBinaryBufferEPNS_13cBinaryBufferE" destroy_bin[this, r](buf: *mut c_void) => r.destroy_binary_buffer(buf);
+}
+
+#[unsafe(export_name = "_ZN3hpl10cResources7H4SetupEv")]
+unsafe extern "C" fn setup(this: *mut u8) {
+    let res = Box::new(Res::new(h4_ops::ops(this)));
+    unsafe { slot(this, RS).write(Box::into_raw(res).cast()) };
 }
 
 pub fn cache_path(file: &[u32], ext: &[u32]) -> Vec<u32> {

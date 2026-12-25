@@ -52,7 +52,6 @@
 #include "system/Platform.h"
 
 #include "resources/RustResMgr.h"
-#include <cstring>
 
 namespace hpl {
 
@@ -71,7 +70,12 @@ namespace hpl {
 	cResources::cResources(iLowLevelResources *apLowLevelResources,iLowLevelGraphics *apLowLevelGraphics)
 		: iUpdateable("Resources"), mpRs(NULL), mpInit(NULL)
 	{
-		static_assert(offsetof(cResources, mpRs) == 40 && offsetof(cResources, mpInit) == 48 && offsetof(cResources, mpFileSearcher) == 80, "rust/src/resources/h4_ffi.rs");
+		static_assert(offsetof(cResources, mpRs) == 40 && offsetof(cResources, mpInit) == 48 && offsetof(cResources, mpLowLevelResources) == 56 && offsetof(cResources, mpLowLevelGraphics) == 64, "rust/src/resources/h4_ops.rs");
+		static_assert(offsetof(cResources, mpLowLevelSystem) == 72 && offsetof(cResources, mpFileSearcher) == 80 && offsetof(cResources, mpImageManager) == 88 && offsetof(cResources, mpGpuShaderManager) == 96, "rust/src/resources/h4_ops.rs");
+		static_assert(offsetof(cResources, mpParticleManager) == 104 && offsetof(cResources, mpSoundManager) == 112 && offsetof(cResources, mpFontManager) == 120 && offsetof(cResources, mpScriptManager) == 128, "rust/src/resources/h4_ops.rs");
+		static_assert(offsetof(cResources, mpTextureManager) == 136 && offsetof(cResources, mpMaterialManager) == 144 && offsetof(cResources, mpSoundEntityManager) == 152 && offsetof(cResources, mpAnimationManager) == 160, "rust/src/resources/h4_ops.rs");
+		static_assert(offsetof(cResources, mpVideoManager) == 168 && offsetof(cResources, mpEntFileManager) == 176 && offsetof(cResources, mpLanguageFile) == 184 && offsetof(cResources, mpMeshManager) == 192, "rust/src/resources/h4_ops.rs");
+		static_assert(offsetof(cResources, mpMeshLoaderHandler) == 200 && offsetof(cResources, mpBitmapLoaderHandler) == 208 && offsetof(cResources, mpWorldLoaderHandler) == 216 && offsetof(cResources, mpVideoLoaderHandler) == 224, "rust/src/resources/h4_ops.rs");
 		mpLowLevelResources = apLowLevelResources;
 		mpLowLevelGraphics = apLowLevelGraphics;
 
@@ -88,6 +92,11 @@ namespace hpl {
 
 	//-----------------------------------------------------------------------
 	
+	static_assert(sizeof(cMeshLoaderHandler) == 80 && sizeof(cBitmapLoaderHandler) == 80 && sizeof(cWorldLoaderHandler) == 96 && sizeof(cVideoLoaderHandler) == 80, "rust/src/resources/h4_ops.rs");
+	static_assert(sizeof(cImageManager) == 288 && sizeof(cGpuShaderManager) == 248 && sizeof(cParticleManager) == 152 && sizeof(cSoundManager) == 176, "rust/src/resources/h4_ops.rs");
+	static_assert(sizeof(cFontManager) == 160 && sizeof(cScriptManager) == 152 && sizeof(cTextureManager) == 216 && sizeof(cMaterialManager) == 208, "rust/src/resources/h4_ops.rs");
+	static_assert(sizeof(cMeshManager) == 192 && sizeof(cSoundEntityManager) == 168 && sizeof(cAnimationManager) == 152 && sizeof(cVideoManager) == 152, "rust/src/resources/h4_ops.rs");
+	static_assert(sizeof(cEntFileManager) == 144 && sizeof(cWorldLoaderHplMap) == 304 && sizeof(cWorldLoaderHpm) == 48 && sizeof(cBinaryBuffer) == 40, "rust/src/resources/h4_ops.rs");
 	static_assert(sizeof(cResourceVarsObject) == 40 && sizeof(tString) == 32, "rust/src/resources/vars.rs VARS_OFFSET, SCRATCH_OFFSET, CxxStr");
 
 	//////////////////////////////////////////////////////////////////////////
@@ -174,183 +183,5 @@ namespace hpl {
 	bool cResources::LoadResourceDirsFile(const tString &asFile, const tWString &asAltPath)
 	{
 		return ohpl_h4_res_dirs_file(mpRs, RM_STR(asFile), reinterpret_cast<const uint32_t*>(asAltPath.data()), asAltPath.size());
-	}
-
-	//-----------------------------------------------------------------------
-
-	iXmlDocument* cResources::LoadXmlDocument(const tString& asFile)
-	{
-		return static_cast<iXmlDocument*>(ohpl_h4_res_load_xml(mpRs, RM_STR(asFile)));
-	}
-	
-	void cResources::DestroyXmlDocument(iXmlDocument* apDoc)
-	{
-		ohpl_h4_res_destroy_xml(mpRs, apDoc);
-	}
-
-	//-----------------------------------------------------------------------
-
-	cBinaryBuffer* cResources::LoadBinaryBuffer(const tString& asFile)
-	{
-		return static_cast<cBinaryBuffer*>(ohpl_h4_res_load_bin(mpRs, RM_STR(asFile)));
-	}
-	
-	void cResources::DestroyBinaryBuffer(cBinaryBuffer* apFile)
-	{
-		ohpl_h4_res_destroy_bin(mpRs, apFile);
-	}
-
-	//-----------------------------------------------------------------------
-	
-	iLowLevelResources* cResources::GetLowLevel()
-	{
-		return mpLowLevelResources;
-	}
-
-	//-----------------------------------------------------------------------
-
-
-	void cResources::H4Setup()
-	{
-		OhplH4ResOps ops;
-		memset(&ops, 0, sizeof(ops));
-		ops.ctx = this;
-		ops.log = [](void*, int32_t alLevel, const uint8_t *apMsg, size_t alLen)
-		{
-			tString sMsg(reinterpret_cast<const char*>(apMsg), alLen);
-			if(alLevel == 2) Error("%s", sMsg.c_str());
-			else if(alLevel == 1) Warning("%s", sMsg.c_str());
-			else Log("%s", sMsg.c_str());
-		};
-		ops.create = [](void *c, int32_t alWhat, OhplH3WStr aArg) -> void*
-		{
-			cResources *p = static_cast<cResources*>(c);
-			cInitArgs *a = p->mpInit;
-			tWString sArg(reinterpret_cast<const wchar_t*>(aArg.p), aArg.n);
-			switch(alWhat)
-			{
-			case OHPL_H4W_MESH_HANDLER: p->mpMeshLoaderHandler = hplNew( cMeshLoaderHandler,(p, a->mpScene) ); return p->mpMeshLoaderHandler;
-			case OHPL_H4W_BITMAP_HANDLER: p->mpBitmapLoaderHandler = hplNew( cBitmapLoaderHandler,(p, a->mpGraphics) ); return p->mpBitmapLoaderHandler;
-			case OHPL_H4W_WORLD_HANDLER: p->mpWorldLoaderHandler = hplNew( cWorldLoaderHandler,(p, a->mpGraphics, a->mpScene, a->mpPhysics) ); return p->mpWorldLoaderHandler;
-			case OHPL_H4W_VIDEO_HANDLER: p->mpVideoLoaderHandler = hplNew( cVideoLoaderHandler,(p, a->mpGraphics) ); return p->mpVideoLoaderHandler;
-			case OHPL_H4W_IMAGE: p->mpImageManager = hplNew( cImageManager,(p, p->mpLowLevelGraphics, p->mpLowLevelSystem) ); return static_cast<iResourceManager*>(p->mpImageManager);
-			case OHPL_H4W_GPU_SHADER: p->mpGpuShaderManager = hplNew( cGpuShaderManager,(p->mpFileSearcher, p->mpLowLevelGraphics, p->mpLowLevelResources, p->mpLowLevelSystem) ); return static_cast<iResourceManager*>(p->mpGpuShaderManager);
-			case OHPL_H4W_PARTICLE: p->mpParticleManager = hplNew( cParticleManager,(a->mpGraphics, p) ); return static_cast<iResourceManager*>(p->mpParticleManager);
-			case OHPL_H4W_SOUND: p->mpSoundManager = hplNew( cSoundManager,(a->mpSound, p) ); return static_cast<iResourceManager*>(p->mpSoundManager);
-			case OHPL_H4W_FONT: p->mpFontManager = hplNew( cFontManager,(a->mpGraphics, a->mpGui, p) ); return static_cast<iResourceManager*>(p->mpFontManager);
-			case OHPL_H4W_SCRIPT: p->mpScriptManager = hplNew( cScriptManager,(a->mpSystem, p) ); return static_cast<iResourceManager*>(p->mpScriptManager);
-			case OHPL_H4W_TEXTURE: p->mpTextureManager = hplNew( cTextureManager,(a->mpGraphics, p) ); return static_cast<iResourceManager*>(p->mpTextureManager);
-			case OHPL_H4W_MATERIAL: p->mpMaterialManager = hplNew( cMaterialManager,(a->mpGraphics, p) ); return static_cast<iResourceManager*>(p->mpMaterialManager);
-			case OHPL_H4W_MESH: p->mpMeshManager = hplNew( cMeshManager,(a->mpGraphics, p) ); return static_cast<iResourceManager*>(p->mpMeshManager);
-			case OHPL_H4W_SOUND_ENTITY: p->mpSoundEntityManager = hplNew( cSoundEntityManager,(a->mpSound, p) ); return static_cast<iResourceManager*>(p->mpSoundEntityManager);
-			case OHPL_H4W_ANIMATION: p->mpAnimationManager = hplNew( cAnimationManager,(a->mpGraphics, p) ); return static_cast<iResourceManager*>(p->mpAnimationManager);
-			case OHPL_H4W_VIDEO: p->mpVideoManager = hplNew( cVideoManager,(a->mpGraphics, p) ); return static_cast<iResourceManager*>(p->mpVideoManager);
-			case OHPL_H4W_ENT_FILE: p->mpEntFileManager = hplNew( cEntFileManager,(p) ); return static_cast<iResourceManager*>(p->mpEntFileManager);
-			case OHPL_H4W_XML_DOC:
-			{
-				iXmlDocument *pDoc = p->mpLowLevelResources->CreateXmlDocument();
-				if(pDoc->CreateFromFile(sArg)==false) { hplDelete(pDoc); return NULL; }
-				return pDoc;
-			}
-			case OHPL_H4W_BIN_BUFFER:
-			{
-				cBinaryBuffer *pFile = hplNew(cBinaryBuffer, (sArg) );
-				if(pFile->Load()==false) { hplDelete(pFile); return NULL; }
-				return pFile;
-			}
-			}
-			return NULL;
-		};
-		ops.destroy = [](void *c, int32_t alWhat, void *apObj)
-		{
-			cResources *p = static_cast<cResources*>(c);
-			switch(alWhat)
-			{
-			case OHPL_H4W_MESH_HANDLER: hplDelete(p->mpMeshLoaderHandler); break;
-			case OHPL_H4W_BITMAP_HANDLER: hplDelete(p->mpBitmapLoaderHandler); break;
-			case OHPL_H4W_WORLD_HANDLER: hplDelete(p->mpWorldLoaderHandler); break;
-			case OHPL_H4W_VIDEO_HANDLER: hplDelete(p->mpVideoLoaderHandler); break;
-			case OHPL_H4W_IMAGE: hplDelete(p->mpImageManager); break;
-			case OHPL_H4W_GPU_SHADER: hplDelete(p->mpGpuShaderManager); break;
-			case OHPL_H4W_PARTICLE: hplDelete(p->mpParticleManager); break;
-			case OHPL_H4W_SOUND: hplDelete(p->mpSoundManager); break;
-			case OHPL_H4W_FONT: hplDelete(p->mpFontManager); break;
-			case OHPL_H4W_SCRIPT: hplDelete(p->mpScriptManager); break;
-			case OHPL_H4W_TEXTURE: hplDelete(p->mpTextureManager); break;
-			case OHPL_H4W_MATERIAL: hplDelete(p->mpMaterialManager); break;
-			case OHPL_H4W_MESH: hplDelete(p->mpMeshManager); break;
-			case OHPL_H4W_SOUND_ENTITY: hplDelete(p->mpSoundEntityManager); break;
-			case OHPL_H4W_ANIMATION: hplDelete(p->mpAnimationManager); break;
-			case OHPL_H4W_VIDEO: hplDelete(p->mpVideoManager); break;
-			case OHPL_H4W_ENT_FILE: hplDelete(p->mpEntFileManager); break;
-			case OHPL_H4W_FILE_SEARCHER: hplDelete(p->mpFileSearcher); break;
-			case OHPL_H4W_LANGUAGE: hplDelete(p->mpLanguageFile); break;
-			case OHPL_H4W_XML_DOC: hplDelete(static_cast<iXmlDocument*>(apObj)); break;
-			case OHPL_H4W_BIN_BUFFER: hplDelete(static_cast<cBinaryBuffer*>(apObj)); break;
-			case OHPL_H4W_ENTITY_LOADER: hplDelete(static_cast<iEntityLoader*>(apObj)); break;
-			case OHPL_H4W_AREA_LOADER: hplDelete(static_cast<iAreaLoader*>(apObj)); break;
-			}
-		};
-		ops.call = [](void *c, int32_t alWhat, void *apObj, int64_t alArg) -> int64_t
-		{
-			cResources *p = static_cast<cResources*>(c);
-			switch(alWhat)
-			{
-			case OHPL_H4W_LOW_LEVEL_SYSTEM: p->mpLowLevelSystem = p->mpInit->mpSystem->GetLowLevel(); break;
-			case OHPL_H4W_LOADERS_ADD:
-				p->mpLowLevelResources->AddBitmapLoaders(p->mpBitmapLoaderHandler);
-				p->mpLowLevelResources->AddMeshLoaders(p->mpMeshLoaderHandler);
-				p->mpLowLevelResources->AddVideoLoaders(p->mpVideoLoaderHandler);
-				p->mpWorldLoaderHandler->AddLoader(hplNew(cWorldLoaderHplMap, () ));
-				p->mpWorldLoaderHandler->AddLoader(hplNew(cWorldLoaderHpm, () ));
-				break;
-			case OHPL_H4W_UPDATE_MANAGER:
-			{
-				int32_t lBits = (int32_t)alArg;
-				float fTime;
-				memcpy(&fTime, &lBits, sizeof(fTime));
-				static_cast<iResourceManager*>(apObj)->Update(fTime);
-				break;
-			}
-			case OHPL_H4W_HAS_LANGUAGE: return p->mpLanguageFile != NULL;
-			case OHPL_H4W_DUMP_MANAGER: static_cast<iResourceManager*>(apObj)->DumpState(reinterpret_cast<const char*>(alArg)); break;
-			}
-			return 0;
-		};
-		ops.file_path = [](void *c, const uint8_t *apName, size_t alLen, int32_t *apCount, size_t *apLen) -> const uint32_t*
-		{
-			const tWString &sPath = static_cast<cResources*>(c)->mpFileSearcher->GetFilePath(tString(reinterpret_cast<const char*>(apName), alLen));
-			*apLen = sPath.size();
-			return reinterpret_cast<const uint32_t*>(sPath.data());
-		};
-		ops.add_dir = [](void *c, OhplH3WStr aDir, OhplH3Str aMask, bool abSubDirs)
-		{
-			static_cast<cResources*>(c)->mpFileSearcher->AddDirectory(tWString(reinterpret_cast<const wchar_t*>(aDir.p), aDir.n),
-																	tString(reinterpret_cast<const char*>(aMask.p), aMask.n), abSubDirs);
-		};
-		ops.clear_dirs = [](void *c){ static_cast<cResources*>(c)->mpFileSearcher->ClearDirectories(); };
-		ops.read_dirs = [](void *c, OhplH3Str aFile, void (*apEach)(void*, OhplH3Str, bool), void *apCtx) -> bool
-		{
-			cResources *p = static_cast<cResources*>(c);
-			iXmlDocument* pDoc = p->mpLowLevelResources->CreateXmlDocument();
-			if(pDoc->CreateFromFile(cString::To16Char(tString(reinterpret_cast<const char*>(aFile.p), aFile.n)))==false)
-			{
-				hplDelete(pDoc);
-				return false;
-			}
-			cXmlNodeListIterator it = pDoc->GetChildIterator();
-			while(it.HasNext())
-			{
-				cXmlElement *pChildElem = it.Next()->ToElement();
-				tString sPath = pChildElem->GetAttributeString("Path");
-				if(sPath==""){
-					continue;
-				}
-				apEach(apCtx, OhplH3Str{reinterpret_cast<const uint8_t*>(sPath.data()), sPath.size()}, pChildElem->GetAttributeBool("AddSubDirs",false));
-			}
-			hplDelete(pDoc);
-			return true;
-		};
-		mpRs = ohpl_h4_res_new(&ops);
 	}
 }

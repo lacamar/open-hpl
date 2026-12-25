@@ -61,8 +61,8 @@ namespace hpl {
 	{
 	public:
 		cBinaryBuffer() : mpImpl(ohpl_bb_new()) {}
-		cBinaryBuffer(const tWString& asFile) : msFile(asFile), mpImpl(ohpl_bb_new()) {}
-		~cBinaryBuffer() { ohpl_bb_free(mpImpl); }
+		cBinaryBuffer(const tWString& asFile);
+		~cBinaryBuffer();
 		cBinaryBuffer(const cBinaryBuffer&) = delete;
 		cBinaryBuffer& operator=(const cBinaryBuffer&) = delete;
 		

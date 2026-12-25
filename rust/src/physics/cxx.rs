@@ -22,6 +22,30 @@ impl CxxStr {
     }
 }
 
+#[repr(C)]
+pub(crate) struct CxxView<T> {
+    p: *const T,
+    n: usize,
+    capacity: [usize; 2],
+    units: Vec<T>,
+}
+
+impl<T: Copy + Default> CxxView<T> {
+    pub(crate) fn new(s: &[T]) -> Self {
+        let units = [s, &[T::default()]].concat();
+        Self {
+            p: units.as_ptr(),
+            n: s.len(),
+            capacity: [s.len(), 0],
+            units,
+        }
+    }
+
+    pub(crate) fn as_cxx(&self) -> *const CxxStr {
+        std::ptr::from_ref(self).cast()
+    }
+}
+
 /// # Safety
 /// The member at `off` is a pointer to a live `T`.
 pub unsafe fn ptr_member<'a, T>(this: *const u8, off: usize) -> &'a mut T {

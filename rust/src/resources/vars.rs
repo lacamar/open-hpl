@@ -152,13 +152,26 @@ export! {
     "_ZN3hpl19cResourceVarsObjectD2Ev" => destroy(this: *mut u8);
 }
 
-unsafe fn attribute<'a>(el: *const u8, key: *const CxxStr) -> &'a [u8] {
+pub(crate) unsafe fn attribute<'a>(el: *const u8, key: *const CxxStr) -> &'a [u8] {
     unsafe {
         let p = xml_attribute(el, key);
         if p.is_null() {
             &[]
         } else {
             CStr::from_ptr(p).to_bytes()
+        }
+    }
+}
+
+pub(crate) unsafe fn for_each_child(root: *const u8, mut each: impl FnMut(*const u8)) {
+    unsafe {
+        let head = root.add(XML_CHILDREN_OFFSET);
+        let mut node = *head.cast::<*const u8>();
+        while node != head {
+            each(xml_to_element(
+                *node.add(LIST_VALUE_OFFSET).cast::<*const u8>(),
+            ));
+            node = *node.cast::<*const u8>();
         }
     }
 }
@@ -170,16 +183,12 @@ unsafe fn load_variables(v: &mut Vars, root: *const u8) {
         string_init(key_name.as_mut_ptr().cast(), b"Name");
         string_init(key_value.as_mut_ptr().cast(), b"Value");
         v.clear();
-        let head = root.add(XML_CHILDREN_OFFSET);
-        let mut node = *head.cast::<*const u8>();
-        while node != head {
-            let el = xml_to_element(*node.add(LIST_VALUE_OFFSET).cast::<*const u8>());
+        for_each_child(root, |el| {
             v.insert(
                 attribute(el, key_name.as_ptr().cast()),
                 attribute(el, key_value.as_ptr().cast()),
             );
-            node = *node.cast::<*const u8>();
-        }
+        });
         string_destroy(key_name.as_mut_ptr().cast());
         string_destroy(key_value.as_mut_ptr().cast());
     }

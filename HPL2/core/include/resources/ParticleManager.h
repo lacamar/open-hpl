@@ -35,10 +35,8 @@ namespace hpl {
 	class cParticleManager : public iResourceManager
 	{
 	public:
-		cParticleManager(cGraphics* apGraphics,cResources *apResources)
-			: iResourceManager(apResources->GetFileSearcher(), apResources->GetLowLevel(), apResources->GetLowLevelSystem()),
-			  mpGraphics(apGraphics), mpResources(apResources) {}
-		~cParticleManager(){ ohpl_h3f_shutdown(mpRs, H3Ops(), OHPL_H3S_PARTICLE); }
+		cParticleManager(cGraphics* apGraphics,cResources *apResources);
+		~cParticleManager();
 
 		cParticleSystem* CreatePS(const tString& asName,const tString& asType, cVector3f avSize)
 		{
