@@ -5,6 +5,8 @@
 #include <vector>
 
 #include "resources/HpmBuilder.h"
+#include "scene/RustSceneH13.h"
+#include "scene/RustWd.h"
 
 using namespace hpl;
 
@@ -59,7 +61,10 @@ int main()
 		"<DetailMeshEntityPositions>1 2 3 4 5 6</DetailMeshEntityPositions>"
 		"<DetailMeshEntityRotations>1 0 0 0 1 0 0 0</DetailMeshEntityRotations>"
 		"</DetailMesh></Section></Sections></DetailMeshes></HPLMapTrack_DetailMeshes>";
-	ParseHpmMap(b, L"t.hpm", nullptr);
+	OhplWdPod world{};
+	world.mpH13Reg = ohpl_h13_reg_new();
+	ParseHpmMap(b, L"t.hpm", &world);
+	ohpl_h13_reg_free(world.mpH13Reg);
 	const std::vector<std::string> vExpected = {"mesh g.dae", "bounds 0", "bounds 1", "detail DetailMesh_0 1", "mesh g.dae",
 												"detail DetailMesh_1 4", "finish 0", "finish 1", "finish 2", "finish 3", "finish 4"};
 	if (b.mvCalls == vExpected) { std::printf("HpmVtTests: ok\n"); return 0; }
