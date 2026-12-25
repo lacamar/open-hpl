@@ -552,6 +552,39 @@ static int32_t EntOp(cSomaLuxEntity *pEnt, OhplS5Io *io, const tString &asIn)
 	return 0;
 }
 
+static void PauseOp(int alCode, tFlag alArg)
+{
+	cSound *pSound = gpSomaBase->mpEngine->GetSound();
+	switch (alCode)
+	{
+	case kOhplS9Pause_SCRIPT: gpSomaBase->mbScriptGamePaused = alArg != 0; break;
+	case kOhplS9Pause_WORLD_ACTIVE:
+		if (cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent())
+			pMap->GetWorld()->SetActive(pMap->mbActive && alArg != 0);
+		break;
+	case kOhplS9Pause_MUSIC_RESUME: pSound->GetMusicHandler()->Resume(); break;
+	case kOhplS9Pause_MUSIC_PAUSE: pSound->GetMusicHandler()->Pause(); break;
+	case kOhplS9Pause_SOUNDS_RESUME:
+	case kOhplS9Pause_SOUNDS_PAUSE:
+	{
+		bool bPause = alCode == kOhplS9Pause_SOUNDS_PAUSE;
+		if (bPause)
+			pSound->GetSoundHandler()->PauseAll(alArg);
+		else
+			pSound->GetSoundHandler()->ResumeAll(alArg);
+		for (cSomaSoundInstance *p : cSomaSoundEvents::Get()->GetInstances())
+			if (p->GetType() & alArg)
+				p->SetPaused(bPause);
+		break;
+	}
+	case kOhplS9Pause_SOUNDSCAPE: cSomaSoundscape::Get()->SetPaused(alArg != 0); break;
+	case kOhplS9Pause_VOICES:
+		if (cSomaLuxVoiceHandler::Get())
+			cSomaLuxVoiceHandler::Get()->ReapplyPauses();
+		break;
+	}
+}
+
 int32_t OhplS9HostCall(uint32_t alOp, OhplS5Io *io)
 {
 	static tString sOut;
@@ -574,12 +607,7 @@ int32_t OhplS9HostCall(uint32_t alOp, OhplS5Io *io)
 		return 0;
 	case kOhplS9_EXIT: gpSomaBase->mpEngine->Exit(); return 0;
 	case kOhplS9_SCRIPT_PAUSED: return gpSomaBase->mbScriptGamePaused;
-	case kOhplS9_SET_PAUSED:
-		if (io->f[0] != 0)
-			SomaSetGamePaused(io->i[0] != 0, io->i[1] != 0, io->i[2] != 0, io->i[3] != 0, (tFlag)(size_t)io->p[1]);
-		else
-			SomaSetGamePaused(io->i[0] != 0, io->i[1] != 0, io->i[2] != 0, io->i[3] != 0);
-		return 0;
+	case kOhplS9_PAUSE_OP: PauseOp(io->i[0], (tFlag)io->i[1]); return 0;
 	case kOhplS9_PRELOAD: return PreloadOp(io, sIn);
 	case kOhplS9_HIDE_CROSSHAIR: return SomaUserConfig() && SomaUserConfig()->GetBool("Debug", "HideCrosshair", false);
 	case kOhplS9_UPDATES_PER_SEC: return gpSomaBase->mpEngine->GetUpdatesPerSec();
@@ -605,59 +633,6 @@ void cSomaLuxUpdater::OnDraw(float afFrameTime)
 	if (cSomaLuxGame::Get() && gpSomaBase->ScriptsHeld() == false)
 		cSomaLuxGame::Get()->Draw(afFrameTime);
 	SomaDrawImGuis();
-}
-
-static void PauseSoundInstances(tFlag alTypes, bool abX)
-{
-	for (cSomaSoundInstance *p : cSomaSoundEvents::Get()->GetInstances())
-		if (p->GetType() & alTypes)
-			p->SetPaused(abX);
-}
-
-// cLuxMap::PauseSoundsAndMusic 0xb19280 / ResumeSoundsAndMusic 0xb147a0 (Rebirth)
-
-void SomaSetGamePaused(bool abX, bool abMusic, bool abSounds, bool abAmbience, tFlag alTypes)
-{
-	OhplGs3Op vOps[kOhplGs3OpCapacity];
-	size_t lNum = ohpl_gs3_set_paused(&gPauseState, gpSomaBase->mbScriptGamePaused, abX, abMusic, abSounds, abAmbience, alTypes, vOps);
-	cSound *pSound = gpSomaBase->mpEngine->GetSound();
-	for (size_t i = 0; i < lNum; ++i)
-	{
-		switch (vOps[i].mlCode)
-		{
-		case kOhplGs3OpSetScriptPaused:
-			gpSomaBase->mbScriptGamePaused = vOps[i].mlArg != 0;
-			break;
-		case kOhplGs3OpClearUpdateWhenPaused:
-			ohpl_s9_uwp_clear();
-			break;
-		case kOhplGs3OpWorldActive:
-			if (cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent())
-				pMap->GetWorld()->SetActive(pMap->mbActive && vOps[i].mlArg != 0);
-			break;
-		case kOhplGs3OpMusicResume:
-			pSound->GetMusicHandler()->Resume();
-			break;
-		case kOhplGs3OpMusicPause:
-			pSound->GetMusicHandler()->Pause();
-			break;
-		case kOhplGs3OpSoundsResumeAll:
-			pSound->GetSoundHandler()->ResumeAll(eSoundEntryType_All);
-			PauseSoundInstances(eSoundEntryType_All, false);
-			break;
-		case kOhplGs3OpSoundsPause:
-			pSound->GetSoundHandler()->PauseAll(vOps[i].mlArg);
-			PauseSoundInstances(vOps[i].mlArg, true);
-			break;
-		case kOhplGs3OpSoundscapePaused:
-			cSomaSoundscape::Get()->SetPaused(vOps[i].mlArg != 0);
-			break;
-		case kOhplGs3OpReapplyVoicePauses:
-			if (cSomaLuxVoiceHandler::Get())
-				cSomaLuxVoiceHandler::Get()->ReapplyPauses();
-			break;
-		}
-	}
 }
 
 void cSomaLuxUpdater::OnQuit() { gpSomaBase->mpEngine->Exit(); }
@@ -686,7 +661,7 @@ void cSomaLuxUpdater::Update(float afTimeStep)
 		sPendingTransfer.assign((const char *)pending.transfer, pending.transfer_n);
 		if (ohpl_s9_take_new_game())
 		{
-			SomaSetGamePaused(false);
+			ohpl_slx_set_game_paused(false);
 			gpSomaBase->GetVisitedMaps().clear();
 			SomaDeserializeGlobalVars("");
 			if (cSomaLuxVoiceHandler::Get())

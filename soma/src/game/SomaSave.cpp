@@ -1510,7 +1510,7 @@ bool cSomaSaveHandler::ApplyPendingState()
 	if (cSomaLuxVoiceHandler::Get())
 		cSomaLuxVoiceHandler::Get()->FadeTo(0, 0);
 	if (gbHoldAfterLoad)
-		SomaSetGamePaused(true);
+		ohpl_slx_set_game_paused(true);
 	else
 		RunLoadCallback();
 	return true;
@@ -1562,7 +1562,7 @@ void cSomaSaveHandler::RegisterNatives(asIScriptEngine *e)
 	});
 	SOMA_METHOD(e, T, "void StartLoadedGame()", +[](void *) {
 		if (gbHoldAfterLoad)
-			SomaSetGamePaused(false);
+			ohpl_slx_set_game_paused(false);
 		gbHoldAfterLoad = false;
 		RunLoadCallback();
 	});

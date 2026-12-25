@@ -1,7 +1,7 @@
 //! C ABI for the Lux game layer, mirrored in `soma/src/game/RustSomaLux.h`.
 
 use super::game::{self};
-use super::pause::{self, Op, Pause};
+use super::pause::{self, Pause};
 use super::player::{Fade, MoveSpeeds, MoveVec};
 use super::scriptable;
 use super::transfer::{self, AfterLoad, Body, Rel, Restore};
@@ -196,57 +196,6 @@ pub extern "C" fn ohpl_gs3_restore_prop(found: bool, bodies_match: bool, is_stat
 }
 
 // pause
-
-#[repr(C)]
-pub struct OpOut {
-    pub code: i32,
-    pub arg: u32,
-}
-
-pub const OP_CAPACITY: usize = 12;
-
-/// Writes at most `OP_CAPACITY` ops to `ops` in replay order and returns their number.
-///
-/// # Safety
-/// `st` is exclusively borrowed; `ops` is writable for `OP_CAPACITY` entries.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs3_set_paused(
-    st: *mut Pause,
-    script_paused: bool,
-    pause: bool,
-    music: bool,
-    sounds: bool,
-    ambience: bool,
-    types: u32,
-    ops: *mut OpOut,
-) -> usize {
-    // SAFETY: caller contract.
-    let list = pause::set_paused(
-        unsafe { rw(st) },
-        script_paused,
-        pause,
-        music,
-        sounds,
-        ambience,
-        types,
-    );
-    for (i, op) in list.iter().take(OP_CAPACITY).enumerate() {
-        let (code, arg) = match *op {
-            Op::SetScriptPaused(b) => (0, u32::from(b)),
-            Op::ClearUpdateWhenPaused => (1, 0),
-            Op::WorldActive(b) => (2, u32::from(b)),
-            Op::MusicResume => (3, 0),
-            Op::MusicPause => (4, 0),
-            Op::SoundsResumeAll => (5, 0),
-            Op::SoundsPause(t) => (6, t),
-            Op::SoundscapePaused(b) => (7, u32::from(b)),
-            Op::ReapplyVoicePauses => (8, 0),
-        };
-        // SAFETY: at most `OP_CAPACITY` entries are written.
-        unsafe { wr(ops.add(i), OpOut { code, arg }) };
-    }
-    list.len().min(OP_CAPACITY)
-}
 
 /// # Safety
 /// `st` is exclusively borrowed.

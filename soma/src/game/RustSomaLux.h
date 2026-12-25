@@ -33,20 +33,6 @@ struct OhplGs3Arrival
 	bool mbCrouching;
 };
 
-struct OhplGs3Op
-{
-	int mlCode;
-	uint32_t mlArg;
-};
-
-// OhplGs3Op codes
-enum
-{
-	kOhplGs3OpSetScriptPaused, kOhplGs3OpClearUpdateWhenPaused, kOhplGs3OpWorldActive, kOhplGs3OpMusicResume, kOhplGs3OpMusicPause,
-	kOhplGs3OpSoundsResumeAll, kOhplGs3OpSoundsPause, kOhplGs3OpSoundscapePaused, kOhplGs3OpReapplyVoicePauses,
-};
-enum { kOhplGs3OpCapacity = 12 };
-
 extern "C" {
 	// scriptable
 	uint64_t ohpl_gs3_hash64(const unsigned char *s, size_t n);
@@ -64,8 +50,6 @@ extern "C" {
 	int ohpl_gs3_restore_prop(bool found, bool bodies_match, bool is_static);
 
 	// pause
-	size_t ohpl_gs3_set_paused(OhplGs3Pause *st, bool script_paused, bool pause, bool music, bool sounds, bool ambience, uint32_t types,
-							   OhplGs3Op *ops);
 	void ohpl_gs3_tick_saving(OhplGs3Pause *st, float dt);
 	uint32_t ohpl_gs3_frame_plan(bool has_game, bool has_map, bool map_active, bool uses_real_player, bool paused);
 	uint32_t ohpl_gs3_post_plan(bool updated, bool scripts_held, bool paused, bool has_game, bool has_map, bool map_active);

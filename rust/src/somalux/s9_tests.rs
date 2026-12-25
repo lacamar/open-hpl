@@ -296,3 +296,84 @@ fn preload_steps_per_frame_then_hands_out_or_discards() {
     assert!(!unsafe { ohpl_slx_preload_claim(b"b".as_ptr(), 1) });
     assert_eq!(req(|r| (r.preload_map.len(), r.throttle.prio)), (0, 2));
 }
+
+#[derive(Default)]
+struct PauseHost {
+    script_paused: std::cell::Cell<bool>,
+    seen: RefCell<Vec<(i32, i32, usize)>>,
+}
+
+impl Ops for PauseHost {
+    fn go(&self, code: u32, io: Io) -> (i32, Io) {
+        if code == op::SCRIPT_PAUSED {
+            return (self.script_paused.get().into(), io);
+        }
+        assert_eq!(code, op::PAUSE_OP);
+        if io.i[0] == 0 {
+            self.script_paused.set(io.i[1] != 0);
+        }
+        let listed = req(|r| r.update_when_paused.len());
+        self.seen.borrow_mut().push((io.i[0], io.i[1], listed));
+        (0, io)
+    }
+}
+
+#[test]
+fn game_pause_replays_each_group_and_resume_clears_the_list_after_the_script_flag() {
+    const SCRIPT: i32 = 0;
+    const WORLD: i32 = 1;
+    const MUSIC_RESUME: i32 = 2;
+    const MUSIC_PAUSE: i32 = 3;
+    const SOUNDS_RESUME: i32 = 4;
+    const SOUNDS_PAUSE: i32 = 5;
+    const SOUNDSCAPE: i32 = 6;
+    const VOICES: i32 = 7;
+    let resumed = [
+        (SCRIPT, 0, 1),
+        (WORLD, 1, 0),
+        (MUSIC_RESUME, 0, 0),
+        (SOUNDS_RESUME, -1, 0),
+        (SOUNDSCAPE, 0, 0),
+        (VOICES, 0, 0),
+    ];
+    let music = (MUSIC_PAUSE, 0, 1);
+    let sounds = (SOUNDS_PAUSE, 6, 1);
+    let scape_off = (SOUNDSCAPE, 0, 1);
+    let scape_on = (SOUNDSCAPE, 1, 1);
+    let host = std::rc::Rc::new(PauseHost::default());
+    let list_mesh = || req(|r| r.update_when_paused = vec![0x10]);
+
+    list_mesh();
+    set_game_paused(&*host, false, true, true, true, 6);
+    assert!(host.seen.take().is_empty());
+    assert_eq!(req(|r| r.update_when_paused.len()), 1);
+
+    for (m, s, a, groups) in [
+        (false, false, false, vec![]),
+        (false, false, true, vec![scape_on]),
+        (false, true, false, vec![sounds, scape_off]),
+        (false, true, true, vec![sounds]),
+        (true, false, false, vec![music]),
+        (true, false, true, vec![music, scape_on]),
+        (true, true, false, vec![music, sounds, scape_off]),
+        (true, true, true, vec![music, sounds]),
+    ] {
+        list_mesh();
+        set_game_paused(&*host, true, m, s, a, 6);
+        let flags = vec![(SCRIPT, 1, 1), (WORLD, 0, 1)];
+        assert_eq!(host.seen.take(), [flags, groups].concat(), "{m} {s} {a}");
+        set_game_paused(&*host, false, m, s, a, 6);
+        assert_eq!(host.seen.take(), resumed, "{m} {s} {a}");
+    }
+
+    use super::super::s5c_game::TEST_OPS;
+    TEST_OPS.with(|t| *t.borrow_mut() = Some(host.clone()));
+    list_mesh();
+    ohpl_slx_set_game_paused(true);
+    let all = (SOUNDS_PAUSE, -1, 1);
+    let want = [(SCRIPT, 1, 1), (WORLD, 0, 1), music, all];
+    assert_eq!(host.seen.take(), want);
+    ohpl_slx_set_game_paused(false);
+    assert_eq!(host.seen.take(), resumed);
+    TEST_OPS.with(|t| *t.borrow_mut() = None);
+}

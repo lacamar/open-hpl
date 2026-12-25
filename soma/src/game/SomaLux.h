@@ -137,7 +137,6 @@ void SomaRequestMapChange(const tString &asMap, const tString &asStart);
 tString SomaPreloadMap();
 void SomaSetPreloadMap(const tString &asMap);
 cWorld *SomaTakePreloadedWorld(const tString &asMap, tString *apLoadReport = NULL);
-void SomaSetGamePaused(bool abX, bool abMusic = true, bool abSounds = true, bool abAmbience = true, tFlag alTypes = eSoundEntryType_All);
 bool SomaRunGlobalFunc(const tString &asObject, const tString &asClass, const tString &asFunc);
 float SomaStartYaw(const cMatrixf &a_mtxArea);
 float SomaLightLevelAtPos(const cVector3f &p, iLight *pSkip, float fAdd);

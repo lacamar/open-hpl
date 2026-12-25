@@ -6,7 +6,10 @@ use super::dissolve::{self, Dissolve};
 use super::s5_input_ffi::Io;
 use super::s5c_game::{Ops, with_ops};
 use super::transfer::{self, Take, Taken};
-use super::{pause::Pause, transfer::Preload};
+use super::{
+    pause::{self, Op as Step, Pause},
+    transfer::Preload,
+};
 use crate::somascript::s2_as::{Engine, Frame, Soma};
 use crate::somascript::s2_host;
 use crate::string;
@@ -20,7 +23,7 @@ pub mod op {
     pub const INIT_CONFIG: u32 = 103;
     pub const EXIT: u32 = 104;
     pub const SCRIPT_PAUSED: u32 = 105;
-    pub const SET_PAUSED: u32 = 106;
+    pub const PAUSE_OP: u32 = 106;
     pub const PRELOAD: u32 = 107;
     pub const HIDE_CROSSHAIR: u32 = 108;
     pub const UPDATES_PER_SEC: u32 = 109;
@@ -296,6 +299,8 @@ fn request_map_change(map: &[u8], start: &[u8]) {
     });
 }
 
+const ALL_SOUND_TYPES: u32 = u32::MAX;
+
 struct Cell<T>(UnsafeCell<T>);
 // SAFETY: only the main thread touches these.
 unsafe impl<T> Sync for Cell<T> {}
@@ -377,10 +382,37 @@ fn request_new_game(map: &[u8], start: &[u8]) {
     req(|r| r.new_game = true);
 }
 
-fn set_paused(o: &dyn Ops, b: bool, m: bool, s: bool, a: bool) {
-    let mut io = Io::new();
-    io.i = [i32::from(b), i32::from(m), i32::from(s), i32::from(a)];
-    let _ = o.go(op::SET_PAUSED, io);
+fn set_game_paused(o: &dyn Ops, on: bool, music: bool, sounds: bool, ambience: bool, types: u32) {
+    let script_paused = o.go(op::SCRIPT_PAUSED, Io::new()).0 != 0;
+    let state = PAUSE.0.get();
+    let steps = pause::set_paused(
+        unsafe { &mut *state },
+        script_paused,
+        on,
+        music,
+        sounds,
+        ambience,
+        types,
+    );
+    for step in steps {
+        let (code, arg) = match step {
+            Step::ClearUpdateWhenPaused => {
+                req(|r| r.update_when_paused.clear());
+                continue;
+            }
+            Step::SetScriptPaused(b) => (0, b.into()),
+            Step::WorldActive(b) => (1, b.into()),
+            Step::MusicResume => (2, 0),
+            Step::MusicPause => (3, 0),
+            Step::SoundsResumeAll => (4, ALL_SOUND_TYPES),
+            Step::SoundsPause(t) => (5, t),
+            Step::SoundscapePaused(b) => (6, b.into()),
+            Step::ReapplyVoicePauses => (7, 0),
+        };
+        let mut io = Io::new();
+        io.i[..2].copy_from_slice(&[code, arg as i32]);
+        o.go(op::PAUSE_OP, io);
+    }
 }
 
 fn with_o<R>(f: impl FnOnce(&dyn Ops) -> R) -> Option<R> {
@@ -452,25 +484,19 @@ pub fn register(e: Engine) {
         s.func(
             "void cLux_SetGamePaused(bool abX, bool abPauseMusic, bool abPauseSounds, bool abPauseAmbience, eSoundEntryType aPauseSoundTypes = eSoundEntryType_All)",
             |f| {
-                with_o(|o| {
-                    let mut io = Io::new();
-                    io.i = [f.arg::<u8>(0).into(), f.arg::<u8>(1).into(), f.arg::<u8>(2).into(), f.arg::<u8>(3).into()];
-                    io.p[1] = f.arg::<u32>(4) as usize as *mut c_void;
-                    io.f[0] = 1.0;
-                    o.go(op::SET_PAUSED, io)
-                });
+                with_o(|o| set_game_paused(o, f.arg(0), f.arg(1), f.arg(2), f.arg(3), f.arg(4)));
             },
         );
     } else if rebirth {
         s.func(
             "void cLux_SetGamePaused(bool abX, bool abPauseMusic, bool abPauseSounds, bool abPauseAmbience)",
             |f| {
-                with_o(|o| set_paused(o, f.arg(0), f.arg(1), f.arg(2), f.arg(3)));
+                with_o(|o| set_game_paused(o, f.arg(0), f.arg(1), f.arg(2), f.arg(3), ALL_SOUND_TYPES));
             },
         );
     } else {
         s.func("void cLux_SetGamePaused(bool abX)", |f| {
-            with_o(|o| set_paused(o, f.arg(0), true, true, true));
+            with_o(|o| set_game_paused(o, f.arg(0), true, true, true, ALL_SOUND_TYPES));
         });
     }
     s.func(
@@ -498,7 +524,7 @@ pub fn register(e: Engine) {
     s.func("void cLux_DisableSaving(float afDuration)", |f| {
         // SAFETY: main-thread static, no other reference is live.
         let st = unsafe { &mut *PAUSE.0.get() };
-        super::pause::disable_saving(st, f.arg(0));
+        pause::disable_saving(st, f.arg(0));
     });
     s.func("void cLux_EnableSaving()", |_| {
         // SAFETY: as above.
@@ -980,6 +1006,11 @@ pub unsafe extern "C" fn ohpl_slx_take_preloaded(map: *const u8, n: usize) -> *m
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn ohpl_slx_set_game_paused(pause: bool) {
+    with_o(|o| set_game_paused(o, pause, true, true, true, ALL_SOUND_TYPES));
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn ohpl_s9_pause_state() -> *mut Pause {
     PAUSE.0.get()
 }
@@ -1086,11 +1117,6 @@ pub unsafe extern "C" fn ohpl_s9_preload_map(n: *mut usize) -> *const u8 {
         unsafe { n.write(r.preload_map.len()) };
         r.preload_map.as_ptr()
     })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_s9_uwp_clear() {
-    req(|r| r.update_when_paused.clear());
 }
 
 /// # Safety
