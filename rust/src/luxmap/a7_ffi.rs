@@ -669,33 +669,6 @@ pub unsafe extern "C" fn ohpl_a7_area_pod_len(a: *const A7Area) -> usize {
     unsafe { (*a).pod.block_size() }
 }
 
-/// `AttachToBody` success: stores the offset in the base block.
-///
-/// # Safety
-/// `a` live; vectors readable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_attach(
-    a: *mut A7Area,
-    body: *const Vector3f,
-    parent: *const Vector3f,
-) {
-    // SAFETY: caller contract.
-    unsafe { (*a).attach(*body, *parent) };
-}
-
-/// # Safety
-/// `a` live; vectors readable; `out` writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_follow(
-    a: *mut A7Area,
-    parent: *const Vector3f,
-    body: *const Vector3f,
-    out: *mut Vector3f,
-) {
-    // SAFETY: caller contract.
-    unsafe { *out = (*a).follow(*parent, *body) };
-}
-
 /// # Safety
 /// `a` live.
 #[unsafe(no_mangle)]

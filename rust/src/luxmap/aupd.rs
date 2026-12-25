@@ -195,6 +195,7 @@ pub unsafe fn update(a: *mut A7Area, shell: usize, ctx: *mut Ctx, step: f32) {
         Pod::Examine(_) => {
             tick(a, step, 0.0);
         }
+        Pod::Script(_) => unsafe { super::abody::follow_parent(a) },
         _ => {}
     }
 }

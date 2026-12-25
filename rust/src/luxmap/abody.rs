@@ -2,8 +2,8 @@
 
 use super::a7_area::{self as k, A7Area, Base};
 use super::a7_ffi::Ctx;
-use super::aupd::{aop, host};
-use super::mhost::{A, S};
+use super::aupd::{aop, body_at, host};
+use super::mhost::{A, S, op};
 use crate::types::{Matrixf, Vector3f};
 use std::ffi::c_void;
 
@@ -13,7 +13,9 @@ pub const LOAD_VARS: i32 = 2;
 pub const ADD: i32 = 3;
 pub const SETUP: i32 = 4;
 pub const DESTROY: i32 = 5;
+pub const MOVE: i32 = 6;
 pub const ROPE_TYPE: i32 = -1;
+const ENTITY_PROP: i32 = 0;
 
 fn area_op(sub: i32, f: impl FnOnce(&mut A)) -> A {
     host(aop::AREA, |a| {
@@ -149,4 +151,78 @@ pub unsafe extern "C" fn ohpl_a7_area_open(m: *mut Ctx, area_type: i32) -> Open 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_a7_area_close(m: *mut Ctx, a: *mut A7Area, shell: *mut c_void) {
     unsafe { close(m, a, shell as usize) };
+}
+
+fn prop_body(entity: usize, index: i32) -> usize {
+    if entity == 0 || host(op::ENT_KIND, |x| x.p[0] = entity).i[0] != ENTITY_PROP {
+        return 0;
+    }
+    let count = host(op::COLLIDER, |x| x.p[0] = entity).i[0];
+    if !(0..count).contains(&index) {
+        return 0;
+    }
+    host(op::COLLIDER, |x| {
+        x.p[0] = entity;
+        x.i[..2].copy_from_slice(&[1, index]);
+    })
+    .r
+}
+
+pub unsafe fn attach_to_body(a: *mut A7Area, ctx: *mut Ctx, prop: &[u8], index: i32) {
+    let entity = unsafe { (*ctx).map.find_name(prop) };
+    let parent = prop_body(entity, index);
+    let s = unsafe { &mut *a };
+    s.parent_body = parent;
+    if parent == 0 {
+        s.prop_name.clear();
+        return;
+    }
+    s.prop_name = prop.to_vec();
+    s.base.body_id = index;
+    s.attach(
+        body_at(s.body).world_position(),
+        body_at(parent).world_position(),
+    );
+}
+
+pub unsafe fn attach_entity(entity: usize, prop: &[u8], index: i32) {
+    let r = host(aop::DUMP_AREA, |x| x.p[0] = entity);
+    unsafe { attach_to_body(r.p[2] as *mut A7Area, r.p[3] as *mut Ctx, prop, index) };
+}
+
+pub unsafe fn follow_parent(a: *mut A7Area) {
+    let s = unsafe { &*a };
+    if s.parent_body == 0 {
+        return;
+    }
+    let step = s.follow(
+        body_at(s.parent_body).world_position(),
+        body_at(s.body).world_position(),
+    );
+    let body = s.body;
+    area_op(MOVE, |x| {
+        x.p[1] = body;
+        x.f[..3].copy_from_slice(&[step.x, step.y, step.z]);
+    });
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_a7_area_reattach(a: *mut A7Area, ctx: *mut Ctx) {
+    let s = unsafe { &*a };
+    if s.prop_name.is_empty() {
+        return;
+    }
+    let (prop, index, offset) = (s.prop_name.clone(), s.base.body_id, s.base.rel_offset);
+    unsafe {
+        attach_to_body(a, ctx, &prop, index);
+        (*a).base.rel_offset = offset;
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_a7_area_set_active(a: *mut A7Area, active: bool) {
+    let body = unsafe { (*a).body };
+    if body != 0 {
+        body_at(body).ent().set_active(active);
+    }
 }

@@ -149,6 +149,7 @@ fn sticky_save_round_trip() {
     let mut a = area(T_STICKY);
     a.init(b"s", &v);
     a.strs[st::ATTACH_FUNCTION] = b"OnAttach".to_vec();
+    a.prop_name = b"crate".to_vec();
     if let Pod::Sticky(s) = &mut a.pod {
         s.attached_body = 0x1000;
         s.pose_time = 3.0;
@@ -167,6 +168,7 @@ fn sticky_save_round_trip() {
     assert_eq!(s.last_attached, s.attached_body);
     assert!(s.attached_body_gravity);
     assert_eq!(b.strs[st::ATTACH_FUNCTION], b"OnAttach");
+    assert_eq!(b.prop_name, b"crate");
 }
 
 #[test]

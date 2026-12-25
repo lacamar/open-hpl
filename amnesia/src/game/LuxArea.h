@@ -66,11 +66,6 @@ public:
 	//Actions
 	void GiveDamage(float afAmount, int alStrength){}
 
-	//////////////////////
-	//Properties
-	void AttachToBody( const tString& asPropName, int alBodyId);
-	void DetachBody();
-
 	eLuxAreaType GetAreaType(){ return mAreaType;}
 
 	iPhysicsBody* GetBody() { return mpBody;}
@@ -79,7 +74,7 @@ public:
 	int GetBodyNum(){ return 1; }
 	iPhysicsBody* GetBody(int alIdx){ return mpBody;}
 
-	virtual iEntity3D* GetAttachEntity();
+	iEntity3D* GetAttachEntity(){ return mpBody;}
 
 	//////////////////////
 	//Save data stuff
@@ -88,8 +83,7 @@ public:
 	virtual void SetupSaveData(iLuxEntity_SaveData *apSaveData);
 protected:
 	virtual void SetupAfterLoad(cWorld *apWorld){}
-	void OnSetActive(bool abX);
-	void OnUpdate(float afTimeStep);
+	void OnSetActive(bool abX){ ohpl_a7_area_set_active(mpA7Area, abX);}
 
 	template<class T> T& Pod(){ return *static_cast<T*>(mA7.pod); }
 
@@ -102,9 +96,7 @@ protected:
 	cVector3f &mvSize;
 	cMatrixf &m_mtxTransform;
 
-	iPhysicsBody *mpParentBody;
 	cVector3f &mvRelativeOffset;
-	tString msPropName;
 	int &mlBodyId;
 };
 

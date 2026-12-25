@@ -341,7 +341,7 @@ sf!(AttachAreaToProp(area: S, prop: S, body_idx: i32) {
         error(&format!("WARNING: AttachAreaToProp Area Not Found:'{}'\n", lossy(area.0)));
         return;
     };
-    call(ops::AREA_ATTACH_TO_BODY, &[a.a(), s(prop.0), Arg::i(body_idx)]);
+    unsafe { crate::luxmap::abody::attach_entity(a.0 as usize, prop.0, body_idx) };
 });
 
 sf!(AttachPropToBone(

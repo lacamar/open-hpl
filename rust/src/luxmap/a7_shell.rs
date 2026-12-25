@@ -366,6 +366,10 @@ impl A7Area {
         // SAFETY: caller contract; the mirrors are gcc-checked in `luxsave::layout_ar`.
         unsafe {
             let pod = self.pod;
+            if !matches!(pod, Pod::Rope(_)) {
+                let d = &mut *data.cast::<lay::iLuxArea_SaveData>();
+                write_str(&mut d.msPropName, &self.prop_name);
+            }
             match &pod {
                 Pod::Liquid(s) => {
                     let d = &mut *data.cast::<lay::cLuxArea_Liquid_SaveData>();
@@ -488,6 +492,10 @@ impl A7Area {
     pub unsafe fn load(&mut self, data: *const u8, v: &V) {
         // SAFETY: caller contract; the mirrors are gcc-checked in `luxsave::layout_ar`.
         unsafe {
+            if !matches!(self.pod, Pod::Rope(_)) {
+                let d = &*data.cast::<lay::iLuxArea_SaveData>();
+                self.prop_name = read_str(&d.msPropName);
+            }
             match &mut self.pod {
                 Pod::Liquid(s) => {
                     let d = &*data.cast::<lay::cLuxArea_Liquid_SaveData>();

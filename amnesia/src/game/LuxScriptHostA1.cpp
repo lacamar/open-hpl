@@ -231,7 +231,6 @@ enum OhplA1Op
 	PROP_ROTATE,
 	PROP_ADD_ATTACH,
 	PROP_DESTROY_ATTACHED,
-	AREA_ATTACH_TO_BODY,
 	ENT_BONE,
 	PROP_SET_PARENT_BONE,
 	PROP_DETACH_BONE,
@@ -449,7 +448,6 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case JOINT_BREAK: static_cast<iPhysicsJoint*>(const_cast<void*>(a[0].p))->Break(); break;
 	case AREA_MATRIX: r->p = &Area(a[0])->GetBody()->GetWorldMatrix(); break;
 	case AREA_POSITION: r->SetF(Comp(Area(a[0])->GetPosition(), a[1].I())); break;
-	case AREA_ATTACH_TO_BODY: Area(a[0])->AttachToBody(OhplA1Str(a[1]), a[2].I()); break;
 	case STICKY_ALLOW: ohpl_a7_sticky_allow(true, a[0].B()); break;
 	case STICKY_ATTACH_BODY: static_cast<cLuxAreaRs*>(Ent(a[0]))->StickyAttach(Body(a[1])); break;
 	case STICKY_DETACH: static_cast<cLuxAreaRs*>(Ent(a[0]))->StickyDetach(); break;

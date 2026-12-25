@@ -135,8 +135,8 @@ extern "C" {
 	void ohpl_a7_area_close(OhplA7Ctx *m, OhplA7Area *a, void *shell);
 	void ohpl_a7_area_loader_load(void *loader, void *world, int areaType, const char *name, size_t n, int id, bool active, const void *size, const void *mtx);
 	size_t ohpl_a7_area_pod_len(const OhplA7Area *a);
-	void ohpl_a7_area_attach(OhplA7Area *a, const OhplGa5Vec3 *body, const OhplGa5Vec3 *parent);
-	void ohpl_a7_area_follow(OhplA7Area *a, const OhplGa5Vec3 *parent, const OhplGa5Vec3 *body, OhplGa5Vec3 *out);
+	void ohpl_a7_area_reattach(OhplA7Area *a, OhplA7Ctx *ctx);
+	void ohpl_a7_area_set_active(OhplA7Area *a, bool active);
 	bool ohpl_a7_area_can_interact(OhplA7Area *a, bool has_callback);
 	bool ohpl_a7_area_on_interact(OhplA7Area *a, bool has_callback);
 	int ohpl_a7_area_crosshair(OhplA7Area *a, bool has_callback, int custom, const int (*tbl)[4]);

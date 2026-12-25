@@ -43,89 +43,11 @@ iLuxArea::iLuxArea(const tString &asName, int alID, cLuxMap *apMap, eLuxAreaType
 	mvRelativeOffset(*reinterpret_cast<cVector3f*>(&mA7.base->relOffset)),
 	mlBodyId(mA7.base->bodyId)
 {
-	mpParentBody = NULL;
 }
 
 iLuxArea::~iLuxArea()
 {
 	ohpl_a7_area_close(GetMap()->GetA7(), mpA7Area, this);
-}
-
-//-----------------------------------------------------------------------
-
-//////////////////////////////////////////////////////////////////////////
-// PUBLIC METHODS
-//////////////////////////////////////////////////////////////////////////
-
-//-----------------------------------------------------------------------
-
-iEntity3D* iLuxArea::GetAttachEntity()
-{
-	return mpBody;
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxArea::AttachToBody(const tString& asPropName, int alBodyId)
-{
-	iLuxEntity *apEntity = GetMap()->GetEntityByName(asPropName);
-	if(apEntity && apEntity->GetEntityType() == eLuxEntityType_Prop)
-	{
-		iLuxProp* pProp = static_cast<iLuxProp*>(apEntity);
-		if( pProp->GetBodyNum() > 0 )
-		{
-			iPhysicsBody* pPropBody = pProp->GetBody(alBodyId);
-			if(pPropBody)
-			{
-				msPropName = asPropName;
-				mlBodyId = alBodyId;
-				mpParentBody = pPropBody;
-				cVector3f vBodyPos = mpBody->GetWorldPosition();
-				cVector3f vParentPos = mpParentBody->GetWorldPosition();
-				ohpl_a7_area_attach(mpA7Area, reinterpret_cast<const OhplGa5Vec3*>(&vBodyPos), reinterpret_cast<const OhplGa5Vec3*>(&vParentPos));
-				return;
-			}
-		}
-	}
-
-	/////////////
-	// Failed
-	DetachBody();
-}
-
-void iLuxArea::DetachBody()
-{
-	msPropName = "";
-	mpParentBody = NULL;
-}
-
-//-----------------------------------------------------------------------
-
-
-//////////////////////////////////////////////////////////////////////////
-// PRIVATE METHODS
-//////////////////////////////////////////////////////////////////////////
-
-void iLuxArea::OnSetActive(bool abX)
-{	
-	///////////////
-	//Bodies
-	if(mpBody)
-		mpBody->SetActive(abX);
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxArea::OnUpdate(float afTimeStep)
-{
-	if(mpParentBody)
-	{
-		cVector3f vParentPos = mpParentBody->GetWorldPosition();
-		cVector3f vBodyPos = mpBody->GetWorldPosition();
-		cVector3f vMove;
-		ohpl_a7_area_follow(mpA7Area, reinterpret_cast<const OhplGa5Vec3*>(&vParentPos), reinterpret_cast<const OhplGa5Vec3*>(&vBodyPos), reinterpret_cast<OhplGa5Vec3*>(&vMove));
-		mpBody->StaticLinearMove(vMove);
-	}
 }
 
 //-----------------------------------------------------------------------
@@ -160,7 +82,6 @@ void iLuxArea::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyToVar(pData, m_mtxTransform);
 
 	kCopyToVar(pData, mvRelativeOffset);
-	kCopyToVar(pData, msPropName);
 	kCopyToVar(pData, mlBodyId);
 }
 
@@ -175,7 +96,6 @@ void iLuxArea::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 	kCopyFromVar(pData, m_mtxTransform);
 
 	kCopyFromVar(pData, mvRelativeOffset);
-	kCopyFromVar(pData, msPropName);
 	kCopyFromVar(pData, mlBodyId);
 
 	//////////////////////////////
@@ -202,14 +122,7 @@ void iLuxArea::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 void iLuxArea::SetupSaveData(iLuxEntity_SaveData *apSaveData)
 {
 	super_class::SetupSaveData(apSaveData);
-	iLuxArea_SaveData *pData = static_cast<iLuxArea_SaveData*>(apSaveData);
-
-	if(msPropName != "")
-	{
-		cVector3f vOffset = mvRelativeOffset;
-		AttachToBody(msPropName, mlBodyId);
-		mvRelativeOffset = vOffset;
-	}
+	ohpl_a7_area_reattach(mpA7Area, GetMap()->GetA7());
 }
 
 

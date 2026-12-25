@@ -72,6 +72,7 @@ struct OhplAreaHost
 		case 3: pArea->GetMap()->AddEntity(pArea); break;
 		case 4: pArea->SetupAfterLoad(pWorld); break;
 		case 5: pArea->GetMap()->GetPhysicsWorld()->DestroyBody((iPhysicsBody*)a->p[1]); break;
+		case 6: ((iPhysicsBody*)a->p[1])->StaticLinearMove(cVector3f(a->f[0], a->f[1], a->f[2])); break;
 		}
 	}
 	static void Op(int32_t alOp, OhplA13A *a)
@@ -237,6 +238,7 @@ struct OhplAreaHost
 			a->i[0] = (int32_t)pArea->GetAreaType();
 			a->p[1] = (uintptr_t)pArea;
 			a->p[2] = (uintptr_t)pArea->mpA7Area;
+			a->p[3] = (uintptr_t)pArea->GetMap()->GetA7();
 			break;
 		}
 		case 131:

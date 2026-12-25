@@ -1,8 +1,9 @@
-use super::a7_area::{A7Area, T_ROPE, T_SLIME, T_STICKY};
+use super::a7_area::{A7Area, T_EXAMINE, T_LADDER, T_ROPE, T_SCRIPT, T_SIGN, T_SLIME, T_STICKY};
 use super::a7_ffi::Ctx;
-use super::abody::{self, ADD, BODY, DESTROY, LOAD_VARS, NEW, Placement, ROPE_TYPE, SETUP};
-use super::aupd::aop;
-use super::mhost::{self, A};
+use super::abody::{self, ADD, BODY, DESTROY, LOAD_VARS, MOVE, NEW, Placement, ROPE_TYPE, SETUP};
+use super::aupd::{self, aop, body_at};
+use super::mhost::{self, A, op};
+use crate::engine_api::tests::fake_body;
 use crate::types::{Matrixf, Vector3f};
 use std::sync::Mutex;
 
@@ -10,6 +11,10 @@ type Call = (i32, i32, [usize; 3], [i32; 3], [f32; 3], Vec<u8>, [f32; 16]);
 
 static LOG: Mutex<Vec<Call>> = Mutex::new(Vec::new());
 static REPLY: Mutex<(usize, usize)> = Mutex::new((0, 0));
+static PARENT: Mutex<(i32, usize)> = Mutex::new((0, 0));
+
+const PROP: usize = 40;
+const BODY_COUNT: i32 = 3;
 
 unsafe extern "C" fn fake(o: i32, a: *mut A) {
     let a = unsafe { &mut *a };
@@ -20,8 +25,14 @@ unsafe extern "C" fn fake(o: i32, a: *mut A) {
         [a.f[0], a.f[1], a.f[2]],
     );
     LOG.lock().unwrap().push((o, a.i[0], p, i, f, s, a.m));
-    if (o, a.i[0]) == (aop::AREA, NEW) {
-        (a.r, a.p[1]) = *REPLY.lock().unwrap();
+    let (kind, parent) = *PARENT.lock().unwrap();
+    match (o, a.i[0]) {
+        (aop::AREA, NEW) => (a.r, a.p[1]) = *REPLY.lock().unwrap(),
+        (aop::DUMP_AREA, _) => (a.p[2], a.p[3]) = *REPLY.lock().unwrap(),
+        (op::ENT_KIND, _) => a.i[0] = kind,
+        (op::COLLIDER, 0) => a.i[0] = BODY_COUNT,
+        (op::COLLIDER, 1) => a.r = parent,
+        _ => {}
     }
 }
 
@@ -112,4 +123,128 @@ fn open_binds_the_type_and_slots_and_close_destroys_the_body() {
     assert_eq!(unsafe { (*rope.area).base.area_type }, T_ROPE);
     unsafe { abody::ohpl_a7_area_close(&raw mut ctx, rope.area, 5 as *mut _) };
     assert_eq!(ops().len(), 1);
+}
+
+fn v(x: f32, y: f32, z: f32) -> Vector3f {
+    Vector3f { x, y, z }
+}
+
+struct Scene {
+    a: Box<A7Area>,
+    ctx: Box<Ctx>,
+    parent: usize,
+    _g: std::sync::MutexGuard<'static, ()>,
+}
+
+fn scene(kind: i32) -> Scene {
+    let g = setup(0, 0);
+    let (body, parent) = (fake_body("area"), fake_body("crate"));
+    body_at(body).set_position(v(3.0, 1.0, 0.0));
+    body_at(parent).set_position(v(1.0, 0.0, 0.0));
+    *PARENT.lock().unwrap() = (0, parent);
+    let mut a = Box::new(A7Area::new(kind).unwrap());
+    a.body = body;
+    let mut ctx = Box::<Ctx>::default();
+    let prop = super::a7_map::Entity { p: PROP, typed: 0 };
+    ctx.map.add_entity(prop, b"Crate", 5, false, false, false);
+    Scene {
+        a,
+        ctx,
+        parent,
+        _g: g,
+    }
+}
+
+impl Scene {
+    fn attach(&mut self, prop: &[u8], index: i32) {
+        unsafe { abody::attach_to_body(&raw mut *self.a, &raw mut *self.ctx, prop, index) };
+    }
+
+    fn moves_after_update(&mut self) -> Vec<(usize, [f32; 3])> {
+        LOG.lock().unwrap().clear();
+        unsafe { aupd::update(&raw mut *self.a, 7, &raw mut *self.ctx, 0.0) };
+        let log = LOG.lock().unwrap();
+        let moves = log.iter().filter(|c| (c.0, c.1) == (aop::AREA, MOVE));
+        moves.map(|c| (c.2[1], c.4)).collect()
+    }
+}
+
+#[test]
+fn attached_script_area_follows_its_prop() {
+    let mut s = scene(T_SCRIPT);
+    s.attach(b"crate", 2);
+    assert_eq!(
+        (s.a.prop_name.as_slice(), s.a.base.body_id, s.a.parent_body),
+        (b"crate".as_slice(), 2, s.parent)
+    );
+    assert_eq!(s.a.base.rel_offset, v(2.0, 1.0, 0.0));
+    body_at(s.parent).set_position(v(5.0, 0.0, 2.0));
+    assert_eq!(s.moves_after_update(), [(s.a.body, [4.0, 0.0, 2.0])]);
+}
+
+#[test]
+fn area_types_with_their_own_update_do_not_follow() {
+    for kind in [T_SIGN, T_LADDER, T_EXAMINE, T_SLIME] {
+        let mut s = scene(kind);
+        s.attach(b"crate", 0);
+        assert_eq!(s.a.parent_body, s.parent);
+        assert!(s.moves_after_update().is_empty());
+    }
+}
+
+#[test]
+fn failed_attach_detaches_and_keeps_the_body_id() {
+    let cases = [
+        (b"gone".as_slice(), 0, 0),
+        (b"crate", 1, 0),
+        (b"crate", 0, BODY_COUNT),
+        (b"crate", 0, -1),
+    ];
+    for (prop, kind, index) in cases {
+        let mut s = scene(T_SCRIPT);
+        s.attach(b"crate", 1);
+        PARENT.lock().unwrap().0 = kind;
+        s.attach(prop, index);
+        assert_eq!(
+            (s.a.prop_name.len(), s.a.parent_body, s.a.base.body_id),
+            (0, 0, 1)
+        );
+        assert!(s.moves_after_update().is_empty());
+    }
+}
+
+#[test]
+fn script_attach_resolves_the_area_block_and_map() {
+    let mut s = scene(T_SCRIPT);
+    *REPLY.lock().unwrap() = (&raw mut *s.a as usize, &raw mut *s.ctx as usize);
+    unsafe { abody::attach_entity(9, b"crate", 0) };
+    assert_eq!(s.a.parent_body, s.parent);
+    let log = LOG.lock().unwrap();
+    assert_eq!((log[0].0, log[0].2[0]), (aop::DUMP_AREA, 9));
+}
+
+#[test]
+fn reattach_after_load_keeps_the_saved_offset() {
+    let mut s = scene(T_SCRIPT);
+    s.a.base.rel_offset = v(0.5, 0.25, 0.0);
+    unsafe { abody::ohpl_a7_area_reattach(&raw mut *s.a, &raw mut *s.ctx) };
+    assert!(ops().is_empty());
+    s.a.prop_name = b"crate".to_vec();
+    s.a.base.body_id = 2;
+    unsafe { abody::ohpl_a7_area_reattach(&raw mut *s.a, &raw mut *s.ctx) };
+    assert_eq!(
+        (s.a.parent_body, s.a.base.rel_offset, s.a.base.body_id),
+        (s.parent, v(0.5, 0.25, 0.0), 2)
+    );
+}
+
+#[test]
+fn set_active_reaches_the_area_body() {
+    let mut s = scene(T_SCRIPT);
+    unsafe { abody::ohpl_a7_area_set_active(&raw mut *s.a, false) };
+    assert!(!body_at(s.a.body).active());
+    unsafe { abody::ohpl_a7_area_set_active(&raw mut *s.a, true) };
+    assert!(body_at(s.a.body).active());
+    s.a.body = 0;
+    unsafe { abody::ohpl_a7_area_set_active(&raw mut *s.a, true) };
 }
