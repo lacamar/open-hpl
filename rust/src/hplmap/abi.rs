@@ -257,14 +257,14 @@ fn opt(node: Option<Node>) -> Node {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LogKind {
+pub(crate) enum LogKind {
     Log,
     Warning,
     Error,
 }
 
 #[cfg(not(test))]
-fn engine_log(kind: LogKind, msg: &[u8]) {
+pub(crate) fn engine_log(kind: LogKind, msg: &[u8]) {
     unsafe extern "C" {
         #[link_name = "_ZN3hpl3LogEPKcz"]
         fn hpl_log(fmt: *const c_char, ...);
@@ -289,8 +289,13 @@ thread_local! {
 }
 
 #[cfg(test)]
-fn engine_log(kind: LogKind, msg: &[u8]) {
+pub(crate) fn engine_log(kind: LogKind, msg: &[u8]) {
     ENGINE_LOG.with_borrow_mut(|log| log.push((kind, msg.to_vec())));
+}
+
+#[cfg(test)]
+pub(crate) fn engine_log_taken() -> Vec<(LogKind, Vec<u8>)> {
+    ENGINE_LOG.take()
 }
 
 #[cfg(not(test))]
@@ -928,10 +933,6 @@ mod tests {
         b.world = world;
         b.cube_map = Some(cube_map);
         b
-    }
-
-    fn engine_log_taken() -> Vec<(LogKind, Vec<u8>)> {
-        ENGINE_LOG.take()
     }
 
     #[test]

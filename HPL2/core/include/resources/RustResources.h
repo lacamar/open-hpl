@@ -49,8 +49,6 @@ extern "C" {
 	size_t ohpl_loaders_len(const OhplLoaderTable*);
 	void* ohpl_loaders_at(const OhplLoaderTable*, size_t i);
 
-	void ohpl_resmeta_init(OhplResMeta*, unsigned int prio, unsigned long now);
-	void ohpl_resmeta_inc_user(OhplResMeta*, unsigned long now);
 	void ohpl_resmeta_dec_user(OhplResMeta*);
 }
 

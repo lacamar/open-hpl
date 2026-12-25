@@ -14,6 +14,7 @@
 #include "math/MathTypes.h"
 #include "system/String.h"
 #include "resources/Resources.h"
+#include "resources/ResourceBase.h"
 #include "resources/XmlDocument.h"
 #include "graphics/Color.h"
 
@@ -219,6 +220,69 @@ static void TestResourceVars()
 	CHECK(copy.GetUserVariable("u") == NULL);
 }
 
+class cTestResource : public iResourceBase
+{
+public:
+	cTestResource(const tString& asName, const tWString& asFullPath, unsigned long alPrio) : iResourceBase(asName, asFullPath, alPrio) {}
+	bool Reload() override { return false; }
+	void Unload() override {}
+	void Destroy() override {}
+};
+
+static tString gsLogged;
+
+static void CaptureLog(eLogOutputType, const char* apMessage)
+{
+	gsLogged += apMessage;
+}
+
+static tString DestroyedLog(const tString& asName, bool abGlobal, bool abOwn)
+{
+	gsLogged.clear();
+	iResourceBase::SetLogCreateAndDelete(abGlobal);
+	iResourceBase *pResource = new cTestResource(asName, _W(""), 0);
+	pResource->SetLogDestruction(abOwn);
+	delete pResource;
+	iResourceBase::SetLogCreateAndDelete(false);
+	return gsLogged;
+}
+
+static void TestResourceBase()
+{
+	const tString sLongName = "textures/a_name_beyond_the_small_string.dds";
+	const tWString sLongPath = _W("/games/a path beyond the small string/\u00e6.dds");
+
+	unsigned long lBefore = (unsigned long)time(NULL);
+	cTestResource resource(sLongName, sLongPath, 7);
+	CHECK_EQ_STR(resource.GetName(), sLongName);
+	CHECK(resource.GetFullPath() == sLongPath);
+	CHECK(resource.GetPrio() == 7);
+	CHECK(resource.GetHandle() == 0);
+	CHECK(resource.GetSize() == 0);
+	CHECK(resource.GetTime() >= lBefore);
+	CHECK(!resource.HasUsers());
+
+	resource.IncUserCount();
+	resource.IncUserCount();
+	resource.DecUserCount();
+	CHECK(resource.GetUserCount() == 1);
+
+	resource.SetFullPath(_W("a.dds"));
+	CHECK(resource.GetFullPath() == _W("a.dds"));
+	resource.SetFullPath(resource.GetFullPath());
+	CHECK(resource.GetFullPath() == _W("a.dds"));
+	resource.SetFullPath(sLongPath);
+	CHECK(resource.GetFullPath() == sLongPath);
+
+	SetLogFile(_W("/dev/null"));
+	SetLogMessageCallback(CaptureLog);
+	CHECK_EQ_STR(DestroyedLog(sLongName, true, true), "  Destroyed resource '" + sLongName + "'\n");
+	CHECK_EQ_STR(DestroyedLog("a", true, true), "  Destroyed resource 'a'\n");
+	CHECK_EQ_STR(DestroyedLog("a", true, false), "");
+	CHECK_EQ_STR(DestroyedLog("a", false, true), "");
+	SetLogMessageCallback(NULL);
+}
+
 int hplMain(const tString&)
 {
 	TestFileExtensions();
@@ -229,6 +293,7 @@ int hplMain(const tString&)
 	TestVecParsing();
 	TestMatchesWildcard();
 	TestResourceVars();
+	TestResourceBase();
 
 	if (gFailures > 0)
 	{

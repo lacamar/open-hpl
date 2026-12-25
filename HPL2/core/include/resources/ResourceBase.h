@@ -20,6 +20,7 @@
 #ifndef HPL_RESOURCEBASE_H
 #define HPL_RESOURCEBASE_H
 
+#include <stddef.h>
 #include <time.h>
 #include "system/SystemTypes.h"
 #include "system/LowLevelSystem.h"
@@ -34,7 +35,11 @@ namespace hpl {
 		
 		iResourceBase(const tString& asName, const tWString& asFullPath,unsigned long alPrio);
 
-		virtual ~iResourceBase();
+		virtual ~iResourceBase()
+		{
+			static_assert(offsetof(iResourceBase, mMeta) == 40 && offsetof(iResourceBase, msFullPath) == 80, "rust/src/resources_ffi.rs META_OFFSET, FULL_PATH_OFFSET");
+			LogDestroyed();
+		}
 				
 		/**
 		 * virtual bool Reload()=0; 
@@ -82,6 +87,8 @@ namespace hpl {
 		OhplResMeta mMeta;
 	
 	private:
+		void LogDestroyed();
+
 		tWString msFullPath;
 	};
 
