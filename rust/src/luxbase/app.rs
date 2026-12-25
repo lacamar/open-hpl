@@ -141,9 +141,15 @@ fn log(line: &str) {
     engine_log(LogKind::Log, line.as_bytes());
 }
 
+pub(super) fn parent_dir(path: &[u8]) -> &[u8] {
+    std::path::Path::new(os(path))
+        .parent()
+        .map_or(b"", |p| p.as_os_str().as_bytes())
+}
+
 fn migrate_legacy(home: &[u8], new_dir: &[u8]) {
     let new_dir = new_dir.strip_suffix(b"/").unwrap_or(new_dir);
-    let parent = crate::string::file_path(new_dir);
+    let parent = parent_dir(new_dir);
     if !fs::folder_exists(parent) {
         fs::create_folder(parent);
     }

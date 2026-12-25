@@ -1,4 +1,6 @@
-use super::app::{BUILD_DEMO, BUILD_KEEP_PTEST_CONFIG, BUILD_USER_RESOURCES, run_path_ops};
+use super::app::{
+    BUILD_DEMO, BUILD_KEEP_PTEST_CONFIG, BUILD_USER_RESOURCES, parent_dir, run_path_ops,
+};
 use super::base::{PathOp, w};
 use super::ffi::Out;
 use super::tests_boot::{Rig, TempDir, golden_between};
@@ -298,6 +300,17 @@ fn path_ops_keep_existing_targets() {
     );
     assert!(Path::new(&dir.path("a/b")).is_dir() && Path::new(&dir.path("c")).is_dir());
     assert!(!Path::new(&dir.path("a/absent")).exists());
+}
+
+#[test]
+fn parent_dir_needs_no_dot_in_the_path() {
+    assert_eq!(parent_dir(b"/data/open-hpl/Amnesia"), b"/data/open-hpl");
+    assert_eq!(
+        parent_dir(b"/h/.local/open-hpl/Amnesia"),
+        b"/h/.local/open-hpl"
+    );
+    assert_eq!(parent_dir(b"/data"), b"/");
+    assert_eq!(parent_dir(b""), b"");
 }
 
 #[test]
