@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::ptr;
 
 use super::animstate::AnimCore;
+use super::h10::NodeBox;
 use super::h11::{self, Ctl, MeshCtl, MeshHost};
 use super::skinning;
 use super::wm2_sub::Sub;
@@ -192,6 +193,12 @@ fn mat(p: *const Matrixf) -> Matrixf {
     unsafe { p.as_ref() }.copied().unwrap_or(IDENTITY)
 }
 
+const NODE_POD: usize = 40;
+
+fn node_of(node: P) -> *mut NodeBox {
+    unsafe { *node.cast::<u8>().add(NODE_POD).cast::<*mut NodeBox>() }
+}
+
 fn text(p: *const u8, n: usize) -> Vec<u8> {
     if p.is_null() {
         return Vec::new();
@@ -270,6 +277,23 @@ impl Me {
         let (fx, _) = self.fx();
         // SAFETY: thunk contract.
         unsafe { (fx.n_set_matrix)(n, m, children) }
+    }
+
+    pub(crate) fn freeze_pose_of(self, source: Me) {
+        let (fx, ctx) = self.fx();
+        let pairs = |list: fn(&mut MeshEnt) -> Vec<P>| self.m(list).into_iter().zip(source.m(list));
+        let world = |entity: P| mat(unsafe { (fx.ent_world)(entity) });
+        if !self.has_skel() {
+            for (sub, from) in pairs(|m| m.subs.clone()) {
+                unsafe { (fx.sub_set_matrix)(sub, &world(from)) };
+            }
+            return;
+        }
+        unsafe { (fx.ent_set_matrix)(ctx, &world(source.fx().1)) };
+        for (bone, from) in pairs(|m| m.bones.clone()) {
+            unsafe { (*node_of(bone)).s.active = false };
+            self.set_matrix(bone, &source.local(from), true);
+        }
     }
 
     fn children(self, n: P) -> Vec<P> {
@@ -1635,6 +1659,73 @@ mod tests {
         });
         me.physics_active(false);
         with(|m| assert_eq!(m.log.iter().filter(|l| l.starts_with("zero")).count(), 2));
+    }
+
+    fn fake_node(x: f32) -> P {
+        let pod = crate::scene::h10::node_new(0, false);
+        unsafe { (*pod).s.local = tr(x, 0.0, 0.0) };
+        let mut words = [0usize; 6];
+        words[NODE_POD / size_of::<usize>()] = pod as usize;
+        Box::into_raw(Box::new(words)).cast()
+    }
+
+    unsafe extern "C" fn pod_local(n: P) -> *const Matrixf {
+        unsafe { &raw const (*node_of(n)).s.local }
+    }
+
+    unsafe extern "C" fn pod_set_matrix(n: P, m: *const Matrixf, _children: bool) {
+        unsafe { (*node_of(n)).s.local = *m };
+    }
+
+    unsafe extern "C" fn cell_world(e: P) -> *const Matrixf {
+        e.cast()
+    }
+
+    unsafe extern "C" fn cell_set_matrix(e: P, m: *const Matrixf) {
+        unsafe { *e.cast::<Matrixf>() = *m };
+    }
+
+    fn posed(ctl: &mut MeshCtl, x: f32, skeleton: bool) -> MeshEnt {
+        static POSE_FX: std::sync::OnceLock<Fx> = std::sync::OnceLock::new();
+        let cell = |x| Box::into_raw(Box::new(tr(x, 0.0, 0.0))).cast();
+        let mut e = entity(ctl);
+        e.fx = POSE_FX.get_or_init(|| Fx {
+            n_local: pod_local,
+            n_set_matrix: pod_set_matrix,
+            ent_world: cell_world,
+            ent_set_matrix: cell_set_matrix,
+            sub_set_matrix: cell_set_matrix,
+            ..Fx::noop()
+        });
+        e.ctx = cell(x);
+        e.subs = vec![cell(x + 1.0), cell(x + 2.0)];
+        e.bones = vec![fake_node(x + 3.0), fake_node(x + 4.0)];
+        if skeleton {
+            e.skel = ptr::NonNull::dangling().as_ptr();
+        }
+        e
+    }
+
+    fn frozen(skeleton: bool) -> (f32, Vec<f32>, Vec<(f32, bool)>) {
+        let (mut a, mut b) = (MeshCtl::new(), MeshCtl::new());
+        let mut old = posed(&mut a, 10.0, skeleton);
+        let mut new = posed(&mut b, 0.0, skeleton);
+        Me(&raw mut new).freeze_pose_of(Me(&raw mut old));
+        let x = |p: P| unsafe { (*p.cast::<Matrixf>()).m[0][3] };
+        let bone = |p: &P| unsafe { ((*node_of(*p)).s.local.m[0][3], (*node_of(*p)).s.active) };
+        (
+            x(new.ctx),
+            new.subs.iter().map(|&s| x(s)).collect(),
+            new.bones.iter().map(bone).collect(),
+        )
+    }
+
+    #[test]
+    fn frozen_pose_copies_bones_with_a_skeleton_and_sub_meshes_without() {
+        let bones = vec![(13.0, false), (14.0, false)];
+        assert_eq!(frozen(true), (10.0, vec![1.0, 2.0], bones));
+        let untouched = vec![(3.0, true), (4.0, true)];
+        assert_eq!(frozen(false), (0.0, vec![11.0, 12.0], untouched));
     }
 
     #[test]

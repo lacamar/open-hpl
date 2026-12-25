@@ -302,11 +302,12 @@ mod tests {
             names: &*names,
         });
         let rec = Rec(Default::default());
+        crate::somalux::dissolve::push(0x77, 1, 1.0);
         update(&rec, 0x77, &r, 0.5);
         let log = rec.0.into_inner();
         let want = [
             (op::MAP, m::DUMP_ENTER),
-            (op::MAP, m::DISSOLVE),
+            (op::MAP, m::MESH_COVERAGE),
             (op::MAP, m::CALL_F),
             (op::MAP, m::CALL_F),
             (op::MAP, m::CRITTER_FRAME),

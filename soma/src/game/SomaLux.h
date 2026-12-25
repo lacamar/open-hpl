@@ -60,7 +60,6 @@ public:
 	void Update(float afTimeStep);
 	void PostUpdate(float afTimeStep);
 	void OnAction(int alAction, bool abPressed);
-	void UpdateDissolves(float afTimeStep);
 	void CallScriptFloat(const tString &asDecl, float afX);
 	void LookAtCall(const tString &asFunc, const tString &asName, int alState);
 	bool CollideCall(cSomaLuxEntity *apParent, cSomaLuxEntity *apChild, const tString &asFunc, int alState);
@@ -68,7 +67,6 @@ public:
 	void FireTimer(const tString &asName, const tString &asFunction);
 	double GetTime();
 	int GetTimeStamp();
-	void AddDissolveEntity(cMeshEntity *apMeshEntity, float afTime);
 	// cLuxPreloadCache: held until the map goes
 	void PreloadEntity(const tString &asFile);
 	void PreloadParticleSystem(const tString &asFile);
@@ -116,8 +114,6 @@ public:
 	int mlNextId = 1;
 	std::set<std::tuple<cSomaLuxEntity *, cSomaLuxEntity *, tString>> msetColliding;
 private:
-	struct cDissolve { cMeshEntity *mpEntity; float mfAlpha, mfSpeed; };
-	std::vector<cDissolve> mvDissolves;
 	std::set<tString> msetPreloaded;
 	bool FirstPreload(const tString &asFile, const char *asKind);
 	std::vector<cMesh *> mvPreloadedMeshes;

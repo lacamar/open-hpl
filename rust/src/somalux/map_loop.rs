@@ -2,6 +2,7 @@
 //! state is read from the `Core`/`Names` pods; script calls and engine-object updates go through
 //! the S9 host ops `MAP` and `ENT` (SomaLux.cpp).
 
+use super::dissolve;
 use super::roster::Roster;
 use super::s5_input_ffi::Io;
 use super::s5_scriptable::ohpl_s5_ts_idle;
@@ -19,7 +20,7 @@ pub mod op {
 
 pub mod map_op {
     pub const DUMP_ENTER: i32 = 0;
-    pub const DISSOLVE: i32 = 1;
+    pub const MESH_CLONE: i32 = 1;
     pub const CALL_F: i32 = 2;
     pub const CRITTER_FRAME: i32 = 3;
     pub const LIGHT_CONN: i32 = 4;
@@ -27,6 +28,8 @@ pub mod map_op {
     pub const TICK: i32 = 6;
     pub const LOOK_CAMERA: i32 = 7;
     pub const LOOKAT_CALL: i32 = 8;
+    pub const MESH_COVERAGE: i32 = 9;
+    pub const MESH_DESTROY: i32 = 10;
 }
 
 pub mod ent_op {
@@ -114,7 +117,7 @@ pub fn update(o: &dyn Ops, map: usize, roster: &Roster, dt: f32) {
     if ohpl_s9_map_stamp(map) == 0 {
         map_op(o, map_op::DUMP_ENTER, map, 0.0, &[]);
     }
-    map_op(o, map_op::DISSOLVE, map, dt, &[]);
+    dissolve::update(o, map, dt);
     timers_update(o, map, dt);
     script_f(o, map, b"void Update(float afTimeStep)", dt);
     script_f(o, map, b"void VariableUpdate(float afDeltaTime)", dt);

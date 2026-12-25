@@ -1,6 +1,6 @@
 use super::ent::Ent;
 use crate::scene::animstate::AnimCore;
-use crate::scene::meshent::MeshEnt;
+use crate::scene::meshent::{Me, MeshEnt, ohpl_me_stop};
 
 #[derive(Clone, Copy)]
 pub struct Mesh(*mut MeshEnt);
@@ -62,6 +62,14 @@ impl Mesh {
 
     fn me<'a>(self) -> &'a MeshEnt {
         unsafe { &*self.0 }
+    }
+
+    pub fn stop(self) {
+        unsafe { ohpl_me_stop(self.0) };
+    }
+
+    pub fn freeze_pose_of(self, source: Mesh) {
+        Me(self.0).freeze_pose_of(Me(source.0));
     }
 
     pub fn anim_count(self) -> usize {

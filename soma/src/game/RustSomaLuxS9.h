@@ -39,11 +39,10 @@ enum OhplS9Op : uint32_t
 	kOhplS9_MAP, kOhplS9_ENT,
 };
 
-// sub-ops in io->i[0] of kOhplS9_MAP (io->p[0] = map) and kOhplS9_ENT (io->p[0] = entity); rust/src/somalux/map_loop.rs
 enum
 {
-	kOhplS9Map_DUMP_ENTER, kOhplS9Map_DISSOLVE, kOhplS9Map_CALL_F, kOhplS9Map_CRITTER_FRAME, kOhplS9Map_LIGHT_CONN, kOhplS9Map_SOUNDSCAPE,
-	kOhplS9Map_TICK, kOhplS9Map_LOOK_CAMERA, kOhplS9Map_LOOKAT_CALL,
+	kOhplS9Map_DUMP_ENTER, kOhplS9Map_MESH_CLONE, kOhplS9Map_CALL_F, kOhplS9Map_CRITTER_FRAME, kOhplS9Map_LIGHT_CONN, kOhplS9Map_SOUNDSCAPE,
+	kOhplS9Map_TICK, kOhplS9Map_LOOK_CAMERA, kOhplS9Map_LOOKAT_CALL, kOhplS9Map_MESH_COVERAGE, kOhplS9Map_MESH_DESTROY,
 };
 enum
 {

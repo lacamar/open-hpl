@@ -392,47 +392,6 @@ void cSomaLuxMap::OnLeave()
 	gbSomaUnderwaterEffects = false;
 }
 
-void cSomaLuxMap::AddDissolveEntity(cMeshEntity *apMeshEntity, float afTime)
-{
-	if (apMeshEntity == NULL)
-		return;
-	cMesh *pMesh = apMeshEntity->GetMesh();
-	pMesh->IncUserCount();
-	cMeshEntity *pNew = mpWorld->CreateMeshEntity(apMeshEntity->GetName() + "_Dissolve", pMesh);
-	pNew->SetIlluminationAmount(apMeshEntity->GetIlluminationAmount());
-	pNew->Stop();
-	if (pMesh->GetSkeleton())
-	{
-		pNew->SetMatrix(apMeshEntity->GetWorldMatrix());
-		for (int i = 0; i < pNew->GetBoneStateNum(); ++i)
-		{
-			pNew->GetBoneState(i)->SetActive(false);
-			pNew->GetBoneState(i)->SetMatrix(apMeshEntity->GetBoneState(i)->GetLocalMatrix());
-		}
-	}
-	else
-		for (int i = 0; i < pNew->GetSubMeshEntityNum(); ++i)
-			pNew->GetSubMeshEntity(i)->SetMatrix(apMeshEntity->GetSubMeshEntity(i)->GetWorldMatrix());
-	mvDissolves.push_back({pNew, 1, afTime > 0 ? 1 / afTime : 1000.0f});
-}
-
-void cSomaLuxMap::UpdateDissolves(float afTimeStep)
-{
-	for (size_t i = 0; i < mvDissolves.size();)
-	{
-		cDissolve &d = mvDissolves[i];
-		d.mfAlpha -= d.mfSpeed * afTimeStep;
-		d.mpEntity->SetCoverageAmount(d.mfAlpha);
-		if (d.mfAlpha > 0)
-		{
-			++i;
-			continue;
-		}
-		mpWorld->DestroyMeshEntity(d.mpEntity);
-		mvDissolves.erase(mvDissolves.begin() + i);
-	}
-}
-
 void cSomaLuxMap::CallScriptFloat(const tString &asDecl, float afX)
 {
 	mpRuntime->Call(mpScript, asDecl, [&](asIScriptContext *apCtx) { apCtx->SetArgFloat(0, afX); });
@@ -495,7 +454,17 @@ static int32_t MapOp(cSomaLuxMap *apMap, OhplS5Io *io, const tString &asIn)
 	switch (io->i[0])
 	{
 	case kOhplS9Map_DUMP_ENTER: OhplS9DumpEnter(apMap); return 0;
-	case kOhplS9Map_DISSOLVE: apMap->UpdateDissolves(io->f[0]); return 0;
+	case kOhplS9Map_MESH_CLONE:
+	{
+		cMeshEntity *pOld = (cMeshEntity *)io->p[1];
+		pOld->GetMesh()->IncUserCount();
+		cMeshEntity *pNew = apMap->GetWorld()->CreateMeshEntity(pOld->GetName() + asIn, pOld->GetMesh());
+		pNew->SetIlluminationAmount(pOld->GetIlluminationAmount());
+		io->p[1] = pNew;
+		return 0;
+	}
+	case kOhplS9Map_MESH_COVERAGE: ((cMeshEntity *)io->p[1])->SetCoverageAmount(io->f[0]); return 0;
+	case kOhplS9Map_MESH_DESTROY: apMap->GetWorld()->DestroyMeshEntity((cMeshEntity *)io->p[1]); return 0;
 	case kOhplS9Map_CALL_F: apMap->CallScriptFloat(asIn, io->f[0]); return 0;
 	case kOhplS9Map_CRITTER_FRAME: SomaBeginCritterFrame(); return 0;
 	case kOhplS9Map_LIGHT_CONN: SomaUpdateLightConnections(); return 0;
@@ -1472,7 +1441,6 @@ void RegisterSomaScriptLuxNatives(asIScriptEngine *e)
 		SOMA_METHOD(e, "cLuxMap", "void PreloadEntity(const tString&in asFile)", +[](cSomaLuxMap *m, S f) { m->PreloadEntity(f); });
 		SOMA_METHOD(e, "cLuxMap", "void PreloadMaterial(const tString&in asFile)", +[](cSomaLuxMap *m, S f) { m->PreloadMaterial(f); });
 		SOMA_METHOD(e, "cLuxMap", "void PreloadGuiGfx(const tString&in asFile, eImGuiGfx aType)", +[](cSomaLuxMap *, S f, int t) { SomaPreloadGuiGfx(f, t); });
-		SOMA_METHOD(e, "cLuxMap", "void AddDissolveEntity(cMeshEntity @apMeshEntity, float afTime)", +[](cSomaLuxMap *m, cMeshEntity *p, float t) { m->AddDissolveEntity(p, t); });
 	}
 	SOMA_FUNC(e, "bool Map_GetLightArray(const tString &in asName, array<iLight@> &inout avOutLights)", +[](S n, OhplEasArray &a) {
 		a.Resize(0);

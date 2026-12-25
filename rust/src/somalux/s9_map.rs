@@ -2,6 +2,7 @@
 //! collide groups, update-when-paused set) and its script natives. The C++ shell keeps the engine
 //! objects (world, entities, script runtime) and answers the host ops below.
 
+use super::dissolve::{self, Dissolve};
 use super::s5_input_ffi::Io;
 use super::s5c_game::{Ops, with_ops};
 use super::transfer::{self, Take, Taken};
@@ -49,7 +50,8 @@ pub struct Timer {
 }
 
 #[derive(Default)]
-struct MapTimers {
+pub(super) struct MapState {
+    pub(super) dissolves: Vec<Dissolve>,
     timers: std::collections::VecDeque<Timer>,
     time: f64,
     stamp: i32,
@@ -58,7 +60,7 @@ struct MapTimers {
     next_id: u64,
 }
 
-impl MapTimers {
+impl MapState {
     fn push(&mut self, mut t: Timer, front: bool) {
         t.id = self.next_id;
         self.next_id += 1;
@@ -118,10 +120,10 @@ impl MapTimers {
 }
 
 thread_local! {
-    static MAPS: RefCell<HashMap<usize, MapTimers>> = RefCell::new(HashMap::new());
+    static MAPS: RefCell<HashMap<usize, MapState>> = RefCell::new(HashMap::new());
 }
 
-fn with_map<R>(map: usize, f: impl FnOnce(&mut MapTimers) -> R) -> R {
+pub(super) fn with_map<R>(map: usize, f: impl FnOnce(&mut MapState) -> R) -> R {
     MAPS.with(|m| f(m.borrow_mut().entry(map).or_default()))
 }
 
@@ -830,6 +832,15 @@ fn register_map_natives(s: &Soma) {
                 }
             });
             f.ret(!names.is_empty());
+        },
+    );
+    s.method(
+        M,
+        "void AddDissolveEntity(cMeshEntity @apMeshEntity, float afTime)",
+        |f| {
+            let mesh = f.handle_arg(0) as usize;
+            with_o(|o| dissolve::add(o, this_map(f), mesh, f.arg(1)));
+            f.release_handles();
         },
     );
     s.method(M, "int GetTimeStamp()", |f| {

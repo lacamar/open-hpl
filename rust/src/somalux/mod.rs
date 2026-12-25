@@ -23,6 +23,7 @@ pub mod s5d_player;
 
 pub mod s9_map;
 
+mod dissolve;
 pub mod map_loop;
 pub mod roster;
 
