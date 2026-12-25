@@ -48,9 +48,6 @@ enum eOhplGa9Op
 	eOhplGa9Op_CfgSetFloat = 7,
 	eOhplGa9Op_CfgSetStr = 8,
 	eOhplGa9Op_Cfg2 = 16,
-	eOhplGa9Op_LoadInit = 40,
-	eOhplGa9Op_LoadDefaults = 41,
-	eOhplGa9Op_Warn = 42,
 	eOhplGa9Op_RaiseFirstStart = 44,
 	eOhplGa9Op_Gamma = 45,
 	eOhplGa9Op_GBufferType = 46,
@@ -106,24 +103,11 @@ enum eOhplGa9Op
 enum
 {
 	eOhplGa9Tag_MainLang = 1, eOhplGa9Tag_MainExt = 2, eOhplGa9Tag_MainRenderer = 3, eOhplGa9Tag_MainColor = 4,
-	eOhplGa9Tag_Error = 1,
-	eOhplGa9Tag_AppSaveFolder = 10, eOhplGa9Tag_AppUserCfg = 11, eOhplGa9Tag_AppUserKeys = 12, eOhplGa9Tag_AppMainCfg = 13,
-	eOhplGa9Tag_AppGameCfg = 14, eOhplGa9Tag_AppMenuCfg = 15, eOhplGa9Tag_AppPreMenuCfg = 16, eOhplGa9Tag_AppDemoCfg = 17,
-	eOhplGa9Tag_AppResources = 20, eOhplGa9Tag_AppMaterials = 21, eOhplGa9Tag_AppBaseLang = 22, eOhplGa9Tag_AppGameLang = 23,
-	eOhplGa9Tag_AppBaseLangFolder = 24, eOhplGa9Tag_AppGameLangFolder = 25, eOhplGa9Tag_AppCustomStoryPath = 26,
-	eOhplGa9Tag_AppGameName = 27, eOhplGa9Tag_AppAllowHardmode = 28, eOhplGa9Tag_AppStartFile = 29,
-	eOhplGa9Tag_AppStartFolder = 30, eOhplGa9Tag_AppStartPos = 31,
-	eOhplGa9Tag_PathMigrate = 1, eOhplGa9Tag_PathCreateIfMissing = 2, eOhplGa9Tag_PathMkdir = 3,
-	eOhplGa9Tag_PathMoveFrom = 4, eOhplGa9Tag_PathMoveTo = 5, eOhplGa9Tag_PathBaseSave = 6,
-	eOhplGa9Tag_PathBaseConfig = 7, eOhplGa9Tag_PathBaseState = 8, eOhplGa9Tag_PathCrashFlag = 9,
-	eOhplGa9Tag_PathFirstStartFlag = 10, eOhplGa9Tag_PathLogFile = 11, eOhplGa9Tag_PathUpdateLogFile = 12,
-	eOhplGa9Tag_PathGameRelative = 13,
-	eOhplGa9Tag_VarsDefaultProfile = 1,
 	eOhplGa9Tag_StoryMapsFolder = 1, eOhplGa9Tag_StoryStartMap = 2, eOhplGa9Tag_StoryStartPos = 3, eOhplGa9Tag_StoryName = 4,
 	eOhplGa9Tag_StoryAuthor = 5, eOhplGa9Tag_StoryImgFile = 6, eOhplGa9Tag_StoryExtraPrefix = 7,
 	eOhplGa9Tag_StoryDefaultExtra = 8, eOhplGa9Tag_StoryError = 9,
 	eOhplGa9Tag_StartFile = 1, eOhplGa9Tag_StartFolder = 2, eOhplGa9Tag_StartPos = 3,
-	eOhplGa9Tag_ProfileSavePrevious = 20, eOhplGa9Tag_ProfileMainSave = 21, eOhplGa9Tag_ProfileMainConfig = 22,
+	eOhplGa9Tag_ProfileSavePrevious = 20, eOhplGa9Tag_ProfileMainSave = 21,
 	eOhplGa9Tag_ProfileSave = 23,
 	eOhplGa9Tag_AmfpResources = 1, eOhplGa9Tag_AmfpMaterials = 2, eOhplGa9Tag_AmfpGameName = 3, eOhplGa9Tag_AmfpError = 4,
 };
@@ -169,12 +153,11 @@ struct OhplGa9Debug;
 // Boot order (rust/src/luxbase/boot.rs): Rust calls these ops in the order of cLuxBase init / exit.
 enum eOhplGa13bOp
 {
-	eOhplGa13bOp_InitBegin = 200, eOhplGa13bOp_StepParse, eOhplGa13bOp_StepApp, eOhplGa13bOp_StepMainConfig, eOhplGa13bOp_LogVersion,
-	eOhplGa13bOp_Serial, eOhplGa13bOp_LogNewline, eOhplGa13bOp_StepEngine, eOhplGa13bOp_StepFeature, eOhplGa13bOp_StepGame,
-	eOhplGa13bOp_Headless, eOhplGa13bOp_Flags, eOhplGa13bOp_StartPre, eOhplGa13bOp_StartMenu, eOhplGa13bOp_StartDirect,
-	eOhplGa13bOp_InitUserCfg, eOhplGa13bOp_LockInput, eOhplGa13bOp_RelativeMouse, eOhplGa13bOp_StartGame, eOhplGa13bOp_InitOver,
-	eOhplGa13bOp_ExitBegin, eOhplGa13bOp_SaveConfig, eOhplGa13bOp_ExitGame, eOhplGa13bOp_ModuleCount, eOhplGa13bOp_DeleteModule,
-	eOhplGa13bOp_ExitConfig, eOhplGa13bOp_ExitEnd, eOhplGa13bOp_Run, eOhplGa13bOp_Reset, eOhplGa13bOp_ModuleMessage,
+	eOhplGa13bOp_InitBegin = 200, eOhplGa13bOp_StepParse, eOhplGa13bOp_LogVersion, eOhplGa13bOp_Serial, eOhplGa13bOp_LogNewline,
+	eOhplGa13bOp_StepEngine, eOhplGa13bOp_StepGame, eOhplGa13bOp_Headless, eOhplGa13bOp_Flags, eOhplGa13bOp_StartPre,
+	eOhplGa13bOp_StartMenu, eOhplGa13bOp_StartDirect, eOhplGa13bOp_LockInput, eOhplGa13bOp_RelativeMouse, eOhplGa13bOp_StartGame,
+	eOhplGa13bOp_InitOver, eOhplGa13bOp_ExitGame, eOhplGa13bOp_ModuleCount, eOhplGa13bOp_DeleteModule, eOhplGa13bOp_ExitEnd,
+	eOhplGa13bOp_Run, eOhplGa13bOp_Reset, eOhplGa13bOp_ModuleMessage,
 	eOhplGa13bOp_EVars = 240, eOhplGa13bOp_ESound, eOhplGa13bOp_EStaticA, eOhplGa13bOp_EStaticSsao, eOhplGa13bOp_EGBuffer,
 	eOhplGa13bOp_EStaticMisc, eOhplGa13bOp_ECreate, eOhplGa13bOp_EVsync, eOhplGa13bOp_EGamma, eOhplGa13bOp_ELimitFps,
 	eOhplGa13bOp_EWaitFocus, eOhplGa13bOp_EMaterial, eOhplGa13bOp_EVolume, eOhplGa13bOp_EResources, eOhplGa13bOp_ESurface,
@@ -182,12 +165,35 @@ enum eOhplGa13bOp
 	eOhplGa13bOp_QDefaultLang, eOhplGa13bOp_QGameName, eOhplGa13bOp_QCurrentLang, eOhplGa13bOp_QRenderer, eOhplGa13bOp_QColor,
 	eOhplGa13bOp_GHud = 270, eOhplGa13bOp_GFont, eOhplGa13bOp_GContainers, eOhplGa13bOp_GModule, eOhplGa13bOp_GAchievements,
 	eOhplGa13bOp_GAchievement, eOhplGa13bOp_GAchievementsEnd, eOhplGa13bOp_GReset, eOhplGa13bOp_GLoader, eOhplGa13bOp_GMessage,
+	eOhplGa13bOp_CfgNew = 290, eOhplGa13bOp_CfgLoad, eOhplGa13bOp_CfgSave, eOhplGa13bOp_CfgLocation, eOhplGa13bOp_CfgDelete,
+	eOhplGa13bOp_CfgStore, eOhplGa13bOp_ConfigHandlerLoad, eOhplGa13bOp_ConfigHandlerPTest, eOhplGa13bOp_ConfigHandlerSave,
+	eOhplGa13bOp_ConfigHandlerDelete, eOhplGa13bOp_SetUpdateLogActive, eOhplGa13bOp_UpdateLogActive, eOhplGa13bOp_FileBrowser,
+	eOhplGa13bOp_LogFiles, eOhplGa13bOp_GraphicsCaps, eOhplGa13bOp_Warn, eOhplGa13bOp_Dump,
+	eOhplGa13bOp_CfgValue = 320,
 };
 
 enum eOhplGa13bFlag
 {
-	eOhplGa13bFlag_PreMenu = 1, eOhplGa13bFlag_Menu = 2, eOhplGa13bFlag_DebugWindow = 4, eOhplGa13bFlag_Fullscreen = 8,
-	eOhplGa13bFlag_SaveAtExit = 16,
+	eOhplGa13bFlag_DebugWindow = 1, eOhplGa13bFlag_Fullscreen = 2,
+};
+
+enum eOhplLuxBuild
+{
+	eOhplLuxBuild_UserResources = 1, eOhplLuxBuild_Demo = 2, eOhplLuxBuild_KeepPTestConfig = 4,
+};
+
+enum eOhplLuxText
+{
+	eOhplLuxText_Error, eOhplLuxText_UserResourceDir, eOhplLuxText_BaseSave, eOhplLuxText_BaseConfig, eOhplLuxText_BaseState,
+	eOhplLuxText_FirstStartFlag, eOhplLuxText_DefaultProfile, eOhplLuxText_PreMenuConfig,
+	eOhplLuxText_GameName = 20, eOhplLuxText_Resources, eOhplLuxText_Materials, eOhplLuxText_DefaultBaseLanguage,
+	eOhplLuxText_DefaultGameLanguage, eOhplLuxText_BaseLanguageFolder, eOhplLuxText_GameLanguageFolder, eOhplLuxText_CustomStoryPath,
+	eOhplLuxText_StartMapFile, eOhplLuxText_StartMapFolder, eOhplLuxText_StartMapPos,
+};
+
+enum eOhplLuxFlag
+{
+	eOhplLuxFlag_ShowMenu, eOhplLuxFlag_ExitMenuDirectly, eOhplLuxFlag_AllowHardmode,
 };
 
 struct OhplA12bMainNums;
@@ -199,6 +205,10 @@ extern "C"
 	void ohpl_lux_boot_host(OhplGa9Call call);
 	bool ohpl_lux_init(const char *cmd, size_t n);
 	void ohpl_lux_exit(void);
+	bool ohpl_lux_init_user_config(void);
+	void ohpl_lux_save_config(void);
+	void ohpl_lux_text(uint32_t which, OhplGa9Emit emit, void *ectx);
+	bool ohpl_lux_flag(uint32_t which);
 	void ohpl_lux_run(void);
 	void ohpl_lux_reset(void);
 	void ohpl_lux_module_message(int32_t msg, void *data);
@@ -209,12 +219,6 @@ extern "C"
 	void ohpl_ga9_ret_bytes(OhplGa9Ret *r, const unsigned char *p, size_t n);
 	void ohpl_ga9_ret_wide(OhplGa9Ret *r, const uint32_t *p, size_t n);
 
-	void ohpl_ga9_error_text(const uint32_t *msg, size_t n, OhplGa9Emit emit, void *ectx);
-	bool ohpl_ga9_init_app(void *ctx, OhplGa9Call call, const uint32_t *init_file, size_t init_n, const uint32_t *default_init, size_t default_n, OhplGa9Emit emit, void *ectx);
-	void ohpl_ga9_plan_paths(OhplGa9Str personal, OhplGa9Str config_home, OhplGa9Str state_home, OhplGa9Str save_folder, OhplGa9Str custom_story, bool headless, int32_t pid, OhplGa9Emit emit, void *ectx);
-	bool ohpl_ga9_use_wanted_config(bool force_default, bool wanted_exists);
-	void ohpl_ga9_main_vars(void *ctx, OhplGa9Call call, bool *out, OhplGa9Emit emit, void *ectx);
-	bool ohpl_ga9_feature_error(int32_t sm2, int32_t draw_buffers, int32_t packed, OhplGa9Emit emit, void *ectx);
 	bool ohpl_ga9_custom_story(void *ctx, OhplGa9Call call, const uint32_t *root, size_t root_n, const unsigned char *default_lang, size_t lang_n, OhplGa9Emit emit, void *ectx);
 	void ohpl_ga9_custom_story_save_path(const uint32_t *profile, size_t profile_n, const uint32_t *root, size_t root_n, OhplGa9Emit emit, void *ectx);
 	void ohpl_ga9_resolve_start(void *ctx, OhplGa9Call call, const OhplGa9StartArgs *a, OhplGa9Emit emit, void *ectx);
@@ -302,6 +306,22 @@ inline void OhplGa9RetS(OhplGa9Ret *r, const std::string &s) { ohpl_ga9_ret_byte
 inline void OhplGa9RetW(OhplGa9Ret *r, const std::wstring &s) { ohpl_ga9_ret_wide(r, (const uint32_t *)s.data(), s.size()); }
 inline std::string OhplGa9EmitS(const void *p, size_t n) { return std::string((const char *)p, n); }
 inline std::wstring OhplGa9EmitW(const void *p, size_t n) { return std::wstring((const wchar_t *)p, n); }
+
+inline std::string LuxAppS(eOhplLuxText aText)
+{
+	std::string s;
+	auto emit = [&](uint32_t, const void *p, size_t n) { s = OhplGa9EmitS(p, n); };
+	ohpl_lux_text(aText, OhplGa9EmitOf<decltype(emit)>::Fn(), &emit);
+	return s;
+}
+
+inline std::wstring LuxAppW(eOhplLuxText aText)
+{
+	std::wstring s;
+	auto emit = [&](uint32_t, const void *p, size_t n) { s = OhplGa9EmitW(p, n); };
+	ohpl_lux_text(aText, OhplGa9EmitOf<decltype(emit)>::Fn(), &emit);
+	return s;
+}
 
 // cConfigFile as a Rust config host: runs ops 0..8 (get/set bool, int, float, string, wide string).
 template <class C> inline bool OhplGa9CfgCall(C *c, uint32_t op, const OhplGa9Arg *a, OhplGa9Ret *r)

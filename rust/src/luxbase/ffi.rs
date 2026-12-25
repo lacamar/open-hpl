@@ -33,7 +33,7 @@ pub struct Ret {
 }
 
 pub(super) type Call = unsafe extern "C" fn(Ctx, u32, *const Arg, usize, *mut Ret);
-type Emit = unsafe extern "C" fn(Ctx, u32, *const c_void, usize);
+pub(super) type Emit = unsafe extern "C" fn(Ctx, u32, *const c_void, usize);
 
 /// # Safety
 /// `r` is the `Ret` of the current call; `p` points to `n` bytes.
@@ -68,7 +68,7 @@ pub(super) fn af(f: f32) -> Arg {
     Arg { f, ..ai(0) }
 }
 
-fn ab(b: bool) -> Arg {
+pub(super) fn ab(b: bool) -> Arg {
     ai(i64::from(b))
 }
 
@@ -145,9 +145,6 @@ pub(super) mod op {
     pub const C_SET_FLOAT: u32 = 7;
     pub const C_SET_STR: u32 = 8;
     pub const CFG2: u32 = 16;
-    pub const LOAD_INIT: u32 = 40;
-    pub const LOAD_DEFAULTS: u32 = 41;
-    pub const WARN: u32 = 42;
     pub const RAISE_FIRST_START: u32 = 44;
     pub const GAMMA: u32 = 45;
     pub const GBUFFER_TYPE: u32 = 46;
@@ -254,18 +251,18 @@ fn cfg(ctx: Ctx, call: Call) -> CfgHost {
 }
 
 #[derive(Clone, Copy)]
-struct Out {
-    emit: Emit,
-    ctx: Ctx,
+pub(super) struct Out {
+    pub(super) emit: Emit,
+    pub(super) ctx: Ctx,
 }
 
 impl Out {
-    fn bytes(&self, tag: u32, v: &[u8]) {
+    pub(super) fn bytes(&self, tag: u32, v: &[u8]) {
         // SAFETY: `emit` accepts `ctx` and any (tag, ptr, len).
         unsafe { (self.emit)(self.ctx, tag, v.as_ptr().cast(), v.len()) }
     }
 
-    fn wide(&self, tag: u32, v: &[u32]) {
+    pub(super) fn wide(&self, tag: u32, v: &[u32]) {
         // SAFETY: as `bytes`.
         unsafe { (self.emit)(self.ctx, tag, v.as_ptr().cast(), v.len()) }
     }
@@ -618,232 +615,6 @@ impl config::SaveEnv for SaveHost {
     }
 }
 
-/// # Safety
-/// `msg` is `n` wide units; `emit` accepts `ectx`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga9_error_text(msg: *const u32, n: usize, emit: Emit, ectx: Ctx) {
-    Out { emit, ctx: ectx }.wide(1, &base::error_text(units(msg, n)));
-}
-
-pub(super) struct InitHost {
-    h: Host,
-    init: CfgHost,
-    defaults: CfgHost,
-}
-
-impl InitHost {
-    pub(super) fn load_init(&mut self) -> bool {
-        self.h.b(op::LOAD_INIT, &[])
-    }
-    pub(super) fn init(&mut self) -> &mut dyn Cfg {
-        &mut self.init
-    }
-    pub(super) fn load_defaults(&mut self) -> bool {
-        self.h.b(op::LOAD_DEFAULTS, &[])
-    }
-    pub(super) fn defaults(&mut self) -> &mut dyn Cfg {
-        &mut self.defaults
-    }
-    pub(super) fn warn(&mut self, text: &[u32]) {
-        self.h.go(op::WARN, &[aw(text)]);
-    }
-}
-
-pub const T_ERROR: u32 = 1;
-pub const A_MAIN_SAVE_FOLDER: u32 = 10;
-pub const A_DEFAULT_USER_CONFIG: u32 = 11;
-pub const A_DEFAULT_USER_KEYS: u32 = 12;
-pub const A_DEFAULT_MAIN: u32 = 13;
-pub const A_GAME_CONFIG: u32 = 14;
-pub const A_MENU_CONFIG: u32 = 15;
-pub const A_PRE_MENU_CONFIG: u32 = 16;
-pub const A_DEMO_CONFIG: u32 = 17;
-pub const A_RESOURCES: u32 = 20;
-pub const A_MATERIALS: u32 = 21;
-pub const A_DEF_BASE_LANG: u32 = 22;
-pub const A_DEF_GAME_LANG: u32 = 23;
-pub const A_BASE_LANG_FOLDER: u32 = 24;
-pub const A_GAME_LANG_FOLDER: u32 = 25;
-pub const A_CUSTOM_STORY_PATH: u32 = 26;
-pub const A_GAME_NAME: u32 = 27;
-pub const A_ALLOW_HARDMODE: u32 = 28;
-pub const A_START_FILE: u32 = 29;
-pub const A_START_FOLDER: u32 = 30;
-pub const A_START_POS: u32 = 31;
-
-/// # Safety
-/// `ctx`/`call` as in the module docs (cfg 0 is the init file, cfg 1 the default init file);
-/// the wide buffers are live; `emit` accepts `ectx`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga9_init_app(
-    ctx: Ctx,
-    call: Call,
-    init_file: *const u32,
-    init_n: usize,
-    default_init: *const u32,
-    default_n: usize,
-    emit: Emit,
-    ectx: Ctx,
-) -> bool {
-    let h = Host { ctx, call };
-    let mut env = InitHost {
-        h,
-        init: CfgHost { h, base: 0 },
-        defaults: CfgHost { h, base: op::CFG2 },
-    };
-    let cmd = base::CmdLine {
-        ptest: false,
-        hard_mode: false,
-        default_init: units(default_init, default_n).to_vec(),
-        init_file: units(init_file, init_n).to_vec(),
-    };
-    let o = Out { emit, ctx: ectx };
-    let (v, err) = base::init_app(&mut env, &cmd);
-    o.wide(A_MAIN_SAVE_FOLDER, &v.main_save_folder);
-    o.wide(A_DEFAULT_USER_CONFIG, &v.default_user_config);
-    o.wide(A_DEFAULT_USER_KEYS, &v.default_user_key_config);
-    o.wide(A_DEFAULT_MAIN, &v.default_main_config);
-    o.wide(A_GAME_CONFIG, &v.game_config);
-    o.wide(A_MENU_CONFIG, &v.menu_config);
-    o.wide(A_PRE_MENU_CONFIG, &v.pre_menu_config);
-    o.wide(A_DEMO_CONFIG, &v.demo_config);
-    o.bytes(A_RESOURCES, &v.resource_config);
-    o.bytes(A_MATERIALS, &v.material_config);
-    o.bytes(A_DEF_BASE_LANG, &v.default_base_language);
-    o.bytes(A_DEF_GAME_LANG, &v.default_game_language);
-    o.bytes(A_BASE_LANG_FOLDER, &v.base_language_folder);
-    o.bytes(A_GAME_LANG_FOLDER, &v.game_language_folder);
-    o.bytes(A_CUSTOM_STORY_PATH, &v.custom_story_path);
-    o.bytes(A_GAME_NAME, &v.game_name);
-    o.num(A_ALLOW_HARDMODE, usize::from(v.allow_hardmode));
-    o.bytes(A_START_FILE, &v.start_map_file);
-    o.bytes(A_START_FOLDER, &v.start_map_folder);
-    o.bytes(A_START_POS, &v.start_map_pos);
-    match err {
-        Some(m) => {
-            o.wide(T_ERROR, &m);
-            false
-        }
-        None => true,
-    }
-}
-
-pub const P_MIGRATE: u32 = 1;
-pub const P_CREATE_IF_MISSING: u32 = 2;
-pub const P_MKDIR: u32 = 3;
-pub const P_MOVE_FROM: u32 = 4;
-pub const P_MOVE_TO: u32 = 5;
-pub const P_BASE_SAVE: u32 = 6;
-pub const P_BASE_CONFIG: u32 = 7;
-pub const P_BASE_STATE: u32 = 8;
-pub const P_CRASH_FLAG: u32 = 9;
-pub const P_FIRST_START_FLAG: u32 = 10;
-pub const P_LOG_FILE: u32 = 11;
-pub const P_UPDATE_LOG_FILE: u32 = 12;
-pub const P_GAME_RELATIVE: u32 = 13;
-
-fn emit_ops(o: &Out, ops: &[base::PathOp]) {
-    for p in ops {
-        match p {
-            base::PathOp::Migrate(a) => o.wide(P_MIGRATE, a),
-            base::PathOp::CreateIfMissing(a) => o.wide(P_CREATE_IF_MISSING, a),
-            base::PathOp::Mkdir(a) => o.wide(P_MKDIR, a),
-            base::PathOp::MoveIfMissing(a, b) => {
-                o.wide(P_MOVE_FROM, a);
-                o.wide(P_MOVE_TO, b);
-            }
-        }
-    }
-}
-
-/// # Safety
-/// Buffers are live for their lengths; `emit` accepts `ectx`. `pid` is used when `headless`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga9_plan_paths(
-    personal: Str,
-    config_home: Str,
-    state_home: Str,
-    save_folder: Str,
-    custom_story: Str,
-    headless: bool,
-    pid: i32,
-    emit: Emit,
-    ectx: Ctx,
-) {
-    let w = |s: Str| units(s.p.cast::<u32>(), s.n);
-    let plan = base::plan_paths(
-        w(personal),
-        w(config_home),
-        w(state_home),
-        w(save_folder),
-        w(custom_story),
-        headless.then_some(pid),
-    );
-    let o = Out { emit, ctx: ectx };
-    emit_ops(&o, &plan.ops);
-    o.wide(P_BASE_SAVE, &plan.base_save);
-    o.wide(P_BASE_CONFIG, &plan.base_config);
-    o.wide(P_BASE_STATE, &plan.base_state);
-    o.wide(P_CRASH_FLAG, &plan.crash_flag);
-    o.wide(P_FIRST_START_FLAG, &plan.first_start_flag);
-    o.wide(P_LOG_FILE, &plan.log_file);
-    o.wide(P_UPDATE_LOG_FILE, &plan.update_log_file);
-    o.wide(P_GAME_RELATIVE, &plan.game_relative);
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_ga9_use_wanted_config(force_default: bool, wanted_exists: bool) -> bool {
-    base::use_wanted_config(force_default, wanted_exists)
-}
-
-pub const V_DEFAULT_PROFILE: u32 = 1;
-
-/// # Safety
-/// `ctx`/`call` as in the module docs; `out` points to 5 writable bools
-/// (save at exit, exit menu directly, show pre menu, show menu, update log active).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga9_main_vars(
-    ctx: Ctx,
-    call: Call,
-    out: *mut bool,
-    emit: Emit,
-    ectx: Ctx,
-) {
-    let v = base::main_vars(&mut cfg(ctx, call));
-    Out { emit, ctx: ectx }.wide(V_DEFAULT_PROFILE, &v.default_profile_name);
-    for (i, b) in [
-        v.save_config_at_exit,
-        v.exit_menu_directly,
-        v.show_pre_menu,
-        v.show_menu,
-        v.update_log_active,
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        // SAFETY: `out` holds five bools per the contract.
-        if let Some(p) = unsafe { out.add(i).as_mut() } {
-            *p = b;
-        }
-    }
-}
-
-/// # Safety
-/// `emit` accepts `ectx`. Returns whether a message was emitted.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga9_feature_error(
-    sm2: i32,
-    draw_buffers: i32,
-    packed: i32,
-    emit: Emit,
-    ectx: Ctx,
-) -> bool {
-    base::feature_error(sm2, draw_buffers, packed).is_some_and(|m| {
-        Out { emit, ctx: ectx }.bytes(1, m.as_bytes());
-        true
-    })
-}
-
 pub const S_MAPS_FOLDER: u32 = 1;
 pub const S_START_MAP: u32 = 2;
 pub const S_START_POS: u32 = 3;
@@ -1040,11 +811,8 @@ pub unsafe extern "C" fn ohpl_ga9_load_language(
 
 pub const PR_SAVE_PREVIOUS: u32 = 20;
 pub const PR_MAIN_SAVE: u32 = 21;
-pub const PR_MAIN_CONFIG: u32 = 22;
 pub const PR_SAVE: u32 = 23;
 
-/// # Safety
-/// Buffers are live for their lengths; `emit` accepts `ectx`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_ga9_set_profile(
     prev: Str,
@@ -1066,9 +834,8 @@ pub unsafe extern "C" fn ohpl_ga9_set_profile(
     let o = Out { emit, ctx: ectx };
     o.num(PR_SAVE_PREVIOUS, usize::from(p.save_previous));
     o.wide(PR_MAIN_SAVE, &p.main_profile_save);
-    o.wide(PR_MAIN_CONFIG, &p.main_profile_config);
     o.wide(PR_SAVE, &p.profile_save);
-    emit_ops(&o, &p.ops);
+    super::boot::APP.set_profile(w(name), &p.main_profile_config, &p.ops);
 }
 
 /// # Safety

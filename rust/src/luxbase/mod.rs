@@ -4,6 +4,7 @@
 //! creation, GUI draws and script registrations stay C++ and are reached through the host traits.
 
 pub mod amfp;
+mod app;
 pub mod base;
 pub mod cfg;
 pub mod config;
@@ -17,6 +18,8 @@ pub mod input_h;
 pub mod look;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_app;
 #[cfg(test)]
 mod tests_input_h;
 

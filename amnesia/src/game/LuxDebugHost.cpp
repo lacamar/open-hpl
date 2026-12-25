@@ -490,15 +490,11 @@ static void EngineOp(int alOp, const OhplGa9Arg *a, OhplGa9Ret *r)
 	case eDbgOp_StartName: OhplGa9RetS(r, pMap->GetPlayerStartNode((int)a[0].i)->GetName()); break;
 	case eDbgOp_Place: pMap->PlacePlayerAtStartPos(cString::To8Char(OhplGa9GetW(a[0]))); break;
 	case eDbgOp_ResReload:
-		gpBase->mpEngine->GetResources()->LoadResourceDirsFile(gpBase->msResourceConfigPath
-#ifdef USERDIR_RESOURCES
-															   ,gpBase->msUserResourceDir
-#endif
-															   );
+		gpBase->mpEngine->GetResources()->LoadResourceDirsFile(LuxAppS(eOhplLuxText_Resources), LuxAppW(eOhplLuxText_UserResourceDir));
 		break;
 	case eDbgOp_Transl:
 		gpBase->mpEngine->GetResources()->ClearTranslations();
-		gpBase->LoadLanguage(gpBase->mpMainConfig->GetString("Game", "StartLanguage", gpBase->msDefaultGameLanguage), true);
+		gpBase->LoadLanguage(gpBase->mpMainConfig->GetString("Game", "StartLanguage", LuxAppS(eOhplLuxText_DefaultGameLanguage)), true);
 		break;
 	case eDbgOp_Recompile:
 		if(a[0].i == 0) gsRecompile.clear();

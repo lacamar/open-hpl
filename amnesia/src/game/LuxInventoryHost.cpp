@@ -341,7 +341,7 @@ void OpJGame(OhplA11aArgs *a)
 		gpBase->mpMainConfig->Save();
 		break;
 	case kA11a_Jg_ACH_ARCHIVIST: gpBase->mpAchievementHandler->UnlockAchievement(eLuxAchievement_MasterArchivist); break;
-	case kA11a_Jg_GAME_NAME: RetS(a, gpBase->msGameName); break;
+	case kA11a_Jg_GAME_NAME: RetS(a, LuxAppS(eOhplLuxText_GameName)); break;
 	case kA11a_Jg_DPAD_DOWN_OK:
 		a->r = 1;
 #ifdef USE_GAMEPAD

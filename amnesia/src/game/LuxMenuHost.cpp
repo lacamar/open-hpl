@@ -46,7 +46,7 @@ size_t ohpl_a9h_lux(int alOp, size_t alArg)
 	case 8: return gpBase->mpSaveHandler->SaveFileExists();
 	case 9: gpBase->mpSaveHandler->AutoLoad(true); break;
 	case 10: return gpBase->mpUserConfig != NULL;
-	case 11: gpBase->InitUserConfig(); break;
+	case 11: ohpl_lux_init_user_config(); break;
 	case 12: gpBase->StartCustomStory(); break;
 	case 13: gpBase->mpEngine->Exit(); break;
 	case 18:
@@ -63,13 +63,13 @@ void ohpl_a9h_lux_str(int alOp, OhplA9Sink apSink, void *apCtx)
 {
 	switch(alOp)
 	{
-	case 0: Emit(apSink, apCtx, gpBase->msBaseSavePath); break;
+	case 0: Emit(apSink, apCtx, LuxAppW(eOhplLuxText_BaseSave)); break;
 	case 1: Emit(apSink, apCtx, gpBase->msProfileSavePath); break;
 	case 2: Emit(apSink, apCtx, gpBase->msMainProfileSavePath); break;
-	case 3: Emit(apSink, apCtx, gpBase->msBaseConfigPath); break;
-	case 4: Emit(apSink, apCtx, gpBase->msDefaultProfileName); break;
-	case 5: Emit(apSink, apCtx, cString::AddSlashAtEndW(cString::To16Char(gpBase->msCustomStoryPath))); break;
-	case 6: Emit(apSink, apCtx, cString::AddSlashAtEndW(gpBase->msUserResourceDir + cString::To16Char(gpBase->msCustomStoryPath))); break;
+	case 3: Emit(apSink, apCtx, LuxAppW(eOhplLuxText_BaseConfig)); break;
+	case 4: Emit(apSink, apCtx, LuxAppW(eOhplLuxText_DefaultProfile)); break;
+	case 5: Emit(apSink, apCtx, cString::AddSlashAtEndW(cString::To16Char(LuxAppS(eOhplLuxText_CustomStoryPath)))); break;
+	case 6: Emit(apSink, apCtx, cString::AddSlashAtEndW(LuxAppW(eOhplLuxText_UserResourceDir) + cString::To16Char(LuxAppS(eOhplLuxText_CustomStoryPath)))); break;
 	}
 }
 

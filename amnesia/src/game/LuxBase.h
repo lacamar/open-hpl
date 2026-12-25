@@ -139,10 +139,6 @@ public:
 	bool StartGame(const tString& asFile, const tString& asFolder, const tString& asStartPos);
 	bool StartCustomStory();
 
-	void SaveConfig();
-
-	bool InitUserConfig();
-
 	bool CreateProfile(const tWString& asName);
 	void SetProfile(const tWString& asName);
 
@@ -152,14 +148,6 @@ public:
 	void SetCustomStory(cLuxCustomStorySettings* apCustomStory);
 
 //private:
-	bool InitApp();
-	bool CheckFeatureSupport();
-
-	bool InitMainConfig();
-	void ExitConfig();
-
-	cConfigFile* LoadConfigFile(const tWString& asDefaultPath, const tWString& asWantedPath, bool abForceLoadDefault=false, bool *abDidLoadDefault = NULL);
-		
 	bool InitEngine();
 	void ExitEngine();
 
@@ -228,30 +216,9 @@ public:
 	cLuxDemoEnd* mpDemoEnd;
 	iLuxAchievementHandler* mpAchievementHandler;
 
-	tString msGameName;
-	tWString msErrorMessage;
-
-	bool mbShowPreMenu;
-	bool mbShowMenu;
-
-	tString msStartMapFile;
-	tString msStartMapFolder;
-	tString msStartMapPos;
-
-	tWString msDefaultProfileName;
-
-	tWString msBaseSavePath;
-	tWString msBaseConfigPath;
-	tWString msBaseStatePath;
-	tWString msMainProfileConfigPath;
 	tWString msProfileSavePath;
 	tWString msMainProfileSavePath;
 	tWString msProfileName;
-#ifdef USERDIR_RESOURCES
-	tWString msUserResourceDir;
-#endif
-
-	bool mbExitMenuDirectly;
 
 	bool mbPTestActivated;
 
@@ -260,38 +227,10 @@ public:
 	/////////////////////////
 	// HARDMODE
 	bool mbHardMode;
-	bool mbAllowHardmode;
 
 	/////////////////////////
 	// Kinda private variables
-	tWString msDefaultInitConfigFile;
-	tWString msInitConfigFile;
-
-	tWString msDefaultMainConfigPath;
-	tWString msDefaultUserConfigPath;
-	tWString msDefaultUserKeyConfigPath;
-	tString msResourceConfigPath;
-	tString msMaterialConfigPath;
-	tString msDefaultBaseLanguage;
-	tString msDefaultGameLanguage;
-	
-	tString msBaseLanguageFolder;
-	tString msGameLanguageFolder;
-
-	tString msCustomStoryPath;
-
 	tString msCurrentLanguage;
-
-	tWString msMainSaveFolder;
-	tWString msGameConfigPath;
-	tWString msMenuConfigPath;
-	tWString msPreMenuConfigPath;
-	tWString msDemoConfigPath;
-
-	tWString msCrashFlagPath;
-	tWString msFirstStartFlagPath;
-
-    bool mbSaveConfigAtExit;
 
 	std::vector<iLuxUpdateable*> mvModules;
 

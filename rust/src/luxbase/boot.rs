@@ -2,43 +2,37 @@
 //! order of every step, every config read and the module / loader / container tables; the engine
 //! calls (statics, engine creation, module construction) come back as host ops (`bop`).
 
+use super::app::{App, Dirs, dump};
 use super::base::{self, StartMode};
 use super::cfg::Cfg;
-use super::ffi::{Arg, Call, CfgHost, Host, MainNums, af, ai, astr, aw};
+use super::ffi::{Arg, Call, CfgHost, Emit, Host, MainNums, Out, af, ai, astr};
 use std::ffi::c_void;
 use std::sync::{Mutex, PoisonError};
 
 pub mod bop {
     pub const INIT_BEGIN: u32 = 200;
     pub const STEP_PARSE: u32 = 201;
-    pub const STEP_APP: u32 = 202;
-    pub const STEP_MAIN_CONFIG: u32 = 203;
-    pub const LOG_VERSION: u32 = 204;
-    pub const SERIAL: u32 = 205;
-    pub const LOG_NEWLINE: u32 = 206;
-    pub const STEP_ENGINE: u32 = 207;
-    pub const STEP_FEATURE: u32 = 208;
-    pub const STEP_GAME: u32 = 209;
-    pub const HEADLESS: u32 = 210;
-    pub const FLAGS: u32 = 211;
-    pub const START_PRE: u32 = 212;
-    pub const START_MENU: u32 = 213;
-    pub const START_DIRECT: u32 = 214;
-    pub const INIT_USER_CFG: u32 = 215;
-    pub const LOCK_INPUT: u32 = 216;
-    pub const RELATIVE_MOUSE: u32 = 217;
-    pub const START_GAME: u32 = 218;
-    pub const INIT_OVER: u32 = 219;
-    pub const EXIT_BEGIN: u32 = 220;
-    pub const SAVE_CONFIG: u32 = 221;
-    pub const EXIT_GAME: u32 = 222;
-    pub const MODULE_COUNT: u32 = 223;
-    pub const DELETE_MODULE: u32 = 224;
-    pub const EXIT_CONFIG: u32 = 225;
-    pub const EXIT_END: u32 = 226;
-    pub const RUN: u32 = 227;
-    pub const RESET: u32 = 228;
-    pub const MODULE_MESSAGE: u32 = 229;
+    pub const LOG_VERSION: u32 = 202;
+    pub const SERIAL: u32 = 203;
+    pub const LOG_NEWLINE: u32 = 204;
+    pub const STEP_ENGINE: u32 = 205;
+    pub const STEP_GAME: u32 = 206;
+    pub const HEADLESS: u32 = 207;
+    pub const FLAGS: u32 = 208;
+    pub const START_PRE: u32 = 209;
+    pub const START_MENU: u32 = 210;
+    pub const START_DIRECT: u32 = 211;
+    pub const LOCK_INPUT: u32 = 212;
+    pub const RELATIVE_MOUSE: u32 = 213;
+    pub const START_GAME: u32 = 214;
+    pub const INIT_OVER: u32 = 215;
+    pub const EXIT_GAME: u32 = 216;
+    pub const MODULE_COUNT: u32 = 217;
+    pub const DELETE_MODULE: u32 = 218;
+    pub const EXIT_END: u32 = 219;
+    pub const RUN: u32 = 220;
+    pub const RESET: u32 = 221;
+    pub const MODULE_MESSAGE: u32 = 222;
 
     pub const E_VARS: u32 = 240;
     pub const E_SOUND: u32 = 241;
@@ -75,13 +69,30 @@ pub mod bop {
     pub const G_RESET: u32 = 277;
     pub const G_LOADER: u32 = 278;
     pub const G_MESSAGE: u32 = 279;
+
+    pub const CFG_NEW: u32 = 290;
+    pub const CFG_LOAD: u32 = 291;
+    pub const CFG_SAVE: u32 = 292;
+    pub const CFG_LOCATION: u32 = 293;
+    pub const CFG_DELETE: u32 = 294;
+    pub const CFG_STORE: u32 = 295;
+    pub const CONFIG_HANDLER_LOAD: u32 = 296;
+    pub const CONFIG_HANDLER_PTEST: u32 = 297;
+    pub const CONFIG_HANDLER_SAVE: u32 = 298;
+    pub const CONFIG_HANDLER_DELETE: u32 = 299;
+    pub const SET_UPDATE_LOG_ACTIVE: u32 = 300;
+    pub const UPDATE_LOG_ACTIVE: u32 = 301;
+    pub const FILE_BROWSER: u32 = 302;
+    pub const LOG_FILES: u32 = 303;
+    pub const GRAPHICS_CAPS: u32 = 304;
+    pub const WARN: u32 = 305;
+    pub const DUMP: u32 = 306;
+
+    pub const CFG_VALUE: u32 = 320;
 }
 
-pub const FLAG_PRE_MENU: i64 = 1;
-pub const FLAG_MENU: i64 = 2;
-pub const FLAG_DEBUG_WINDOW: i64 = 4;
-pub const FLAG_FULLSCREEN: i64 = 8;
-pub const FLAG_SAVE_AT_EXIT: i64 = 16;
+pub const FLAG_DEBUG_WINDOW: i64 = 1;
+pub const FLAG_FULLSCREEN: i64 = 2;
 
 pub const CONTAINERS: [&[u8]; 6] = [
     b"PreMenu",
@@ -180,36 +191,24 @@ fn b(v: bool) -> i64 {
 }
 
 /// `Init`.
-pub(super) fn init(h: Host, cmd: &[u8]) -> bool {
+pub(super) fn init(app: &App, h: Host, cmd: &[u8]) -> bool {
     h.go(bop::INIT_BEGIN, &[]);
-    let c = base::parse_command_line(cmd);
-    h.go(
-        bop::STEP_PARSE,
-        &[
-            aw(&c.init_file),
-            aw(&c.default_init),
-            ai(b(c.ptest)),
-            ai(b(c.hard_mode)),
-        ],
-    );
-    for step in [bop::STEP_APP, bop::STEP_MAIN_CONFIG] {
-        if !h.b(step, &[]) {
-            return false;
-        }
+    app.parse_command_line(h, cmd);
+    if !app.init_app(h) || !app.init_main_config(h) {
+        return false;
     }
     h.go(bop::LOG_VERSION, &[]);
     if !h.b(bop::SERIAL, &[]) {
-        return false;
+        return app.fail(&base::w("Serial key needed to run game!\n"));
     }
     h.go(bop::LOG_NEWLINE, &[]);
-    for step in [bop::STEP_ENGINE, bop::STEP_FEATURE, bop::STEP_GAME] {
-        if !h.b(step, &[]) {
-            return false;
-        }
+    if !h.b(bop::STEP_ENGINE, &[]) || !app.check_feature_support(h) || !h.b(bop::STEP_GAME, &[]) {
+        return false;
     }
     h.go(bop::HEADLESS, &[]);
     let flags = h.i(bop::FLAGS, &[]);
-    match base::start_mode(flags & FLAG_PRE_MENU != 0, flags & FLAG_MENU != 0) {
+    let (show_pre_menu, show_menu) = app.with(|s| (s.main.show_pre_menu, s.main.show_menu));
+    match base::start_mode(show_pre_menu, show_menu) {
         StartMode::PreMenu => {
             h.go(bop::START_PRE, &[]);
         }
@@ -218,7 +217,7 @@ pub(super) fn init(h: Host, cmd: &[u8]) -> bool {
         }
         StartMode::Direct => {
             h.go(bop::START_DIRECT, &[]);
-            if !h.b(bop::INIT_USER_CFG, &[]) {
+            if !app.init_user_config(h) {
                 return false;
             }
             if let Some(lock) = base::direct_start_input(
@@ -364,16 +363,17 @@ pub(super) fn init_game(h: Host) -> bool {
 }
 
 /// `Exit`.
-pub(super) fn exit(h: Host) {
-    let save = h.i(bop::EXIT_BEGIN, &[]) & FLAG_SAVE_AT_EXIT != 0;
+pub(super) fn exit(app: &App, h: Host) {
+    let save = app.with(|s| s.main.save_config_at_exit);
+    dump(h, &format!("exit begin saveAtExit={}", u8::from(save)));
     if save {
-        h.go(bop::SAVE_CONFIG, &[]);
+        app.save_config(h);
     }
     h.go(bop::EXIT_GAME, &[]);
     for i in 0..h.i(bop::MODULE_COUNT, &[]) {
         h.go(bop::DELETE_MODULE, &[ai(i)]);
     }
-    h.go(bop::EXIT_CONFIG, &[]);
+    app.exit_config(h);
     h.go(bop::EXIT_END, &[]);
 }
 
@@ -386,6 +386,7 @@ pub(super) fn module_message(h: Host, msg: i64, data: *const u8) {
     }
 }
 
+pub(super) static APP: App = App::new();
 static BOOT_CALL: Mutex<Option<Call>> = Mutex::new(None);
 
 fn boot_host() -> Option<Host> {
@@ -403,14 +404,37 @@ pub extern "C" fn ohpl_lux_boot_host(call: Option<Call>) {
 
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn ohpl_lux_init(cmd: *const u8, n: usize) -> bool {
-    boot_host().is_some_and(|h| init(h, crate::luxmap::mhost::slice_of(cmd, n)))
+    APP.with(|s| s.dirs = Dirs::from_env());
+    boot_host().is_some_and(|h| init(&APP, h, crate::luxmap::mhost::slice_of(cmd, n)))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ohpl_lux_exit() {
     if let Some(h) = boot_host() {
-        exit(h);
+        exit(&APP, h);
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_lux_init_user_config() -> bool {
+    boot_host().is_some_and(|h| APP.init_user_config(h))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_lux_save_config() {
+    if let Some(h) = boot_host() {
+        APP.save_config(h);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub(crate) unsafe extern "C" fn ohpl_lux_text(which: u32, emit: Emit, ctx: Ctx) {
+    APP.send_text(which, Out { emit, ctx });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ohpl_lux_flag(which: u32) -> bool {
+    APP.flag(which)
 }
 
 #[unsafe(no_mangle)]

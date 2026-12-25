@@ -1,23 +1,23 @@
 //! `LuxBase.cpp` and `Main.cpp`: command line, init file, config file selection, XDG path plan,
 //! start-game resolution, language file plan, profile paths, custom stories and small helpers.
 
+use super::app::InitFiles;
 use super::cfg::Cfg;
-use super::ffi::InitHost;
 use crate::string;
 
 pub fn w(s: &str) -> Vec<u32> {
     crate::string::latin1_to_wide(s.as_bytes())
 }
 
-fn cat(parts: &[&[u32]]) -> Vec<u32> {
+pub(super) fn cat(parts: &[&[u32]]) -> Vec<u32> {
     parts.concat()
 }
 
-fn wide(s: &[u8]) -> Vec<u32> {
+pub(super) fn wide(s: &[u8]) -> Vec<u32> {
     string::utf8_to_wide(s)
 }
 
-fn narrow(s: &[u32]) -> Vec<u8> {
+pub(super) fn narrow(s: &[u32]) -> Vec<u8> {
     string::wide_to_utf8(s)
 }
 
@@ -58,7 +58,7 @@ pub const START_POS_STR: [u8; 18] = [
     0x19, 0,
 ];
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct CmdLine {
     pub ptest: bool,
     pub hard_mode: bool,
@@ -134,11 +134,9 @@ fn wstr(c: &mut dyn Cfg, lvl: &[u8], key: &[u8]) -> Vec<u32> {
     c.string_w(lvl, key, &[])
 }
 
-/// The config half of `InitApp`: the variables read so far (all on success) and, on failure,
-/// `msErrorMessage`.
-pub(super) fn init_app(e: &mut InitHost, cmd: &CmdLine) -> (AppVars, Option<Vec<u32>>) {
+pub(super) fn init_app(e: &mut InitFiles, cmd: &CmdLine) -> (AppVars, Option<Vec<u32>>) {
     let mut v = AppVars::default();
-    if !e.load_init() {
+    let Some(mut init) = e.load_init() else {
         return (
             v,
             Some(cat(&[
@@ -146,8 +144,8 @@ pub(super) fn init_app(e: &mut InitHost, cmd: &CmdLine) -> (AppVars, Option<Vec<
                 &cmd.init_file,
             ])),
         );
-    }
-    let c = e.init();
+    };
+    let c = &mut init;
     v.main_save_folder = wstr(c, b"Directories", b"MainSaveFolder");
     v.default_user_config = wstr(c, b"ConfigFiles", b"DefaultUserSettings");
     v.default_user_key_config = wstr(c, b"ConfigFiles", b"DefaultUserKeysSDL2");
@@ -155,13 +153,13 @@ pub(super) fn init_app(e: &mut InitHost, cmd: &CmdLine) -> (AppVars, Option<Vec<
 
     if v.default_user_key_config.is_empty() || v.default_main_config.is_empty() {
         if cmd.init_file != cmd.default_init {
-            if !e.load_defaults() {
+            let Some(mut defaults) = e.load_defaults() else {
                 let m = cat(&[
                     &w("Could not load default main init file: "),
                     &cmd.default_init,
                 ]);
                 return (v, Some(m));
-            }
+            };
             let mut warn = cat(&[
                 &w("The following 'ConfigFiles' path entries were not defined in "),
                 &cmd.init_file,
@@ -169,12 +167,12 @@ pub(super) fn init_app(e: &mut InitHost, cmd: &CmdLine) -> (AppVars, Option<Vec<
             if v.default_main_config.is_empty() {
                 warn.extend(w("\n - DefaultMainSettingsSDL2"));
                 v.default_main_config =
-                    wstr(e.defaults(), b"ConfigFiles", b"DefaultMainSettingsSDL2");
+                    wstr(&mut defaults, b"ConfigFiles", b"DefaultMainSettingsSDL2");
             }
             if v.default_user_key_config.is_empty() {
                 warn.extend(w("\n - DefaultUserKeysSDL2"));
                 v.default_user_key_config =
-                    wstr(e.defaults(), b"ConfigFiles", b"DefaultUserKeysSDL2");
+                    wstr(&mut defaults, b"ConfigFiles", b"DefaultUserKeysSDL2");
             }
             warn.extend(w("\nGame defaults will be used"));
             if !v.default_main_config.is_empty() && !v.default_user_key_config.is_empty() {
@@ -193,7 +191,6 @@ pub(super) fn init_app(e: &mut InitHost, cmd: &CmdLine) -> (AppVars, Option<Vec<
         }
     }
 
-    let c = e.init();
     v.game_config = wstr(c, b"ConfigFiles", b"Game");
     v.menu_config = wstr(c, b"ConfigFiles", b"Menu");
     v.pre_menu_config = wstr(c, b"ConfigFiles", b"PreMenu");
@@ -212,6 +209,9 @@ pub(super) fn init_app(e: &mut InitHost, cmd: &CmdLine) -> (AppVars, Option<Vec<
     v.start_map_pos = c.string(b"StartMap", b"Pos", b"");
     (v, None)
 }
+
+pub const GAME_DIR: &str = "open-hpl/Amnesia/";
+pub const RESOURCES_DIR: &str = "local_resources/";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PathOp {
@@ -242,16 +242,16 @@ pub fn plan_paths(
     state_home: &[u32],
     main_save_folder: &[u32],
     custom_story_path: &[u32],
-    headless_pid: Option<i32>,
+    headless_pid: Option<u32>,
 ) -> PathPlan {
-    let game = w("open-hpl/Amnesia/");
+    let game = w(GAME_DIR);
     let slash = w("/");
     let mut dirs = vec![w("open-hpl"), game.clone()];
     if !main_save_folder.is_empty() {
         dirs.push(cat(&[&game, main_save_folder, &slash]));
     }
     dirs.push(game.clone());
-    let resources = cat(&[&game, &w("local_resources/")]);
+    let resources = cat(&[&game, &w(RESOURCES_DIR)]);
     dirs.push(resources.clone());
     if !custom_story_path.is_empty() {
         dirs.push(cat(&[&resources, custom_story_path, &slash]));
@@ -290,12 +290,7 @@ pub fn plan_paths(
     }
 }
 
-/// `LoadConfigFile`: the wanted file when it exists and the default is not forced.
-pub fn use_wanted_config(force_default: bool, wanted_exists: bool) -> bool {
-    !force_default && wanted_exists
-}
-
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct MainVars {
     pub save_config_at_exit: bool,
     pub exit_menu_directly: bool,

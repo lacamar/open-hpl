@@ -221,7 +221,7 @@ static size_t Host(int alOp, OhplA10aArgs* apA)
 	case eTranslate: Out(a, kTranslate(Narrow(a, 0), Narrow(a, 1))); return 0;
 	case eOptRead: OptRead(*(OhplA10aOpts*)a.p[0]); return 0;
 	case eOptApply: OptApply(*(const OhplA10aOpts*)a.p[0], a.i[0] != 0); return 0;
-	case eSaveConfig: gpBase->SaveConfig(); return 0;
+	case eSaveConfig: ohpl_lux_save_config(); return 0;
 	case eNeedsRestart: gpBase->mpConfigHandler->SetGameNeedsRestart(); return 0;
 	case eRestartWarning: return gpBase->mpConfigHandler->ShowRestartWarning(pSet, (void*)a.p[1], &Trampoline);
 	case eSetGamma: gpBase->mpEngine->GetGraphics()->GetLowLevel()->SetGammaCorrection(a.f[0]); return 0;
@@ -234,7 +234,7 @@ static size_t Host(int alOp, OhplA10aArgs* apA)
 	case eLangFiles:
 	{
 		tWStringList lstLangs;
-		cPlatform::FindFilesInDir(lstLangs, cString::To16Char(gpBase->msGameLanguageFolder), _W("*.lang"));
+		cPlatform::FindFilesInDir(lstLangs, cString::To16Char(LuxAppS(eOhplLuxText_GameLanguageFolder)), _W("*.lang"));
 		gLists[0].assign(lstLangs.begin(), lstLangs.end());
 		return gLists[0].size();
 	}
@@ -450,11 +450,11 @@ static size_t Host(int alOp, OhplA10aArgs* apA)
 		case 1: return gpBase->mpDebugHandler->GetDebugWindowActive();
 		case 2: return gpBase->mpInputHandler->IsGamepadPresent();
 		case 3: return gpBase->mpUserConfig == NULL;
-		case 4: return gpBase->mbAllowHardmode;
+		case 4: return ohpl_lux_flag(eOhplLuxFlag_AllowHardmode);
 		case 5: return gpBase->mpCustomStory == 0;
 		case 6: return gpBase->mbPTestActivated;
 		case 7: return gpBase->mpSaveHandler->SaveFileExists();
-		case 8: return gpBase->mbExitMenuDirectly;
+		case 8: return ohpl_lux_flag(eOhplLuxFlag_ExitMenuDirectly);
 		case 9: return gpBase->mpPlayer->IsDead();
 		case 10: return gpBase->mbHardMode;
 		case 11: return gpBase->mpDemoEnd && gpBase->mpDemoEnd->ShowOnAllExit();
@@ -494,9 +494,9 @@ static size_t Host(int alOp, OhplA10aArgs* apA)
 	case eProfile:
 		switch(a.i[0])
 		{
-		case 0: gpBase->CreateProfile(gpBase->msDefaultProfileName); break;
-		case 1: gpBase->SetProfile(gpBase->msDefaultProfileName); break;
-		case 2: gpBase->InitUserConfig(); break;
+		case 0: gpBase->CreateProfile(LuxAppW(eOhplLuxText_DefaultProfile)); break;
+		case 1: gpBase->SetProfile(LuxAppW(eOhplLuxText_DefaultProfile)); break;
+		case 2: ohpl_lux_init_user_config(); break;
 		}
 		return 0;
 	case eStartGame: gpBase->StartGame("", "", ""); return 0;

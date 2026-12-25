@@ -161,7 +161,7 @@ static void HostOp(cOhplA10bShell *s, OhplA10bCall *c)
 		{
 		case kOhplA10bFlag_Fullscreen: c->u[0] = gpBase->mpConfigHandler->mbFullscreen; break;
 		case kOhplA10bFlag_FirstStart: c->u[0] = gpBase->mpConfigHandler->mbFirstStart; break;
-		case kOhplA10bFlag_ShowMenu: c->u[0] = gpBase->mbShowMenu; break;
+		case kOhplA10bFlag_ShowMenu: c->u[0] = ohpl_lux_flag(eOhplLuxFlag_ShowMenu); break;
 		case kOhplA10bFlag_PTest: c->u[0] = gpBase->mbPTestActivated; break;
 		case kOhplA10bFlag_DebugWindow: c->u[0] = gpBase->mpDebugHandler->GetDebugWindowActive(); break;
 		case kOhplA10bFlag_MapLoaded: c->u[0] = gpBase->mpMapHandler->MapIsLoaded(); break;
@@ -169,13 +169,9 @@ static void HostOp(cOhplA10bShell *s, OhplA10bCall *c)
 		break;
 	case kOhplA10b_PREMENU_PATH:
 	{
-		tWString sConfigPath = gpBase->msPreMenuConfigPath;
-#ifdef USERDIR_RESOURCES
-		if (gpBase->msUserResourceDir.length()
-			&& cPlatform::FileExists(gpBase->msUserResourceDir + sConfigPath)) {
-			sConfigPath = gpBase->msUserResourceDir + sConfigPath;
-		}
-#endif
+		tWString sConfigPath = LuxAppW(eOhplLuxText_PreMenuConfig);
+		tWString sUserPath = LuxAppW(eOhplLuxText_UserResourceDir) + sConfigPath;
+		if(cPlatform::FileExists(sUserPath)) sConfigPath = sUserPath;
 		PutW(c, sConfigPath);
 		break;
 	}
@@ -227,9 +223,9 @@ static void HostOp(cOhplA10bShell *s, OhplA10bCall *c)
 		SetF(c,0,v.x); SetF(c,1,v.y); SetF(c,2,v.z);
 		break;
 	}
-	case kOhplA10b_BASE_CREATE_PROFILE: gpBase->CreateProfile(gpBase->msDefaultProfileName); break;
-	case kOhplA10b_BASE_SET_PROFILE: gpBase->SetProfile(gpBase->msDefaultProfileName); break;
-	case kOhplA10b_BASE_INIT_USER_CONFIG: c->u[0] = gpBase->InitUserConfig(); break;
+	case kOhplA10b_BASE_CREATE_PROFILE: gpBase->CreateProfile(LuxAppW(eOhplLuxText_DefaultProfile)); break;
+	case kOhplA10b_BASE_SET_PROFILE: gpBase->SetProfile(LuxAppW(eOhplLuxText_DefaultProfile)); break;
+	case kOhplA10b_BASE_INIT_USER_CONFIG: c->u[0] = ohpl_lux_init_user_config(); break;
 	case kOhplA10b_BASE_EXIT: ohpl_lux_exit(); break;
 	case kOhplA10b_BASE_START_GAME: gpBase->StartGame("", "", ""); break;
 	case kOhplA10b_HELP_SET: SetP(c, gpBase->mpHelpFuncs->GetSet()); break;
@@ -249,7 +245,7 @@ static void HostOp(cOhplA10bShell *s, OhplA10bCall *c)
 		break;
 	}
 	case kOhplA10b_PROFILE_NAME: PutW(c, gpBase->msProfileName); break;
-	case kOhplA10b_STATE_PATH: PutW(c, gpBase->msBaseStatePath); break;
+	case kOhplA10b_STATE_PATH: PutW(c, LuxAppW(eOhplLuxText_BaseState)); break;
 	case kOhplA10b_LOG_ERROR: Error("%s", AS(a[0]).c_str()); break;
 	case kOhplA10b_MAP_NAME:
 	{

@@ -27,10 +27,6 @@
 #include <limits>
 #include <cmath>
 
-#if defined(__linux__)
-#include <unistd.h>
-#endif
-
 #include "RustLuxBase.h"
 #include "LuxA13bDump.h"
 #include "LuxInputHandler.h"
@@ -220,9 +216,10 @@ bool cLuxCustomStorySettings::CreateFromPath(const tWString& asPath)
 			case eOhplGa9Tag_StoryError: sErrorMsg = OhplGa9EmitS(p, n); break;
 			}
 		};
+		tString sDefaultLang = LuxAppS(eOhplLuxText_DefaultGameLanguage);
 		bValid = ohpl_ga9_custom_story(&call, OhplGa9CallOf<decltype(call)>::Fn(),
 										(const uint32_t*)msStoryRootFolder.data(), msStoryRootFolder.size(),
-										(const unsigned char*)gpBase->msDefaultGameLanguage.data(), gpBase->msDefaultGameLanguage.size(),
+										(const unsigned char*)sDefaultLang.data(), sDefaultLang.size(),
 										OhplGa9EmitOf<decltype(emit)>::Fn(), &emit);
 
 		if(msName==_W(""))
@@ -303,7 +300,11 @@ static inline unsigned int GetFileCRC(const tWString& asFilePath, unsigned int a
 
 //-----------------------------------------------------------------------
 
-static void cLuxBase_BootCall(void *, uint32_t op, const OhplGa9Arg *a, size_t, OhplGa9Ret *r) { gpBase->BootCall(op, a, r); }
+static void cLuxBase_BootCall(void *ctx, uint32_t op, const OhplGa9Arg *a, size_t, OhplGa9Ret *r)
+{
+	if(op >= eOhplGa13bOp_CfgValue) OhplGa9CfgCall((cConfigFile*)ctx, op - eOhplGa13bOp_CfgValue, a, r);
+	else gpBase->BootCall(op, a, r);
+}
 
 cLuxBase::cLuxBase()
 {
@@ -326,7 +327,6 @@ cLuxBase::cLuxBase()
 
 	///////////////////////////////
 	// Init string
-	msGameName = "";
 
 	msCurrentLanguage = "";
 
@@ -337,7 +337,6 @@ cLuxBase::cLuxBase()
 	///////////////////////////////
 	// HARDMODE
 	mbHardMode = false;
-	mbAllowHardmode = false;
 
 	ohpl_lux_boot_host(cLuxBase_BootCall);
 }
@@ -442,10 +441,10 @@ static void cLuxBase_HeadlessCall(void *, uint32_t op, const OhplGa9Arg *a, size
 		case eOhplGa9Op_HaveUserCfg: r->i = pBase->mpUserConfig != NULL; break;
 		case eOhplGa9Op_DefaultProfile:
 			// headless start skips PreMenu profile setup
-			pBase->CreateProfile(pBase->msDefaultProfileName);
-			pBase->SetProfile(pBase->msDefaultProfileName);
+			pBase->CreateProfile(LuxAppW(eOhplLuxText_DefaultProfile));
+			pBase->SetProfile(LuxAppW(eOhplLuxText_DefaultProfile));
 			break;
-		case eOhplGa9Op_InitUserCfg: r->i = pBase->InitUserConfig(); break;
+		case eOhplGa9Op_InitUserCfg: r->i = ohpl_lux_init_user_config(); break;
 		case eOhplGa9Op_EnterGame:
 			// input is dropped unless input/updater state is Game/Default
 			pBase->mpInputHandler->ChangeState(eLuxInputState_Game);
@@ -471,35 +470,53 @@ void cLuxBase::BootCall(uint32_t op, const OhplGa9Arg *a, OhplGa9Ret *r)
 		case eOhplGa13bOp_InitBegin: OhplA13bLog("init begin"); break;
 		case eOhplGa13bOp_StepParse:
 			OhplA13bLog("step ParseCommandLine");
-			msInitConfigFile = OhplGa9GetW(a[0]);
-			msDefaultInitConfigFile = OhplGa9GetW(a[1]);
-			if(a[2].i) mbPTestActivated = true;
-			if(a[3].i) mbHardMode = true;
+			if(a[0].i) mbPTestActivated = true;
+			if(a[1].i) mbHardMode = true;
+			r->i = 0;
+#ifdef USERDIR_RESOURCES
+			r->i |= eOhplLuxBuild_UserResources;
+#endif
+#ifdef LUX_DEMO_VERSION
+			r->i |= eOhplLuxBuild_Demo;
+#endif
+#ifdef SKIP_PTEST_TESTS
+			r->i |= eOhplLuxBuild_KeepPTestConfig;
+#endif
 			break;
-		case eOhplGa13bOp_StepApp:
-			OhplA13bLog("step InitApp");
-			r->i = InitApp();
-			if(r->i)
-			{
-				OhplA13bLog("app saveFolder=%s userCfg=%s userKeys=%s mainCfg=%s gameCfg=%s menuCfg=%s preMenuCfg=%s demoCfg=%s",
-					cString::To8Char(msMainSaveFolder).c_str(), cString::To8Char(msDefaultUserConfigPath).c_str(), cString::To8Char(msDefaultUserKeyConfigPath).c_str(),
-					cString::To8Char(msDefaultMainConfigPath).c_str(), cString::To8Char(msGameConfigPath).c_str(), cString::To8Char(msMenuConfigPath).c_str(),
-					cString::To8Char(msPreMenuConfigPath).c_str(), cString::To8Char(msDemoConfigPath).c_str());
-				OhplA13bLog("app resources=%s materials=%s baseLang=%s gameLang=%s baseLangFolder=%s gameLangFolder=%s story=%s name=%s hard=%d",
-					msResourceConfigPath.c_str(), msMaterialConfigPath.c_str(), msDefaultBaseLanguage.c_str(), msDefaultGameLanguage.c_str(),
-					msBaseLanguageFolder.c_str(), msGameLanguageFolder.c_str(), msCustomStoryPath.c_str(), msGameName.c_str(), (int)mbAllowHardmode);
-				OhplA13bLog("app start=%s/%s/%s base=%s/%s/%s flags=%s/%s", msStartMapFolder.c_str(), msStartMapFile.c_str(), msStartMapPos.c_str(),
-					cString::To8Char(msBaseSavePath).c_str(), cString::To8Char(msBaseConfigPath).c_str(), cString::To8Char(msBaseStatePath).c_str(),
-					cString::To8Char(msCrashFlagPath).c_str(), cString::To8Char(msFirstStartFlagPath).c_str());
-			}
+		case eOhplGa13bOp_CfgNew: r->i = (int64_t)(intptr_t)hplNew(cConfigFile, (OhplGa9GetW(a[0]), OhplGa9GetW(a[1]))); break;
+		case eOhplGa13bOp_CfgLoad: r->i = ((cConfigFile*)a[0].i)->Load(); break;
+		case eOhplGa13bOp_CfgSave: ((cConfigFile*)a[0].i)->Save(); break;
+		case eOhplGa13bOp_CfgLocation: ((cConfigFile*)a[0].i)->SetFileLocation(OhplGa9GetW(a[1])); break;
+		case eOhplGa13bOp_CfgDelete: hplDelete((cConfigFile*)a[0].i); break;
+		case eOhplGa13bOp_CfgStore:
+		{
+			cConfigFile **vSlots[] = {&mpMainConfig, &mpUserConfig, &mpUserKeyConfig, &mpGameCfg, &mpMenuCfg, &mpDemoCfg};
+			*vSlots[a[0].i] = (cConfigFile*)a[1].i;
 			break;
-		case eOhplGa13bOp_StepMainConfig:
-			OhplA13bLog("step InitMainConfig");
-			r->i = InitMainConfig();
-			if(r->i)
-				OhplA13bLog("main saveAtExit=%d exitMenu=%d preMenu=%d menu=%d profile=%s", (int)mbSaveConfigAtExit, (int)mbExitMenuDirectly, (int)mbShowPreMenu,
-					(int)mbShowMenu, cString::To8Char(msDefaultProfileName).c_str());
+		}
+		case eOhplGa13bOp_ConfigHandlerLoad:
+			mpConfigHandler = hplNew(cLuxConfigHandler,());
+			mpConfigHandler->LoadMainConfig();
 			break;
+		case eOhplGa13bOp_ConfigHandlerPTest:
+			mpConfigHandler->mbLoadDebugMenu = false;
+			mpConfigHandler->SetLangFile(OhplGa9GetS(a[0]));
+			break;
+		case eOhplGa13bOp_ConfigHandlerSave: mpConfigHandler->SaveMainConfig(); break;
+		case eOhplGa13bOp_ConfigHandlerDelete: hplDelete(mpConfigHandler); break;
+		case eOhplGa13bOp_SetUpdateLogActive: SetUpdateLogActive(a[0].i != 0); break;
+		case eOhplGa13bOp_UpdateLogActive: r->i = GetUpdateLogActive(); break;
+		case eOhplGa13bOp_FileBrowser:
+			iFileBrowser::msGameDir = cPlatform::GetWorkingDir();
+			iFileBrowser::msPersonalDir = OhplGa9GetW(a[0]);
+			break;
+		case eOhplGa13bOp_LogFiles:
+			SetLogFile(OhplGa9GetW(a[0]));
+			SetUpdateLogFile(OhplGa9GetW(a[1]));
+			break;
+		case eOhplGa13bOp_GraphicsCaps: r->i = mpEngine->GetGraphics()->GetLowLevel()->GetCaps((eGraphicCaps)a[0].i); break;
+		case eOhplGa13bOp_Warn: cPlatform::CreateMessageBox(eMsgBoxType_Warning, _W("Warning"), _W("%ls"), OhplGa9GetW(a[0]).c_str()); break;
+		case eOhplGa13bOp_Dump: OhplA13bLog("%s", OhplGa9GetS(a[0]).c_str()); break;
 		case eOhplGa13bOp_LogVersion: Log("Version %d.%d \n",kCurrentVersion_Main, kCurrentVersion_Minor); break;
 		case eOhplGa13bOp_Serial:
 			r->i = true;
@@ -514,7 +531,6 @@ void cLuxBase::BootCall(uint32_t op, const OhplGa9Arg *a, OhplGa9Ret *r)
 					}
 					else
 					{
-						msErrorMessage = _W("Serial key needed to run game!\n");
 						r->i = false;
 						break;
 					}
@@ -538,10 +554,6 @@ void cLuxBase::BootCall(uint32_t op, const OhplGa9Arg *a, OhplGa9Ret *r)
 			OhplA13bLog("step InitEngine");
 			r->i = InitEngine();
 			break;
-		case eOhplGa13bOp_StepFeature:
-			OhplA13bLog("step CheckFeatureSupport");
-			r->i = CheckFeatureSupport();
-			break;
 		case eOhplGa13bOp_StepGame:
 			OhplA13bLog("step InitGame");
 			r->i = InitGame();
@@ -554,8 +566,8 @@ void cLuxBase::BootCall(uint32_t op, const OhplGa9Arg *a, OhplGa9Ret *r)
 			}
 			break;
 		case eOhplGa13bOp_Flags:
-			r->i = (mbShowPreMenu ? eOhplGa13bFlag_PreMenu : 0) | (mbShowMenu ? eOhplGa13bFlag_Menu : 0) |
-					(mpDebugHandler->GetDebugWindowActive() ? eOhplGa13bFlag_DebugWindow : 0) | (mpConfigHandler->mbFullscreen ? eOhplGa13bFlag_Fullscreen : 0);
+			r->i = (mpDebugHandler->GetDebugWindowActive() ? eOhplGa13bFlag_DebugWindow : 0) |
+					(mpConfigHandler->mbFullscreen ? eOhplGa13bFlag_Fullscreen : 0);
 			break;
 		case eOhplGa13bOp_StartPre:
 			OhplA13bLog("startmode 0");
@@ -568,10 +580,9 @@ void cLuxBase::BootCall(uint32_t op, const OhplGa9Arg *a, OhplGa9Ret *r)
 			break;
 		case eOhplGa13bOp_StartDirect:
 			OhplA13bLog("startmode 2");
-			CreateProfile(msDefaultProfileName);
-			SetProfile(msDefaultProfileName);
+			CreateProfile(LuxAppW(eOhplLuxText_DefaultProfile));
+			SetProfile(LuxAppW(eOhplLuxText_DefaultProfile));
 			break;
-		case eOhplGa13bOp_InitUserCfg: r->i = InitUserConfig(); break;
 		case eOhplGa13bOp_LockInput: mpEngine->GetInput()->GetLowLevel()->LockInput(true); break;
 		case eOhplGa13bOp_RelativeMouse: mpEngine->GetInput()->GetLowLevel()->RelativeMouse(true); break;
 		case eOhplGa13bOp_StartGame: StartGame("","", ""); break;
@@ -579,11 +590,6 @@ void cLuxBase::BootCall(uint32_t op, const OhplGa9Arg *a, OhplGa9Ret *r)
 			OhplA13bLog("step InitOver");
 			InitOver();
 			break;
-		case eOhplGa13bOp_ExitBegin:
-			OhplA13bLog("exit begin saveAtExit=%d", (int)mbSaveConfigAtExit);
-			r->i = mbSaveConfigAtExit ? eOhplGa13bFlag_SaveAtExit : 0;
-			break;
-		case eOhplGa13bOp_SaveConfig: SaveConfig(); break;
 		case eOhplGa13bOp_ExitGame:
 			OhplA13bLog("step ExitGame");
 			Log(" Deleting game modules.\n");
@@ -593,10 +599,6 @@ void cLuxBase::BootCall(uint32_t op, const OhplGa9Arg *a, OhplGa9Ret *r)
 			Log("   '%s'\n", mvModules[a[0].i]->GetName().c_str());
 			OhplA13bLog("delete module %s", mvModules[a[0].i]->GetName().c_str());
 			hplDelete( mvModules[a[0].i]);
-			break;
-		case eOhplGa13bOp_ExitConfig:
-			OhplA13bLog("step ExitConfig");
-			ExitConfig();
 			break;
 		case eOhplGa13bOp_ExitEnd: OhplA13bLog("exit end"); break;
 		case eOhplGa13bOp_Run: mpEngine->Run(); break;
@@ -630,9 +632,10 @@ bool cLuxBase::StartGame(const tString& asFile, const tString& asFolder, const t
 		startArgs.story_folder = OhplGa9StrOf(mpCustomStory->msMapsFolder);
 		startArgs.story_pos = OhplGa9StrOf(mpCustomStory->msStartPos);
 	}
-	startArgs.def_file = OhplGa9StrOf(msStartMapFile);
-	startArgs.def_folder = OhplGa9StrOf(msStartMapFolder);
-	startArgs.def_pos = OhplGa9StrOf(msStartMapPos);
+	tString sDefFile = LuxAppS(eOhplLuxText_StartMapFile), sDefFolder = LuxAppS(eOhplLuxText_StartMapFolder), sDefPos = LuxAppS(eOhplLuxText_StartMapPos);
+	startArgs.def_file = OhplGa9StrOf(sDefFile);
+	startArgs.def_folder = OhplGa9StrOf(sDefFolder);
+	startArgs.def_pos = OhplGa9StrOf(sDefPos);
 	startArgs.ptest = gpBase->mbPTestActivated;
 
 	tString sMapFile, sMapFolder, sStartPos;
@@ -688,371 +691,6 @@ bool cLuxBase::StartCustomStory()
 
 //-----------------------------------------------------------------------
 
-#include "LuxBasePersonal.h"
-
-//-----------------------------------------------------------------------
-
-bool cLuxBase::InitApp()
-{
-	// We load this HERE so the "userdir" magic can work
-	tWString sPersonalDir = cPlatform::GetSystemSpecialPath(PERSONAL_SYSTEMPATH_TYPE);
-#ifdef USERDIR_RESOURCES
-	//Set the user resource directory (used for mac and linux builds to not require saving files in game dir)
-	msUserResourceDir = sPersonalDir+PERSONAL_RELATIVEROOT PERSONAL_RELATIVEGAME_PARENT PERSONAL_RESOURCES;
-#endif
-
-	/////////////////////////
-	// Load the Init file and read the config paths
-	cConfigFile *pInitCfg = NULL;
-	cConfigFile *pInitCfgDefaults = NULL;
-	auto call = [&](uint32_t op, const OhplGa9Arg *a, size_t, OhplGa9Ret *r)
-	{
-		switch(op)
-		{
-		case eOhplGa9Op_LoadInit:
-#ifdef USERDIR_RESOURCES
-			pInitCfg = hplNew(cConfigFile, (msInitConfigFile, msUserResourceDir));
-#else
-			pInitCfg = hplNew(cConfigFile, (msInitConfigFile ));
-#endif
-			r->i = pInitCfg->Load();
-			break;
-		case eOhplGa9Op_LoadDefaults:
-			pInitCfgDefaults = hplNew(cConfigFile, (msDefaultInitConfigFile));
-			r->i = pInitCfgDefaults->Load();
-			break;
-		case eOhplGa9Op_Warn:
-			cPlatform::CreateMessageBox(eMsgBoxType_Warning, _W("Warning"), OhplGa9GetW(a[0]).c_str());
-			break;
-		default:
-			if(op >= eOhplGa9Op_Cfg2) OhplGa9CfgCall(pInitCfgDefaults, op - eOhplGa9Op_Cfg2, a, r);
-			else OhplGa9CfgCall(pInitCfg, op, a, r);
-			break;
-		}
-	};
-	bool bAllowHardmode = false;
-	auto emit = [&](uint32_t tag, const void *p, size_t n)
-	{
-		switch(tag)
-		{
-		case eOhplGa9Tag_Error: msErrorMessage = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_AppSaveFolder: msMainSaveFolder = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_AppUserCfg: msDefaultUserConfigPath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_AppUserKeys: msDefaultUserKeyConfigPath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_AppMainCfg: msDefaultMainConfigPath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_AppGameCfg: msGameConfigPath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_AppMenuCfg: msMenuConfigPath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_AppPreMenuCfg: msPreMenuConfigPath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_AppDemoCfg: msDemoConfigPath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_AppResources: msResourceConfigPath = OhplGa9EmitS(p, n); break;
-		case eOhplGa9Tag_AppMaterials: msMaterialConfigPath = OhplGa9EmitS(p, n); break;
-		case eOhplGa9Tag_AppBaseLang: msDefaultBaseLanguage = OhplGa9EmitS(p, n); break;
-		case eOhplGa9Tag_AppGameLang: msDefaultGameLanguage = OhplGa9EmitS(p, n); break;
-		case eOhplGa9Tag_AppBaseLangFolder: msBaseLanguageFolder = OhplGa9EmitS(p, n); break;
-		case eOhplGa9Tag_AppGameLangFolder: msGameLanguageFolder = OhplGa9EmitS(p, n); break;
-		case eOhplGa9Tag_AppCustomStoryPath: msCustomStoryPath = OhplGa9EmitS(p, n); break;
-		case eOhplGa9Tag_AppGameName: msGameName = OhplGa9EmitS(p, n); break;
-		case eOhplGa9Tag_AppAllowHardmode: bAllowHardmode = n != 0; break;
-		case eOhplGa9Tag_AppStartFile: msStartMapFile = OhplGa9EmitS(p, n); break;
-		case eOhplGa9Tag_AppStartFolder: msStartMapFolder = OhplGa9EmitS(p, n); break;
-		case eOhplGa9Tag_AppStartPos: msStartMapPos = OhplGa9EmitS(p, n); break;
-		}
-	};
-	bool bOk = ohpl_ga9_init_app(&call, OhplGa9CallOf<decltype(call)>::Fn(),
-								(const uint32_t*)msInitConfigFile.data(), msInitConfigFile.size(),
-								(const uint32_t*)msDefaultInitConfigFile.data(), msDefaultInitConfigFile.size(),
-								OhplGa9EmitOf<decltype(emit)>::Fn(), &emit);
-	if(pInitCfg) hplDelete(pInitCfg);
-	if(pInitCfgDefaults) hplDelete(pInitCfgDefaults);
-	if(bOk == false) return false;
-	mbAllowHardmode = bAllowHardmode;
-
-	//////////////////////////////
-	// Set up the directories, the base paths and the log files
-#ifndef HPL_MINIMAL
-	iFileBrowser::msGameDir = cPlatform::GetWorkingDir();
-	iFileBrowser::msPersonalDir = PERSONAL_RELATIVEROOT PERSONAL_RELATIVEGAME_PARENT;
-#endif
-
-	tWString sConfigHome = cPlatform::GetSystemSpecialPath(eSystemPath_XDGConfigHome);
-	tWString sStateHome = cPlatform::GetSystemSpecialPath(eSystemPath_XDGStateHome);
-	tWString sMoveFrom;
-	auto pathEmit = [&](uint32_t tag, const void *p, size_t n)
-	{
-		switch(tag)
-		{
-		case eOhplGa9Tag_PathMigrate: hpl::MigrateLegacyPersonalDir(OhplGa9EmitW(p, n)); break;
-		case eOhplGa9Tag_PathCreateIfMissing:
-			if(cPlatform::FolderExists(OhplGa9EmitW(p, n)) == false) cPlatform::CreateFolder(OhplGa9EmitW(p, n));
-			break;
-		case eOhplGa9Tag_PathMkdir: cPlatform::CreateFolder(OhplGa9EmitW(p, n)); break;
-		case eOhplGa9Tag_PathMoveFrom: sMoveFrom = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_PathMoveTo: hpl::MoveIfMissing(sMoveFrom, OhplGa9EmitW(p, n)); break;
-		case eOhplGa9Tag_PathBaseSave: msBaseSavePath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_PathBaseConfig: msBaseConfigPath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_PathBaseState: msBaseStatePath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_PathCrashFlag: msCrashFlagPath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_PathFirstStartFlag: msFirstStartFlagPath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_PathLogFile: SetLogFile(OhplGa9EmitW(p, n)); break;
-		case eOhplGa9Tag_PathUpdateLogFile: SetUpdateLogFile(OhplGa9EmitW(p, n)); break;
-		}
-	};
-	// PID suffix: concurrent runs truncate a shared log
-	ohpl_ga9_plan_paths(OhplGa9StrOfW(sPersonalDir), OhplGa9StrOfW(sConfigHome), OhplGa9StrOfW(sStateHome),
-						OhplGa9StrOfW(msMainSaveFolder), OhplGa9StrOfW(cString::To16Char(msCustomStoryPath)),
-						getenv("OPENHPL_HEADLESS_SOCKET") != NULL, (int)getpid(),
-						OhplGa9EmitOf<decltype(pathEmit)>::Fn(), &pathEmit);
-
-	return true;
-}
-
-//-----------------------------------------------------------------------
-
-bool cLuxBase::CheckFeatureSupport()
-{
-	iLowLevelGraphics *pLowLevelGfx = mpEngine->GetGraphics()->GetLowLevel();
-
-	///////////////////////////////
-	// Features
-	tString sError;
-	auto emit = [&](uint32_t tag, const void *p, size_t n) { sError = OhplGa9EmitS(p, n); };
-	if(ohpl_ga9_feature_error(pLowLevelGfx->GetCaps(eGraphicCaps_ShaderModel_2),
-								pLowLevelGfx->GetCaps(eGraphicCaps_MaxDrawBuffers),
-								pLowLevelGfx->GetCaps(eGraphicCaps_PackedDepthStencil),
-								OhplGa9EmitOf<decltype(emit)>::Fn(), &emit))
-	{
-		msErrorMessage = cString::To16Char(sError);
-		return false;
-	}
-
-	return true;
-}
-
-//-----------------------------------------------------------------------
-
-cConfigFile* cLuxBase::LoadConfigFile(const tWString& asDefaultPath, const tWString& asWantedPath, bool abForceLoadDefault, bool *abDidLoadDefault)
-{
-	cConfigFile *pConfig;
-	bool bLoadedWantedPath = false;
-	
-	//////////////////////
-	//Check if wanted exist and created config using existing file
-	if(ohpl_ga9_use_wanted_config(abForceLoadDefault, abForceLoadDefault==false && cPlatform::FileExists(asWantedPath)))
-	{
-		pConfig = hplNew( cConfigFile, (asWantedPath) );
-		bLoadedWantedPath = true;
-	}
-	else
-	{
-#ifdef USERDIR_RESOURCES
-		pConfig = hplNew( cConfigFile, (asDefaultPath, msUserResourceDir) );
-#else
-		pConfig = hplNew( cConfigFile, (asDefaultPath) );
-#endif
-	}
-
-	////////////////////////////////////
-	// Load the settings config file
-	if(pConfig->Load()==false)
-	{
-		msErrorMessage = _W("Failed to load config file!");
-		return NULL;
-	}
-
-	//Set correct path for saving.
-	if(bLoadedWantedPath==false)
-	{
-		pConfig->SetFileLocation(asWantedPath);
-	}
-	if (abDidLoadDefault) {
-		*abDidLoadDefault = !bLoadedWantedPath;
-	}
-
-	return pConfig;
-}
-
-//-----------------------------------------------------------------------
-
-bool cLuxBase::InitMainConfig()
-{
-	///////////////////////////////////////////////////////////////
-	//Check if last init crashed, load default main config if so
-	// Skip this for now since there is a launcher
-	//bool bLastInitCrashed = false; //CheckCrashFlag(); 
-	
-	/////////////////////////////////////////////////
-	// Load the main settings
-	mpMainConfig = LoadConfigFile(msDefaultMainConfigPath, msBaseConfigPath + _W("main_settings.cfg"),false);
-	if(mpMainConfig==NULL) return false;
-
-	//Load some basic variables
-	auto mainCall = [&](uint32_t op, const OhplGa9Arg *a, size_t, OhplGa9Ret *r) { OhplGa9CfgCall(mpMainConfig, op, a, r); };
-	auto mainEmit = [&](uint32_t tag, const void *p, size_t n) { msDefaultProfileName = OhplGa9EmitW(p, n); };
-	bool vMain[5];
-	ohpl_ga9_main_vars(&mainCall, OhplGa9CallOf<decltype(mainCall)>::Fn(), vMain, OhplGa9EmitOf<decltype(mainEmit)>::Fn(), &mainEmit);
-	mbSaveConfigAtExit = vMain[0];
-	mbExitMenuDirectly = vMain[1];
-	mbShowPreMenu = vMain[2];
-	mbShowMenu = vMain[3];
-
-	SetUpdateLogActive(vMain[4]);
-	
-	////////////////////////////////////
-	// Load the game config file
-#ifdef USERDIR_RESOURCES
-	mpGameCfg = hplNew( cConfigFile, (msGameConfigPath, msUserResourceDir) );
-#else
-	mpGameCfg = hplNew( cConfigFile, (msGameConfigPath) );
-#endif
-	if(mpGameCfg->Load()==false)
-	{
-		msErrorMessage = _W("Failed to load game config file!");
-		return false;
-	}
-
-	////////////////////////////////////
-	// Load the menu config file
-#ifdef USERDIR_RESOURCES
-	mpMenuCfg = hplNew( cConfigFile, (msMenuConfigPath, msUserResourceDir) );
-#else
-	mpMenuCfg = hplNew( cConfigFile, (msMenuConfigPath) );
-#endif
-
-	if(mpMenuCfg->Load()==false)
-	{
-		msErrorMessage = _W("Failed to load menu config file!");
-		return false;
-	}
-
-	////////////////////////////////////
-	// Load the demo config file
-#ifdef LUX_DEMO_VERSION
-	mpDemoCfg = hplNew( cConfigFile, (msDemoConfigPath) );
-	if(mpDemoCfg->Load()==false)
-	{
-		msErrorMessage = _W("Failed to load demo config file!");
-		return false;
-	}
-#endif
-
-	///////////////////////////////////
-	// Create and init config handler
-	mpConfigHandler = hplNew(cLuxConfigHandler,());
-	mpConfigHandler->LoadMainConfig();
-
-	///////////////////////////////////
-	// Ptest extra fixes!!
-	if(mbPTestActivated)
-	{
-		#ifndef SKIP_PTEST_TESTS
-			mbShowMenu = true;
-			mbShowPreMenu = true;
-			mpConfigHandler->mbLoadDebugMenu = false;
-			mpConfigHandler->SetLangFile("english.lang");
-		#endif
-	}
-
-	return true;
-}
-
-bool cLuxBase::InitUserConfig()
-{
-	////////////////////////////////////////////////
-	// Clear previous config
-	if(mpUserConfig) hplDelete(mpUserConfig);
-	if(mpUserKeyConfig) hplDelete(mpUserKeyConfig);
-	mpUserConfig = NULL;
-	mpUserKeyConfig = NULL;
-
-	////////////////////////////////////////////////
-	// Check if a valid profile is set
-	if(msProfileName.empty())
-		return false;
-	
-	/////////////////////////////////////////////////
-	// Load the user settings
-	mpUserConfig = LoadConfigFile(msDefaultUserConfigPath, msMainProfileConfigPath +_W("user_settings.cfg") );
-	if(mpUserConfig==NULL) return false;
-
-	/////////////////////////
-	//Load user key config
-	bool bDidLoadDefault;
-	mpUserKeyConfig = LoadConfigFile(msDefaultUserKeyConfigPath, msMainProfileConfigPath +_W("user_keys.cfg") , false, &bDidLoadDefault);
-	if(mpUserKeyConfig==NULL) return false;
-
-#ifdef __APPLE__
-	// Heinous kludge to get a default Mac keyboard shortcut without relying on different config files.
-	if (bDidLoadDefault) {
-		mpUserKeyConfig->SetString("Attack", "Secondary", "Keyboard::LeftMeta");
-	}
-#endif
-
-	/////////////////////////
-	//Load the profile language --- REMOVED - Language is now loaded only at startup
-	//LoadLanguage(mpUserConfig->GetString("Game", "Language", msDefaultGameLanguage));
-
-	/////////////////////////
-	//Let all modules load user config.
-	ohpl_lux_module_message(eLuxUpdateableMessage_LoadUserConfig, NULL);
-
-	return true;
-}	
-
-void cLuxBase::ExitConfig()
-{
-	hplDelete(mpConfigHandler);
-	Log(" Deleting config files.\n");
-	hplDelete(mpMainConfig);
-	if(mpUserConfig) hplDelete(mpUserConfig);
-	if(mpUserKeyConfig) hplDelete(mpUserKeyConfig);
-	hplDelete(mpGameCfg);
-	hplDelete(mpMenuCfg);
-	if(mpDemoCfg) hplDelete(mpDemoCfg);
-}
-
-//-----------------------------------------------------------------------
-
-void cLuxBase::SaveConfig()
-{
-	/////////////////////////////////////
-	//Save all stuff
-	mpConfigHandler->SaveMainConfig();
-
-	//////////////////////////////////
-	//Make other modules save too!
-	ohpl_lux_module_message(eLuxUpdateableMessage_SaveMainConfig, NULL);
-	if(mpUserConfig) ohpl_lux_module_message(eLuxUpdateableMessage_SaveUserConfig, NULL);
-
-	/////////////////////
-	// Main variables
-	mpMainConfig->SetBool("Main", "ShowMenu", mbShowMenu);
-	mpMainConfig->SetBool("Main", "ShowPreMenu", mbShowPreMenu);
-
-	mpMainConfig->SetBool("Main","UpdateLogActive",GetUpdateLogActive());
-
-	/////////////////////
-	// User variables
-	//if(mpUserConfig) 
-	//{
-		//mpUserConfig->SetString("Game", "Language",msCurrentLanguage);
-	//}
-	
-	
-	///////////////////////
-	//Save the config files
-	Log(" Saving main config.\n");
-	mpMainConfig->Save();
-	if(mpUserConfig)
-	{
-		Log(" Saving user config.\n");
-		mpUserConfig->Save();
-		if(mpUserKeyConfig)
-			mpUserKeyConfig->Save();
-	}
-}	
-
-//-----------------------------------------------------------------------
-
 bool cLuxBase::InitEngine()
 {
 	// crash_flag stays unraised: the launcher replaced it
@@ -1066,10 +704,10 @@ bool cLuxBase::InitEngine()
 		}
 		switch(op)
 		{
-		case eOhplGa13bOp_QGameName: OhplGa9RetS(r, msGameName); break;
+		case eOhplGa13bOp_QGameName: OhplGa9RetS(r, LuxAppS(eOhplLuxText_GameName)); break;
 		case eOhplGa13bOp_QRenderer: OhplGa9RetS(r, mpConfigHandler->Renderer()); break;
 		case eOhplGa13bOp_QColor: OhplGa9RetS(r, mpConfigHandler->ColorOutput()); break;
-		case eOhplGa13bOp_QDefaultLang: OhplGa9RetS(r, msDefaultGameLanguage); break;
+		case eOhplGa13bOp_QDefaultLang: OhplGa9RetS(r, LuxAppS(eOhplLuxText_DefaultGameLanguage)); break;
 		case eOhplGa13bOp_EVars:
 			OhplA13bLog("engine vars screen=%dx%d display=%d fullscreen=%d caption='%s' renderer=%s color=%s paperWhite=%.9g peakNits=%.9g",
 				(int)a[0].i, (int)a[1].i, (int)a[2].i, (int)a[3].i, (OhplGa9GetS(a[8]) + " Loading...").c_str(), OhplGa9GetS(a[6]).c_str(),
@@ -1145,17 +783,20 @@ bool cLuxBase::InitEngine()
 		}
 		case eOhplGa13bOp_EVolume: mpEngine->GetSound()->GetLowLevel()->SetVolume(a[0].f); break;
 		case eOhplGa13bOp_EResources:
-			OhplA13bLog("engine resourceDirs %s userdir=%s", msResourceConfigPath.c_str(), cString::To8Char(msUserResourceDir).c_str());
-#ifdef USERDIR_RESOURCES
-			mpEngine->GetResources()->LoadResourceDirsFile(msResourceConfigPath, msUserResourceDir);
-#else
-			mpEngine->GetResources()->LoadResourceDirsFile(msResourceConfigPath);
-#endif
+		{
+			tString sFile = LuxAppS(eOhplLuxText_Resources);
+			tWString sUserDir = LuxAppW(eOhplLuxText_UserResourceDir);
+			OhplA13bLog("engine resourceDirs %s userdir=%s", sFile.c_str(), cString::To8Char(sUserDir).c_str());
+			mpEngine->GetResources()->LoadResourceDirsFile(sFile, sUserDir);
 			break;
+		}
 		case eOhplGa13bOp_ESurface:
-			OhplA13bLog("engine surfaceData %s", msMaterialConfigPath.c_str());
-			mpEngine->GetPhysics()->LoadSurfaceData(msMaterialConfigPath);
+		{
+			tString sFile = LuxAppS(eOhplLuxText_Materials);
+			OhplA13bLog("engine surfaceData %s", sFile.c_str());
+			mpEngine->GetPhysics()->LoadSurfaceData(sFile);
 			break;
+		}
 		case eOhplGa13bOp_ELanguageBegin: OhplA13bLog("engine language"); break;
 		case eOhplGa13bOp_ELanguage: LoadLanguage(OhplGa9GetS(a[0])); break;
 		case eOhplGa13bOp_EFastload:
@@ -1370,7 +1011,7 @@ bool cLuxBase::InitGame()
 void cLuxBase::InitOver()
 {
 	//Set proper caption when loading is done.
-    gpBase->mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption(msGameName);
+    gpBase->mpEngine->GetGraphics()->GetLowLevel()->SetWindowCaption(LuxAppS(eOhplLuxText_GameName));
 
 }
 
@@ -1378,11 +1019,11 @@ void cLuxBase::InitOver()
 
 bool cLuxBase::CreateProfile(const tWString& asName)
 {
-	tWString sPath;
+	tWString sPath, sBaseSave = LuxAppW(eOhplLuxText_BaseSave);
 	auto emit = [&](uint32_t tag, const void *p, size_t n) { sPath = OhplGa9EmitW(p, n); };
 
-	if(ohpl_ga9_profile_folder(OhplGa9StrOfW(msBaseSavePath), OhplGa9StrOfW(asName),
-								cPlatform::FolderExists(msBaseSavePath + asName + _W("/")),
+	if(ohpl_ga9_profile_folder(OhplGa9StrOfW(sBaseSave), OhplGa9StrOfW(asName),
+								cPlatform::FolderExists(sBaseSave + asName + _W("/")),
 								OhplGa9EmitOf<decltype(emit)>::Fn(), &emit) == false)
 		return false;
 
@@ -1393,7 +1034,7 @@ bool cLuxBase::CreateProfile(const tWString& asName)
 
 void cLuxBase::SetProfile(const tWString& asName)
 {
-	tWString sMoveFrom;
+	tWString sBaseSave = LuxAppW(eOhplLuxText_BaseSave), sBaseConfig = LuxAppW(eOhplLuxText_BaseConfig);
 	auto emit = [&](uint32_t tag, const void *p, size_t n)
 	{
 		switch(tag)
@@ -1411,15 +1052,11 @@ void cLuxBase::SetProfile(const tWString& asName)
 			}
 			break;
 		case eOhplGa9Tag_ProfileMainSave: msMainProfileSavePath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_ProfileMainConfig: msMainProfileConfigPath = OhplGa9EmitW(p, n); break;
 		case eOhplGa9Tag_ProfileSave: msProfileSavePath = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_PathMkdir: cPlatform::CreateFolder(OhplGa9EmitW(p, n)); break;
-		case eOhplGa9Tag_PathMoveFrom: sMoveFrom = OhplGa9EmitW(p, n); break;
-		case eOhplGa9Tag_PathMoveTo: hpl::MoveIfMissing(sMoveFrom, OhplGa9EmitW(p, n)); break;
 		}
 	};
 	ohpl_ga9_set_profile(OhplGa9StrOfW(msProfileName), mpUserConfig != NULL, OhplGa9StrOfW(asName),
-							OhplGa9StrOfW(msBaseSavePath), OhplGa9StrOfW(msBaseConfigPath),
+							OhplGa9StrOfW(sBaseSave), OhplGa9StrOfW(sBaseConfig),
 							OhplGa9EmitOf<decltype(emit)>::Fn(), &emit);
 
 	msProfileName = asName;
@@ -1498,10 +1135,12 @@ bool cLuxBase::LoadLanguage(const tString& asName, bool abForceReload)
 		args.story_prefix = OhplGa9StrOf(mpCustomStory->msExtraLangFilePrefix);
 		args.story_default = OhplGa9StrOf(mpCustomStory->msDefaultExtraLanguage);
 	}
-	args.game_folder = OhplGa9StrOf(msGameLanguageFolder);
-	args.base_folder = OhplGa9StrOf(msBaseLanguageFolder);
-	args.default_game = OhplGa9StrOf(msDefaultGameLanguage);
-	args.default_base = OhplGa9StrOf(msDefaultBaseLanguage);
+	tString sGameFolder = LuxAppS(eOhplLuxText_GameLanguageFolder), sBaseFolder = LuxAppS(eOhplLuxText_BaseLanguageFolder);
+	tString sDefaultGame = LuxAppS(eOhplLuxText_DefaultGameLanguage), sDefaultBase = LuxAppS(eOhplLuxText_DefaultBaseLanguage);
+	args.game_folder = OhplGa9StrOf(sGameFolder);
+	args.base_folder = OhplGa9StrOf(sBaseFolder);
+	args.default_game = OhplGa9StrOf(sDefaultGame);
+	args.default_base = OhplGa9StrOf(sDefaultBase);
 
 	auto call = [&](uint32_t op, const OhplGa9Arg *a, size_t, OhplGa9Ret *r)
 	{
@@ -1510,7 +1149,7 @@ bool cLuxBase::LoadLanguage(const tString& asName, bool abForceReload)
 		case eOhplGa9Op_LangClear: pResources->ClearTranslations(); break;
 		case eOhplGa9Op_LangFound: r->i = gpBase->mpEngine->GetResources()->GetFileSearcher()->GetFilePath(OhplGa9GetS(a[0])) != _W(""); break;
 		case eOhplGa9Op_LangAdd:
-			if(a[2].i) pResources->AddLanguageFile(OhplGa9GetS(a[0]), a[1].i != 0, msUserResourceDir);
+			if(a[2].i) pResources->AddLanguageFile(OhplGa9GetS(a[0]), a[1].i != 0, LuxAppW(eOhplLuxText_UserResourceDir));
 			else pResources->AddLanguageFile(OhplGa9GetS(a[0]), a[1].i != 0);
 			break;
 		}
@@ -1549,11 +1188,11 @@ void cLuxBase::RaiseFirstStartFlag()
 	if(CheckFirstStartFlag())
 		return;
 
-	FILE* pFirstStartFlagFile = cPlatform::OpenFile(msFirstStartFlagPath.c_str(), _W("w"));
+	FILE* pFirstStartFlagFile = cPlatform::OpenFile(LuxAppW(eOhplLuxText_FirstStartFlag).c_str(), _W("w"));
 	fclose(pFirstStartFlagFile);
 }
 
 bool cLuxBase::CheckFirstStartFlag()
 {
-	return cPlatform::FileExists(msFirstStartFlagPath);
+	return cPlatform::FileExists(LuxAppW(eOhplLuxText_FirstStartFlag));
 }

@@ -50,7 +50,7 @@ void cLuxConfigHandler::LoadMainConfig()
 	// Purpose of this is loading variables that need to be set on engine creation,
 	// or set to restart.
 	cConfigFile *pCfg = gpBase->mpMainConfig;
-	tString sDefaultLang = gpBase->msDefaultGameLanguage;
+	tString sDefaultLang = LuxAppS(eOhplLuxText_DefaultGameLanguage);
 	auto call = [&](uint32_t op, const OhplGa9Arg *a, size_t n, OhplGa9Ret *r)
 	{
 		OhplA12bLogCall("cfg", op, a, n);
