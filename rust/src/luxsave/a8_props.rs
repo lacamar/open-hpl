@@ -2,6 +2,7 @@
 //! addressed through the registered field table (name to offset), the state is the A5 POD; C++ no
 //! longer copies member by member.
 
+use crate::luxmap::a7_shell::{read_str, write_str};
 use crate::luxprop::a5_small::{A5Button, A5Door, A5Oil, A5Photocell};
 use crate::system::h1::ohpl_h1_ser_flush;
 use crate::system::serialize::lookup;
@@ -47,6 +48,28 @@ pub(crate) unsafe fn get<T: Copy + Default>(obj: Obj, class: &[u8], name: &[u8])
         Some((p, size)) if size == size_of::<T>() => unsafe { p.cast::<T>().read_unaligned() },
         _ => T::default(),
     }
+}
+
+pub(crate) fn member(obj: Obj, class: &[u8], name: &[u8]) -> Option<Obj> {
+    slot(obj, class, name).map(|(p, _)| p)
+}
+
+pub(crate) unsafe fn put_str(obj: Obj, class: &[u8], name: &[u8], v: &[u8]) {
+    if let Some(s) = member(obj, class, name) {
+        write_str(unsafe { &mut *s.cast() }, v);
+    }
+}
+
+pub(crate) unsafe fn str_of(obj: Obj, class: &[u8], name: &[u8]) -> Vec<u8> {
+    member(obj, class, name).map_or_else(Vec::new, |s| read_str(unsafe { &*s.cast() }))
+}
+
+pub(crate) unsafe fn items(obj: Obj, class: &[u8], name: &[u8], stride: usize) -> Vec<Obj> {
+    let [_vtable, begin, end, _capacity] = unsafe { get::<[usize; 4]>(obj, class, name) };
+    if stride == 0 {
+        return Vec::new();
+    }
+    (begin..end).step_by(stride).map(|p| p as Obj).collect()
 }
 
 const BUTTON: &[u8] = b"cLuxProp_Button_SaveData";

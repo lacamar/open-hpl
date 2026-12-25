@@ -104,12 +104,54 @@ enum OhplA4Op : uint32_t
 	kOhplA4Op_STATE_EVENT = 133,
 	kOhplA4Op_PLAYER_IS_DETECTED = 134,
 	kOhplA4Op_MOVER_PARAMS = 135,
+	kOhplA4Op_PATROL_NODE = 136,
+	kOhplA4Op_ANIM_NAME = 137,
+	kOhplA4Op_PS_EXISTS = 138,
+	kOhplA4Op_PS_LOST = 139,
+	kOhplA4Op_NODE_ID = 140,
+	kOhplA4Op_NODE_FROM_ID = 141,
+	kOhplA4Op_SAVE_RESIZE = 142,
+	kOhplA4Op_SAVE_PART = 143,
+};
+
+enum OhplAePart : int32_t
+{
+	kOhplAePart_Patrol, kOhplAePart_PS, kOhplAePart_Lights, kOhplAePart_Billboards, kOhplAePart_Messages, kOhplAePart_PathIds,
+	kOhplAePart_Mesh, kOhplAePart_Body,
 };
 
 enum OhplAeLife : uint32_t
 {
 	kOhplAeLife_New, kOhplAeLife_Free, kOhplAeLife_SetupAfterLoad, kOhplAeLife_AfterWorldLoad, kOhplAeLife_MapEnter,
 	kOhplAeLife_Step,
+	kOhplAeLife_Save, kOhplAeLife_LoadNav, kOhplAeLife_SetupNav, kOhplAeLife_SavedPS, kOhplAeLife_NavState, kOhplAeLife_NodeContainer,
+	kOhplAeLife_SetActive, kOhplAeLife_DistToPlayer, kOhplAeLife_PlayerTowardAmount, kOhplAeLife_SeenByPlayer,
+	kOhplAeLife_InFovAtFeet, kOhplAeLife_VisibleAtFeet, kOhplAeLife_ClosestFood, kOhplAeLife_DamageShapeMatrix,
+};
+
+struct OhplAeSave
+{
+	void *data;
+	const char *fileName;
+	const float *transform;
+	const float *scale;
+	bool disableTriggers;
+	bool deaf;
+};
+
+struct OhplAeNavState
+{
+	bool turning;
+	bool overrideMoveState;
+	bool moving;
+	float turnGoalAngle;
+	float turnSpeed;
+	float turnBreakAcc;
+	float stuckCounter;
+	int32_t moveState;
+	float goal[3];
+	const uintptr_t *path;
+	size_t pathLen;
 };
 
 struct OhplA4Base
@@ -132,6 +174,8 @@ struct OhplA4Base
 
 static_assert(sizeof(OhplA4Io) == 88, "A4 layout");
 static_assert(sizeof(OhplA4Base) == 136, "A4 layout");
+static_assert(sizeof(OhplAeSave) == 40, "A4 layout");
+static_assert(sizeof(OhplAeNavState) == 56, "A4 layout");
 
 template<class T> struct OhplA4Holder
 {
@@ -154,14 +198,6 @@ void ohpl_a4_change_sound_state(OhplA4Base *b, const OhplA4Host *h, int32_t stat
 void ohpl_a4_update_animation(OhplA4Base *b, const OhplA4Host *h, float dt);
 bool ohpl_a4_attack(OhplA4Base *b, const OhplA4Host *h, const void *size, const void *damage, float mul);
 void ohpl_a4_set_move_speed(OhplA4Base *b, int32_t speed);
-void ohpl_a4_damage_shape_matrix(OhplA4Base *b, const OhplA4Host *h, const float *offset, float *out16);
-void *ohpl_a4_closest_food(OhplA4Base *b, const OhplA4Host *h, float maxDist, float maxHeightDist);
-float ohpl_a4_abs_height_dist_to_player(OhplA4Base *b, const OhplA4Host *h);
-void ohpl_a4_direction_2d(OhplA4Base *b, const OhplA4Host *h, const float *pos, float *out3);
-bool ohpl_a4_is_seen_by_player(OhplA4Base *b, const OhplA4Host *h);
-bool ohpl_a4_in_player_fov_at_feet(OhplA4Base *b, const OhplA4Host *h, const float *feet);
-bool ohpl_a4_visible_to_player_at_feet(OhplA4Base *b, const OhplA4Host *h, const float *feet);
-void ohpl_a4_on_set_active(OhplA4Base *b, const OhplA4Host *h, bool active);
 }
 
 #endif

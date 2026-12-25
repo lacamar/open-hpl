@@ -2,7 +2,7 @@
 //! entry is called with its recorded arguments and state; each host call must match the recorded op and
 //! registers, and the final return value, outputs, POD, enemy state and queue must be byte-equal.
 
-use super::a4_replay_gen::{CTX_SIZES, ENTRY_NAMES, OUT_BYTES, Reader, dispatch};
+use super::a4_replay_gen::{CTX_SIZES, ENTRY_NAMES, OUT_BYTES, RETIRED, Reader, dispatch};
 use super::a4_state::{Base, Io, Table};
 use super::ctx::Ctx;
 use super::machine::{Msg, Queue};
@@ -351,10 +351,13 @@ fn golden_replay() {
         let len = u32::from_le_bytes([h[0], h[1], h[2], h[3]]) as usize;
         let rec = &GOLDEN[pos + 4..pos + 4 + len];
         pos += 4 + len;
+        let id = u32::from_le_bytes([rec[0], rec[1], rec[2], rec[3]]) as usize;
+        if RETIRED.contains(&ENTRY_NAMES[id]) {
+            continue;
+        }
         if let Err(e) = replay_one(rec) {
             panic!("entry {n}: {e}");
         }
-        let id = u32::from_le_bytes([rec[0], rec[1], rec[2], rec[3]]) as usize;
         seen[id] += 1;
         n += 1;
     }
@@ -363,7 +366,7 @@ fn golden_replay() {
     let missing: Vec<_> = ENTRY_NAMES
         .iter()
         .zip(seen)
-        .filter(|(n, s)| *s == 0 && !INSIDE_ON_UPDATE.contains(n))
+        .filter(|(n, s)| *s == 0 && !INSIDE_ON_UPDATE.contains(n) && !RETIRED.contains(n))
         .map(|(n, _)| *n)
         .collect();
     assert!(missing.is_empty(), "no vector for {missing:?}");

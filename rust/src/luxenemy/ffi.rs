@@ -66,29 +66,6 @@ unsafe fn v3p(p: *const f32) -> Vector3f {
 }
 
 /// # Safety
-/// `q` is a live queue.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_queue_len(q: *const Queue) -> usize {
-    // SAFETY: caller contract.
-    unsafe { (&*q).msgs.len() }
-}
-
-/// # Safety
-/// `q` is a live queue and `out` is writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_queue_get(q: *const Queue, i: usize, out: *mut Msg) -> bool {
-    // SAFETY: caller contract.
-    match unsafe { (&*q).msgs.get(i) } {
-        Some(m) => {
-            // SAFETY: caller contract.
-            unsafe { *out = *m };
-            true
-        }
-        None => false,
-    }
-}
-
-/// # Safety
 /// `q` is a live queue and `m` is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_ga3_queue_push_raw(q: *mut Queue, m: *const Msg) {
@@ -289,31 +266,4 @@ pub unsafe extern "C" fn ohpl_ga3_line_of_sight(
     };
     env!(e, c, h);
     e.line_of_sight(unsafe { v3p(pos) }, unsafe { v3p(size) }, check_fov, source)
-}
-
-/// # Safety
-/// `c`, `h` are live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_dist_to_player(c: *const Ctx, h: *const OhplGa3Host) -> f32 {
-    env!(e, c, h);
-    e.dist_to_player()
-}
-
-/// # Safety
-/// `c`, `h` are live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_dist_to_player_2d(c: *const Ctx, h: *const OhplGa3Host) -> f32 {
-    env!(e, c, h);
-    e.dist_to_player_2d()
-}
-
-/// # Safety
-/// `c`, `h` are live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_player_movement_toward_enemy(
-    c: *const Ctx,
-    h: *const OhplGa3Host,
-) -> f32 {
-    env!(e, c, h);
-    e.player_movement_toward_enemy_amount()
 }

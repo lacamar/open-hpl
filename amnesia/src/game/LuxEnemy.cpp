@@ -150,7 +150,8 @@ void iLuxEnemyLoader::LoadHost(void *apCall, uint32_t alOp, OhplAeLoadIo *apIo)
 	{
 		e->mNormalAttackSize.mvOffset = cVector3f(io.f[0], io.f[1], io.f[2]);
 		cVector3f vSize(io.f[3], io.f[4], io.f[5]);
-		e->mNormalAttackSize.mlShapeIdx = e->CreateAttackShape(c.mpWorld, vSize);
+		e->mNormalAttackSize.mlShapeIdx = (int)e->mvAttackShapes.size();
+		e->mvAttackShapes.push_back(c.mpWorld->GetPhysicsWorld()->CreateBoxShape(vSize, NULL));
 		break;
 	}
 	}
@@ -700,6 +701,8 @@ float iLuxEnemy::DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY)
 	OhplGa3Host host = Ga3Host();
 	OhplGa3MoverParams params;
 	Ga3MoverParams(params);
+	float fTowardAmount = 0;
+	Life(kOhplAeLife_PlayerTowardAmount, {{&fTowardAmount}});
 
     apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), _W("Name: '%ls'"),cString::To16Char(GetName()).c_str());
 	afStartY += 14;
@@ -717,7 +720,7 @@ float iLuxEnemy::DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY)
 	afStartY += 14;
 
 	apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), 
-		_W("  DistToPlayer: %f PlayerDirAmount: %f CurrentPatrolNode: %d MoverSpeedMul: %f"), DistToPlayer(), GetPlayerMovementTowardEnemyAmount(), 
+		_W("  DistToPlayer: %f PlayerDirAmount: %f CurrentPatrolNode: %d MoverSpeedMul: %f"), GetPlayerDistance(), fTowardAmount,
 						mlCurrentPatrolNode, ohpl_ga3_mover_speed_mul(mNav, &params, &host));
 	afStartY += 14;
 
@@ -834,136 +837,6 @@ bool iLuxEnemy::LineOfSight(const cVector3f &avPos, const cVector3f &avSize, boo
 	return ohpl_ga3_line_of_sight(&mGa3Ctx, &host, &avPos.x, &avSize.x, abCheckFOV, &avSourcePos.x);
 }
 
-//-----------------------------------------------------------------------
-
-int iLuxEnemy::CreateAttackShape(cWorld *apWorld, cVector3f &avSize, eCollideShapeType aType)
-{
-	iPhysicsWorld *pPhysicsWorld = apWorld->GetPhysicsWorld();
-	iCollideShape *pShape = NULL;
-	
-	switch(aType)
-	{
-	case eCollideShapeType_Box:
-		pShape = pPhysicsWorld->CreateBoxShape(avSize, NULL);
-		break;
-	case eCollideShapeType_Sphere:
-		pShape = pPhysicsWorld->CreateSphereShape(avSize, NULL);
-		break;
-	case eCollideShapeType_Cylinder:
-		pShape = pPhysicsWorld->CreateCylinderShape(avSize.x, avSize.y, NULL);
-		break;
-	case eCollideShapeType_Capsule:
-		pShape = pPhysicsWorld->CreateCapsuleShape(avSize.x, avSize.y, NULL);
-		break;
-	}
-
-	if(pShape)
-	{
-		mvAttackShapes.push_back(pShape);
-		return (int)mvAttackShapes.size() -1;
-	}
-	return -1;
-}
-
-//-----------------------------------------------------------------------
-
-cMatrixf iLuxEnemy::GetDamageShapeMatrix(const cVector3f& avOffset)
-{
-	OhplA4Host h = A4Host();
-	cMatrixf mtxOut;
-	ohpl_a4_damage_shape_matrix(&mA4,&h,&avOffset.x,&mtxOut.m[0][0]);
-	return mtxOut;
-}
-
-//-----------------------------------------------------------------------
-
-cLuxProp_Object* iLuxEnemy::GetClosestFood(float afMaxDist, float afMaxHeightDist)
-{
-	OhplA4Host h = A4Host();
-	return (cLuxProp_Object*)ohpl_a4_closest_food(&mA4,&h,afMaxDist,afMaxHeightDist);
-}
-
-//-----------------------------------------------------------------------
-
-//-----------------------------------------------------------------------
-
-cVector3f iLuxEnemy::GetDirection2D(const cVector3f &avPos)
-{
-	OhplA4Host h = A4Host();
-	cVector3f vDir;
-	ohpl_a4_direction_2d(&mA4,&h,&avPos.x,&vDir.x);
-	return vDir;
-}
-
-float iLuxEnemy::DistToPlayer()
-{
-	OhplGa3Host host = Ga3Host();
-	return ohpl_ga3_dist_to_player(&mGa3Ctx, &host);
-}
-
-float iLuxEnemy::DistToPlayer2D()
-{
-	OhplGa3Host host = Ga3Host();
-	return ohpl_ga3_dist_to_player_2d(&mGa3Ctx, &host);
-}
-
-float iLuxEnemy::DistToPlayer2D(const cVector3f& avPos)
-{
-	return cMath::Vector2DistXZ(gpBase->mpPlayer->GetCharacterBody()->GetPosition(), avPos);
-}
-
-float iLuxEnemy::AbsHeightDistToPlayer()
-{
-	OhplA4Host h = A4Host();
-	return ohpl_a4_abs_height_dist_to_player(&mA4,&h);
-}
-
-//-----------------------------------------------------------------------
-
-bool iLuxEnemy::IsSeenByPlayer()
-{
-	OhplA4Host h = A4Host();
-	return ohpl_a4_is_seen_by_player(&mA4,&h);
-}
-
-//-----------------------------------------------------------------------
-
-bool iLuxEnemy::IsInPlayerFovAtFeetPos(const cVector3f& avFeetPos)
-{
-	OhplA4Host h = A4Host();
-	return ohpl_a4_in_player_fov_at_feet(&mA4,&h,&avFeetPos.x);
-}
-
-//-----------------------------------------------------------------------
-
-bool iLuxEnemy::IsVisibleToPlayerAtFeetPos(const cVector3f& avFeetPos)
-{
-	OhplA4Host h = A4Host();
-	return ohpl_a4_visible_to_player_at_feet(&mA4,&h,&avFeetPos.x);
-}
-
-//-----------------------------------------------------------------------
-
-float iLuxEnemy::GetPlayerMovementTowardEnemyAmount()
-{
-	OhplGa3Host host = Ga3Host();
-	return ohpl_ga3_player_movement_toward_enemy(&mGa3Ctx, &host);
-}
-
-//-----------------------------------------------------------------------
-
-//-----------------------------------------------------------------------
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::OnSetActive(bool abX)
-{	
-	OhplA4Host h = A4Host();
-	ohpl_a4_on_set_active(&mA4,&h,abX);
-}
-
-//-----------------------------------------------------------------------
-
 //////////////////////////////////////////////////////////////////////////
 // SAVE DATA STUFF
 //////////////////////////////////////////////////////////////////////////
@@ -983,79 +856,9 @@ kSerializeRustClassV(iLuxEnemy_SaveData, iLuxEntity_SaveData)
 
 kSerializeRustClass(cLuxEnemyMover_SaveData)
 
-void cLuxEnemyMover_SaveData::FromMover(uint64_t alNav)
-{
-	OhplA4bMoverSave s;
-	ohpl_a4b_mover_get(alNav, &s);
-	mbTurning = s.turning;
-	mfTurnGoalAngle = s.turnGoalAngle;
-	mfTurnSpeed = s.turnSpeed;
-	mfTurnBreakAcc = s.turnBreakAcc;
-	mfStuckCounter = s.stuckCounter;
-	mlMoveState = s.moveState;
-	mbOverideMoveState = s.overrideMoveState;
-}
-
-void cLuxEnemyMover_SaveData::ToMover(uint64_t alNav)
-{
-	OhplA4bMoverSave s;
-	s.turning = mbTurning;
-	s.turnGoalAngle = mfTurnGoalAngle;
-	s.turnSpeed = mfTurnSpeed;
-	s.turnBreakAcc = mfTurnBreakAcc;
-	s.stuckCounter = mfStuckCounter;
-	s.moveState = mlMoveState;
-	s.overrideMoveState = mbOverideMoveState;
-	ohpl_a4b_mover_set(alNav, &s);
-}
-
 //-----------------------------------------------------------------------
 
 kSerializeRustClass(cLuxEnemyPathfinder_SaveData)
-
-void cLuxEnemyPathfinder_SaveData::FromPathfinder(uint64_t alNav)
-{
-	mbMoving = ohpl_a4b_nav_moving(alNav);
-	ohpl_a4b_nav_goal(alNav, &mvMoveGoalPos.x);
-
-	for(size_t i=0, lN = ohpl_a4b_nav_path_len(alNav); i<lN; ++i)
-	{
-		mvPathNodeIds.Add(((cAINode*)ohpl_a4b_nav_path_at(alNav, i))->GetID());
-	}
-}
-
-void cLuxEnemyPathfinder_SaveData::ToPathfinder(uint64_t alNav)
-{
-	ohpl_a4b_nav_set_goal(alNav, mbMoving, &mvMoveGoalPos.x);
-}
-
-void cLuxEnemyPathfinder_SaveData::SetupPathfinder(uint64_t alNav)
-{
-	cAINodeContainer *pNodeContainer = (cAINodeContainer*)ohpl_a4b_nav_nc(alNav);
-	if(pNodeContainer==NULL) return;
-
-	for(size_t i=0; i<mvPathNodeIds.Size(); ++i)
-	{
-		cAINode *pNode = pNodeContainer->GetNodeFromID(mvPathNodeIds[i]);
-		if(pNode) ohpl_a4b_nav_path_push(alNav, (uintptr_t)pNode);
-	}
-}
-
-//-----------------------------------------------------------------------
-
-iLuxEnemy_SaveData::~iLuxEnemy_SaveData()
-{
-}
-
-//-----------------------------------------------------------------------
-
-cEnginePS_SaveData* iLuxEnemy_SaveData::GetParticleSystem(cParticleSystem* apPS)
-{
-	for(size_t i=0; i<mvPS.Size();++i)
-		if(mvPS[i].msName == apPS->GetName()) return &mvPS[i];
-
-	return NULL;
-}
 
 //-----------------------------------------------------------------------
 
@@ -1072,160 +875,9 @@ iLuxEntity* iLuxEnemy_SaveData::CreateEntity(cLuxMap *apMap)
 
 void iLuxEnemy::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 {
-	///////////////////////
-	// Init
 	super_class::SaveToSaveData(apSaveData);
-	iLuxEnemy_SaveData *pData = static_cast<iLuxEnemy_SaveData*>(apSaveData);
-
-    cWorld *pWorld = GetMap()->GetWorld();
-	iPhysicsWorld *pPhysicsWorld = pWorld->GetPhysicsWorld();
-
-	///////////////////////
-	//Properties
-	kCopyToVar(pData, msFileName);
-	kCopyToVar(pData, m_mtxOnLoadTransform);
-	kCopyToVar(pData, mvOnLoadScale);
-
-	kCopyToVar(pData, mbDisabled);
-	kCopyToVar(pData, mbDisableTriggers);
-	kCopyToVar(pData, mbBlind);
-	kCopyToVar(pData, mbDeaf);
-
-	kCopyToVar(pData, mfHealth);
-	kCopyToVar(pData, mbCausesSanityDecrease);
-
-	(pData->mbHallucination = mA4.hallucination);
-	
-	pData->mlCurrentState = mCurrentState;
-	pData->mlNextState = mNextState;
-	pData->mlPreviousState = mPreviousState;
-
-	pData->mlSoundState = mA4.soundState;
-
-	kCopyToVar(pData, mfLookForPlayerCount);
-	kCopyToVar(pData, mlPlayerInLOSCount);
-	kCopyToVar(pData, mbCanSeePlayer);
-	kCopyToVar(pData, mbPlayerDetected);
-	kCopyToVar(pData, mbPlayerInRange);
-
-	kCopyToVar(pData, mfCheckAtDoorCount);
-	kCopyToVar(pData, mbStuckAtDoor);
-	kCopyToVar(pData, mlStuckDoorID);
-
-	kCopyToVar(pData, mfForwardSpeed);
-	kCopyToVar(pData, mfBackwardSpeed);
-	kCopyToVar(pData, mfForwardAcc);
-	kCopyToVar(pData, mfForwardDeacc);
-
-	(pData->mfDarknessGlowAlpha = mA4.glowAlpha);
-	(pData->mfDarknessGlowAlphaGoal = mA4.glowGoal);
-
-	kCopyToVar(pData, mlAttackHitCounter);
-
-	kCopyToVar(pData,mfFOVMul);
-
-	(pData->mbAnimationIsSpeedDependant = mA4.animSpeedDependant);
-	(pData->mfAnimationSpeedMul = mA4.animSpeedMul);
-	(pData->mbUseMoveAnimWhenCurrentIsOver = mA4.useMoveAnimWhenOver);
-
-	kCopyToVar(pData, mvStartPosition);
-
-	kCopyToVar(pData, mvLastKnownPlayerPos);
-	kCopyToVar(pData, mfLastPlayerPosCount);
-
-	kCopyToVar(pData, mvTempPos);
-	kCopyToVar(pData, mfTempVal);
-	kCopyToVar(pData, mlTempVal);
-	kCopyToVar(pData, mfDamageCount);
-
-	kCopyToVar(pData, mlCurrentPatrolNode);
-
-	///////////////////////
-	//Patrol nodes
-	pData->mvPatrolNodes.Resize(mvPatrolNodes.size());
-	for(size_t i=0; i<mvPatrolNodes.size(); ++i)
-	{
-		pData->mvPatrolNodes[i].mlNodeId = 	mvPatrolNodes[i].mpNode->GetID();
-		pData->mvPatrolNodes[i].mfWaitTime = 	mvPatrolNodes[i].mfWaitTime;
-		pData->mvPatrolNodes[i].msAnimation = 	mvPatrolNodes[i].msAnimation;
-		pData->mvPatrolNodes[i].mbLoopAnimation = mvPatrolNodes[i].mbLoopAnimation;
-	}
-	
-	///////////////////////
-	//Current animation
-	if(mA4.curAnim)
-		pData->msCurrentAnimName = mA4.curAnim->GetName();
-	else
-		pData->msCurrentAnimName = "";
-
-	///////////////////////
-	//Mesh Entity
-	if(mpMeshEntity)
-	{
-		pData->mMeshEntity.FromMeshEntity(mpMeshEntity);
-	}
-
-	
-	///////////////////////
-	//Particle Systems
-	pData->mvPS.Resize(mvParticleSystems.size());
-	for(size_t i=0; i<mvParticleSystems.size(); ++i)
-	{
-		if(pWorld->ParticleSystemExists(mvParticleSystems[i])==false)
-		{
-			mvParticleSystems[i] = NULL;
-			Warning("particle system %d in %s does not exist anymore!\n",i,GetName().c_str());
-		}
-
-		pData->mvPS[i].FromPS(mvParticleSystems[i]);
-	}
-	
-	///////////////////////
-	//Lights
-	pData->mvLights.Resize(mvLights.size());
-	for(size_t i=0; i<mvLights.size(); ++i)
-	{
-		pData->mvLights[i].FromLight(mvLights[i]);
-	}
-	
-	///////////////////////
-	//Billboards
-	pData->mvBillboards.Resize(mvBillboards.size());
-	for(size_t i=0; i<mvBillboards.size(); ++i)
-	{
-		pData->mvBillboards[i].FromBillboard(mvBillboards[i]);
-	}
-
-	///////////////////////
-	//Messages
-	for(size_t i=0; i<ohpl_ga3_queue_len(mGa3Ctx.queue); ++i)
-	{
-		OhplGa3Msg message;
-		ohpl_ga3_queue_get(mGa3Ctx.queue, i, &message);
-		cLuxStateMessage_SaveData savedMessage;
-
-		savedMessage.mfCount = message.count;
-		savedMessage.mfTime = message.time;
-		savedMessage.mvCustomValue = cVector3f(message.customV[0], message.customV[1], message.customV[2]);
-		savedMessage.mlState = message.state;
-		savedMessage.mlType = message.ty;
-		savedMessage.mfCustomValue = 0;
-		savedMessage.mlCustomValue = 0;
-
-		pData->mvMessages.Add(savedMessage);
-	}
-
-	///////////////////////
-	//Helpers
-	pData->mMover.FromMover(mNav);
-	pData->mPathfinder.FromPathfinder(mNav);
-
-	///////////////////////
-	//Character body
-	if(mpCharBody)
-	{
-		pData->mCharBody.FromBody(mpCharBody);
-	}
+	OhplAeSave save = {static_cast<iLuxEnemy_SaveData*>(apSaveData), msFileName.c_str(), &m_mtxOnLoadTransform.m[0][0], &mvOnLoadScale.x, mbDisableTriggers, mbDeaf};
+	Life(kOhplAeLife_Save, {{&save}});
 }
 
 //-----------------------------------------------------------------------
@@ -1335,7 +987,7 @@ void iLuxEnemy::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 	{
 		cParticleSystem *pPS = *it;
 
-		cEnginePS_SaveData *pSavePS = pData->GetParticleSystem(pPS);
+		cEnginePS_SaveData *pSavePS = (cEnginePS_SaveData*)Life(kOhplAeLife_SavedPS, {{pData, (void*)pPS->GetName().c_str()}});
 		if(pSavePS)
 		{
 			pSavePS->ToPS(pPS);
@@ -1387,8 +1039,7 @@ void iLuxEnemy::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 
 	///////////////////////
 	//Helpers
-	pData->mMover.ToMover(mNav);
-	pData->mPathfinder.ToPathfinder(mNav);
+	Life(kOhplAeLife_LoadNav, {{pData}});
 
 	///////////////////////
 	//Character body
@@ -1433,7 +1084,7 @@ void iLuxEnemy::SetupSaveData(iLuxEntity_SaveData *apSaveData)
 
 	///////////////////////
 	//Helpers
-	pData->mPathfinder.SetupPathfinder(mNav);
+	Life(kOhplAeLife_SetupNav, {{pData}});
 }
 
 //-----------------------------------------------------------------------
@@ -1952,9 +1603,9 @@ int cLuxEnemyRs::Ga3RsCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 	cVector3f vPos(apIo->v[0][0], apIo->v[0][1], apIo->v[0][2]);
 	switch(alOp)
 	{
-	case eOhplGa3bOp_SeenByPlayer:		return pEnemy->IsSeenByPlayer() ? 1 : 0;
-	case eOhplGa3bOp_InFovAtFeet:		return pEnemy->IsInPlayerFovAtFeetPos(vPos) ? 1 : 0;
-	case eOhplGa3bOp_VisibleAtFeet:		return pEnemy->IsVisibleToPlayerAtFeetPos(vPos) ? 1 : 0;
+	case eOhplGa3bOp_SeenByPlayer:		return (int)pEnemy->Life(kOhplAeLife_SeenByPlayer);
+	case eOhplGa3bOp_InFovAtFeet:		return (int)pEnemy->Life(kOhplAeLife_InFovAtFeet, {{&vPos}});
+	case eOhplGa3bOp_VisibleAtFeet:		return (int)pEnemy->Life(kOhplAeLife_VisibleAtFeet, {{&vPos}});
 	case eOhplGa3bOp_TeleportFeet:		pEnemy->mpCharBody->SetFeetPosition(vPos); return 0;
 	case eOhplGa3bOp_BodySetMoveDelay:	pEnemy->mpCharBody->SetMoveDelay(apIo->f[0]); return 0;
 	case eOhplGa3bOp_PlayHuntSound:		pEnemy->PlayHuntSound(); return 0;
@@ -2015,7 +1666,7 @@ int cLuxEnemyRs::Ga3RsCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 		return 0;
 	case eOhplGa3bOp_WlFoodBite:
 	{
-		cLuxProp_Object *pFood = pEnemy->GetClosestFood(3.5f, apIo->f[0]);
+		cLuxProp_Object *pFood = (cLuxProp_Object*)pEnemy->Life(kOhplAeLife_ClosestFood, {{}, {}, {3.5f, apIo->f[0]}});
 		if(pFood == NULL)
 		{
 			gpBase->mpDebugHandler->AddMessage(_W("No more food!!"),false);
@@ -2197,7 +1848,10 @@ void cLuxEnemyRs::OnRenderSolidImplemented(cRendererCallbackFunctions* apFunctio
 
 	if(mCurrentState == eLuxEnemyState_AttackMeleeShort || (bLurker && mCurrentState== eLuxEnemyState_BreakDoor))
 	{
-		pPhysicsWorld->RenderShapeDebugGeometry(GetAttackShape(0), GetDamageShapeMatrix(cVector3f(0,0,1)), apFunctions->GetLowLevelGfx(),
+		cVector3f vOffset(0,0,1);
+		cMatrixf mtxShape;
+		Life(kOhplAeLife_DamageShapeMatrix, {{&mtxShape, &vOffset}});
+		pPhysicsWorld->RenderShapeDebugGeometry(GetAttackShape(0), mtxShape, apFunctions->GetLowLevelGfx(),
 												cColor(1,0,0,1));
 	}
 }

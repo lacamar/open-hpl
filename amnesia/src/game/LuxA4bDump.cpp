@@ -33,16 +33,14 @@ void iLuxEnemy::A4bDump()
 	if(++lCount > 40000) return;
 	cVector3f vP = mpCharBody->GetPosition();
 	cVector3f vV = mpCharBody->GetVelocity(1.0f/60.0f);
-	cVector3f vG;
-	ohpl_a4b_nav_goal(mNav, &vG.x);
 	cAnimationState *pAnim = GetCurrentAnimation();
-	OhplA4bMoverSave mv;
-	ohpl_a4b_mover_get(mNav, &mv);
+	OhplAeNavState mv = {};
+	Life(kOhplAeLife_NavState, {{&mv}});
 	fprintf(f, "%s st=%d/%d/%d pos=%.9g,%.9g,%.9g vel=%.9g,%.9g,%.9g ms=%d turn=%d tga=%.9g ts=%.9g tba=%.9g stuck=%.9g ovr=%d pf=%d goal=%.9g,%.9g,%.9g ids=",
 		GetName().c_str(), (int)mCurrentState, (int)mNextState, (int)mPreviousState, vP.x, vP.y, vP.z, vV.x, vV.y, vV.z,
 		mv.moveState, mv.turning ? 1 : 0, mv.turnGoalAngle, mv.turnSpeed, mv.turnBreakAcc,
-		mv.stuckCounter, mv.overrideMoveState ? 1 : 0, ohpl_a4b_nav_moving(mNav) ? 1 : 0, vG.x, vG.y, vG.z);
-	for(size_t i=0, lN = ohpl_a4b_nav_path_len(mNav); i<lN; ++i) fprintf(f, "%d,", ((cAINode*)ohpl_a4b_nav_path_at(mNav, i))->GetID());
+		mv.stuckCounter, mv.overrideMoveState ? 1 : 0, mv.moving ? 1 : 0, mv.goal[0], mv.goal[1], mv.goal[2]);
+	for(size_t i=0; i<mv.pathLen; ++i) fprintf(f, "%d,", ((cAINode*)mv.path[i])->GetID());
 	fprintf(f, " win=%d anim=%s@%.9g hp=%.9g\n", ohpl_a4b_nav_win_len(mNav), pAnim ? pAnim->GetName().c_str() : "-", pAnim ? pAnim->GetTimePosition() : -1.0f, mfHealth);
 	fflush(f);
 }

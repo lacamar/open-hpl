@@ -16,7 +16,7 @@ use super::a4_state::{
 };
 use super::ctx::{Ctx, Env, g, gv, s, sv};
 use super::machine::{MSG_ANIMATION_OVER, MSG_ANIMATION_SPECIAL_EVENT, MSG_TAKE_HIT};
-use super::{dist_sqr, dist3, normalized, rot_y, z3};
+use super::{dist_sqr, dist3, rot_y, z3};
 use crate::math::{Matrixf, Vector3f, fma, len3, matrix_mul_vec, matrix_rotate, v3};
 use std::ffi::c_void;
 
@@ -620,23 +620,6 @@ pub fn abs_height_dist(h: &H, feet: Vector3f) -> f32 {
     let mut via = Ga3Via(h);
     let host: &mut dyn super::host::Host = &mut via;
     (host.body_feet().y - feet.y).abs()
-}
-
-pub fn abs_height_dist_to_player(h: &H) -> f32 {
-    let mut via = Ga3Via(h);
-    let host: &mut dyn super::host::Host = &mut via;
-    if host.player_dead() {
-        return 100_000.0;
-    }
-    let feet = host.player_feet();
-    (host.body_feet().y - feet.y).abs()
-}
-
-pub fn direction_2d(h: &H, pos: Vector3f) -> Vector3f {
-    let mut via = Ga3Via(h);
-    let host: &mut dyn super::host::Host = &mut via;
-    let bp = host.body_pos();
-    normalized(v3(pos.x - bp.x, 0.0, pos.z - bp.z))
 }
 
 pub fn is_seen_by_player(b: &Base, h: &H) -> bool {

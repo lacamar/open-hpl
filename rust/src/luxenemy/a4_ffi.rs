@@ -6,7 +6,7 @@
 
 use super::a4_enemy as e;
 use super::a4_state::{Base, H, Io, Table};
-use crate::math::{Matrixf, Vector3f, v3};
+use crate::math::{Vector3f, v3};
 use std::ffi::{c_char, c_void};
 
 const _: () = {
@@ -22,15 +22,6 @@ fn name(p: *const c_char) -> *mut c_void {
 unsafe fn vec3(p: *const f32) -> Vector3f {
     // SAFETY: `p` points at three floats.
     unsafe { v3(*p, *p.add(1), *p.add(2)) }
-}
-
-unsafe fn put3(p: *mut f32, v: Vector3f) {
-    // SAFETY: `p` points at three writable floats.
-    unsafe {
-        *p = v.x;
-        *p.add(1) = v.y;
-        *p.add(2) = v.z;
-    }
 }
 
 macro_rules! entry {
@@ -68,15 +59,6 @@ entry! {
     fn ohpl_a4_attack(b, h, size: *const c_void, damage: *const c_void, mul: f32) -> bool {
         e::attack(b, &h, size.cast_mut(), damage.cast_mut(), mul)
     }
-    fn ohpl_a4_damage_shape_matrix(b, h, offset: *const f32, out: *mut Matrixf) {
-        let _ = b;
-        // SAFETY: caller contract; `offset` is a vector and `out` a matrix.
-        unsafe { *out = e::damage_shape_matrix(&h, vec3(offset)) }
-    }
-    fn ohpl_a4_closest_food(b, h, max_dist: f32, max_height: f32) -> *mut c_void {
-        let _ = b;
-        e::closest_food(&h, max_dist, max_height)
-    }
     fn ohpl_a4_dist_2d(b, h, pos: *const f32) -> f32 {
         let _ = b;
         // SAFETY: caller contract.
@@ -97,27 +79,7 @@ entry! {
         // SAFETY: caller contract.
         e::abs_height_dist(&h, unsafe { vec3(feet) })
     }
-    fn ohpl_a4_abs_height_dist_to_player(b, h) -> f32 {
-        let _ = b;
-        e::abs_height_dist_to_player(&h)
-    }
-    fn ohpl_a4_direction_2d(b, h, pos: *const f32, out: *mut f32) {
-        let _ = b;
-        // SAFETY: caller contract.
-        unsafe { put3(out, e::direction_2d(&h, vec3(pos))) }
-    }
-    fn ohpl_a4_is_seen_by_player(b, h) -> bool { e::is_seen_by_player(b, &h) }
-    fn ohpl_a4_in_player_fov_at_feet(b, h, feet: *const f32) -> bool {
-        let _ = b;
-        // SAFETY: caller contract.
-        e::in_player_fov_at_feet(&h, unsafe { vec3(feet) })
-    }
-    fn ohpl_a4_visible_to_player_at_feet(b, h, feet: *const f32) -> bool {
-        // SAFETY: caller contract.
-        e::visible_to_player_at_feet(b, &h, unsafe { vec3(feet) })
-    }
     fn ohpl_a4_outside_start_radius(b, h) -> bool { e::outside_start_radius(b, &h) }
-    fn ohpl_a4_on_set_active(b, h, active: bool) { e::on_set_active(b, &h, active) }
 }
 
 #[unsafe(no_mangle)]

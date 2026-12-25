@@ -1,12 +1,13 @@
 use super::a4_enemy as e;
 use super::a4_state::{Base, H, Io, Table};
-use super::ctx::{Ctx, Env, s, sv};
+use super::ctx::{Ctx, Env, gv, s, sv};
 use super::ffi::{CHost, OhplGa3Host};
 use super::host::Host;
 use super::machine::{Handler, Msg, Queue, STATE_LAST, update_state_machine};
 use super::mover::MoverParams;
-use super::nav;
-use crate::math::v3;
+use super::{nav, save};
+use crate::math::{Matrixf, v3};
+use std::ffi::c_void;
 
 pub const LIFE_NEW: u32 = 0;
 pub const LIFE_FREE: u32 = 1;
@@ -14,6 +15,20 @@ pub const LIFE_SETUP_AFTER_LOAD: u32 = 2;
 pub const LIFE_AFTER_WORLD_LOAD: u32 = 3;
 pub const LIFE_MAP_ENTER: u32 = 4;
 pub const LIFE_STEP: u32 = 5;
+pub const LIFE_SAVE: u32 = 6;
+pub const LIFE_LOAD_NAV: u32 = 7;
+pub const LIFE_SETUP_NAV: u32 = 8;
+pub const LIFE_SAVED_PS: u32 = 9;
+pub const LIFE_NAV_STATE: u32 = 10;
+pub const LIFE_NODE_CONTAINER: u32 = 11;
+pub const LIFE_SET_ACTIVE: u32 = 12;
+pub const LIFE_DIST_TO_PLAYER: u32 = 13;
+pub const LIFE_PLAYER_TOWARD_AMOUNT: u32 = 14;
+pub const LIFE_SEEN_BY_PLAYER: u32 = 15;
+pub const LIFE_IN_FOV_AT_FEET: u32 = 16;
+pub const LIFE_VISIBLE_AT_FEET: u32 = 17;
+pub const LIFE_CLOSEST_FOOD: u32 = 18;
+pub const LIFE_DAMAGE_SHAPE_MATRIX: u32 = 19;
 
 pub const OP_NODE_CONTAINER: u32 = 130;
 pub const OP_NO_NODE_CONTAINER: u32 = 131;
@@ -146,7 +161,48 @@ pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, nav_bits: u64, op: u32, io
                 step(c, a4, ga3, io.i[0], io.f[0]);
             }
         }
-        _ => {}
+        LIFE_SET_ACTIVE => e::on_set_active(b, a4, io.i[0] != 0),
+        LIFE_SEEN_BY_PLAYER => return e::is_seen_by_player(b, a4).into(),
+        LIFE_IN_FOV_AT_FEET => return e::in_player_fov_at_feet(a4, gv(io.p[0].cast())).into(),
+        LIFE_VISIBLE_AT_FEET => {
+            return e::visible_to_player_at_feet(b, a4, gv(io.p[0].cast())).into();
+        }
+        LIFE_CLOSEST_FOOD => return e::closest_food(a4, io.f[0], io.f[1]) as u64,
+        LIFE_DAMAGE_SHAPE_MATRIX => s(
+            io.p[0].cast::<Matrixf>(),
+            e::damage_shape_matrix(a4, gv(io.p[1].cast())),
+        ),
+        LIFE_DIST_TO_PLAYER | LIFE_PLAYER_TOWARD_AMOUNT => {
+            if let Some(c) = unsafe { b.c.as_ref() } {
+                let mut x = Env::new(c, ga3);
+                let v = if op == LIFE_DIST_TO_PLAYER {
+                    x.dist_to_player()
+                } else {
+                    x.player_movement_toward_enemy_amount()
+                };
+                s(io.p[0].cast::<f32>(), v);
+            }
+        }
+        _ => return save_op(b, a4, nav::ptr(nav_bits), op, &io.p),
+    }
+    0
+}
+
+fn save_op(b: &Base, a4: &H, n: *mut nav::Nav, op: u32, p: &[*mut c_void; 3]) -> u64 {
+    unsafe {
+        match op {
+            LIFE_SAVE => {
+                if let (Some(c), Some(x)) = (b.c.as_ref(), p[0].cast::<save::SaveIn>().as_ref()) {
+                    save::save(b, c, a4, n, x);
+                }
+            }
+            LIFE_LOAD_NAV => save::load_nav(n, p[0].cast()),
+            LIFE_SETUP_NAV => save::setup_nav(a4, n, p[0].cast()),
+            LIFE_SAVED_PS => return save::saved_ps(p[0].cast(), p[1].cast()),
+            LIFE_NAV_STATE => save::nav_state(n, p[0].cast()),
+            LIFE_NODE_CONTAINER => return n.as_ref().map_or(0, |n| n.nc as u64),
+            _ => {}
+        }
     }
     0
 }

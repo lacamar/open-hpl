@@ -34,17 +34,6 @@ struct OhplGa3Host
 	uint64_t nav;
 };
 
-struct OhplA4bMoverSave
-{
-	bool turning;
-	bool overrideMoveState;
-	float turnGoalAngle;
-	float turnSpeed;
-	float turnBreakAcc;
-	float stuckCounter;
-	int moveState;
-};
-
 struct OhplGa3MoverParams
 {
 	float turnMinBreakAngle;
@@ -233,8 +222,6 @@ enum
 };
 
 extern "C" {
-size_t ohpl_ga3_queue_len(const OhplGa3Queue *q);
-bool ohpl_ga3_queue_get(const OhplGa3Queue *q, size_t i, OhplGa3Msg *out);
 void ohpl_ga3_queue_push_raw(OhplGa3Queue *q, const OhplGa3Msg *m);
 
 void ohpl_ga3_send_message(const OhplGa3Ctx *c, const OhplGa3Host *h, int ty, float time, bool local, const float *v, float f, int i);
@@ -254,26 +241,14 @@ int ohpl_ga3_search_for_player_node(const OhplGa3Ctx *c, const OhplGa3Host *h, i
 int ohpl_ga3_patrol_around_player_node(const OhplGa3Ctx *c, const OhplGa3Host *h, int iters, float a, float b, float d, const float (*p)[3],
 									   const float *start);
 bool ohpl_ga3_line_of_sight(const OhplGa3Ctx *c, const OhplGa3Host *h, const float *pos, const float *size, bool checkFov, const float *src);
-float ohpl_ga3_dist_to_player(const OhplGa3Ctx *c, const OhplGa3Host *h);
-float ohpl_ga3_dist_to_player_2d(const OhplGa3Ctx *c, const OhplGa3Host *h);
-float ohpl_ga3_player_movement_toward_enemy(const OhplGa3Ctx *c, const OhplGa3Host *h);
 }
 
 // Mover and pathfinder state per enemy (rust/src/luxenemy/nav.rs): handle bits, 0 = none.
 extern "C" {
-uintptr_t ohpl_a4b_nav_nc(uint64_t nav);
 uintptr_t ohpl_a4b_nav_cand(uint64_t nav, int idx);
 uintptr_t ohpl_a4b_nav_path_front(uint64_t nav);
-size_t ohpl_a4b_nav_path_len(uint64_t nav);
-uintptr_t ohpl_a4b_nav_path_at(uint64_t nav, size_t i);
-void ohpl_a4b_nav_path_push(uint64_t nav, uintptr_t node);
 void ohpl_a4b_nav_stop(uint64_t nav);
-bool ohpl_a4b_nav_moving(uint64_t nav);
-void ohpl_a4b_nav_goal(uint64_t nav, float *out3);
-void ohpl_a4b_nav_set_goal(uint64_t nav, bool moving, const float *goal);
 int ohpl_a4b_nav_win_len(uint64_t nav);
-void ohpl_a4b_mover_get(uint64_t nav, OhplA4bMoverSave *out);
-void ohpl_a4b_mover_set(uint64_t nav, const OhplA4bMoverSave *s);
 void ohpl_a4b_mover_set_move_state(uint64_t nav, int s);
 float ohpl_a4b_mover_stuck(uint64_t nav);
 void ohpl_a4b_nav_render(uint64_t nav, const OhplGa3Host *h, const float *bodyPos);

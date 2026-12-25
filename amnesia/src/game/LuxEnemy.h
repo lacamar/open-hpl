@@ -66,9 +66,6 @@ class cLuxEnemyMover_SaveData : public iSerializable
 {
 	kSerializableClassInit(cLuxEnemyMover_SaveData)
 public:
-	void FromMover(uint64_t alNav);
-	void ToMover(uint64_t alNav);
-
 	bool mbTurning;
 	float mfTurnGoalAngle;
 	float mfTurnSpeed;
@@ -86,10 +83,6 @@ class cLuxEnemyPathfinder_SaveData : public iSerializable
 {
 	kSerializableClassInit(cLuxEnemyPathfinder_SaveData)
 public:
-	void FromPathfinder(uint64_t alNav);
-	void ToPathfinder(uint64_t alNav);
-	void SetupPathfinder(uint64_t alNav);
-	
 	bool mbMoving;
 	cVector3f mvMoveGoalPos;
 	
@@ -116,8 +109,6 @@ class iLuxEnemy_SaveData : public iLuxEntity_SaveData
 {
 	kSerializableClassInit(iLuxEnemy_SaveData)
 public:
-	virtual ~iLuxEnemy_SaveData();
-
 	////////////////
 	//Properties
 	tString msFileName;
@@ -198,8 +189,6 @@ public:
 
 	cEngineCharacterBody_SaveData mCharBody;
 	
-	cEnginePS_SaveData* GetParticleSystem(cParticleSystem* apPS);
-
 	iLuxEntity* CreateEntity(cLuxMap *apMap);
 
 };
@@ -511,7 +500,7 @@ public:
 
 	void SetIsSeenByPlayer(bool abX){ mbIsSeenByPlayer = abX;}
 	bool GetIsSeenByPlayer(){ return mbIsSeenByPlayer;}
-	float GetPlayerDistance(){ return DistToPlayer();}
+	float GetPlayerDistance(){ float fDist = 0; Life(kOhplAeLife_DistToPlayer, {{&fDist}}); return fDist;}
 
 	bool CausesSanityDecrease(){ return mbCausesSanityDecrease;}
 	void SetSanityDecreaseActive(bool abX){ mbCausesSanityDecrease = abX;}
@@ -533,7 +522,7 @@ public:
 	iCollideShape* GetAttackShape(int alIdx){ return mvAttackShapes[alIdx];}
 
 	bool HasNav(){ return mNav != 0;}
-	cAINodeContainer* GetNodeContainer(){ return (cAINodeContainer*)ohpl_a4b_nav_nc(mNav);}
+	cAINodeContainer* GetNodeContainer(){ return (cAINodeContainer*)Life(kOhplAeLife_NodeContainer);}
 	cAINode* GetPathFront(){ return (cAINode*)ohpl_a4b_nav_path_front(mNav);}
 	
 	//////////////////////
@@ -580,29 +569,7 @@ protected:
 	bool LineOfSight(const cVector3f &avPos, const cVector3f &avSize, bool abCheckFOV);
 	bool LineOfSight(const cVector3f &avPos, const cVector3f &avSize, bool abCheckFOV, const cVector3f& avSourcePos);
 
-	int CreateAttackShape(cWorld *apWorld, cVector3f &avSize, eCollideShapeType aType=eCollideShapeType_Box);
-
-	cMatrixf GetDamageShapeMatrix(const cVector3f& avOffset);
-
-	cLuxProp_Object* GetClosestFood(float afMaxDist, float afMaxHeightDist);
-
-	bool IsSeenByPlayer();
-	bool IsInPlayerFovAtFeetPos(const cVector3f& avFeetPos);
-	bool IsVisibleToPlayerAtFeetPos(const cVector3f& avFeetPos);
-	
-
-	cVector3f GetDirection2D(const cVector3f &avPos);
-    
-	float DistToPlayer();
-	float DistToPlayer2D();
-	float DistToPlayer2D(const cVector3f& avPos);
-	float AbsHeightDistToPlayer();
-	
-	//gets the cos of angle between player->enemy and player move dir. 1=directly towards, -1=directly away
-	float GetPlayerMovementTowardEnemyAmount();
-	
-
-	void OnSetActive(bool abX);
+	void OnSetActive(bool abX){ Life(kOhplAeLife_SetActive, {{}, {abX}});}
 	
 	
 	virtual float GetDamageMul(float afAmount, int alStrength)=0;

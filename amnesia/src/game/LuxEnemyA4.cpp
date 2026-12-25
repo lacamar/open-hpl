@@ -22,6 +22,14 @@ static void A4Put(float *apDest, const cVector3f &avV)
 	apDest[0] = avV.x; apDest[1] = avV.y; apDest[2] = avV.z;
 }
 
+template<class T> static int A4Resize(cContainerVec<T> &avDest, size_t alSize, OhplA4Io *apIo)
+{
+	avDest.Resize(alSize);
+	apIo->p[1] = avDest.mvVector.data();
+	apIo->i[2] = sizeof(T);
+	return (int)alSize;
+}
+
 OhplA4Host iLuxEnemy::A4Host()
 {
 	OhplA4Host host;
@@ -86,6 +94,52 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	case kOhplA4Op_PLAYER_IS_DETECTED:	return pEnemy->PlayerIsDetected() ? 1 : 0;
 	case kOhplA4Op_MOVER_PARAMS:	pEnemy->Ga3MoverParams(*static_cast<OhplGa3MoverParams*>(apIo->p[0])); return 0;
 
+	case kOhplA4Op_PATROL_NODE:
+	{
+		cLuxEnemyPatrolNode &node = pEnemy->mvPatrolNodes[apIo->i[0]];
+		apIo->i[1] = node.mpNode->GetID();
+		apIo->i[2] = node.mbLoopAnimation;
+		f[0] = node.mfWaitTime;
+		apIo->p[1] = (void*)node.msAnimation.c_str();
+		return 0;
+	}
+	case kOhplA4Op_ANIM_NAME:		apIo->p[1] = (void*)pAnim->GetName().c_str(); return 0;
+	case kOhplA4Op_PS_EXISTS:		return pEnemy->GetMap()->GetWorld()->ParticleSystemExists(pEnemy->mvParticleSystems[apIo->i[0]]) ? 1 : 0;
+	case kOhplA4Op_PS_LOST:
+		pEnemy->mvParticleSystems[apIo->i[0]] = NULL;
+		Warning("particle system %d in %s does not exist anymore!\n", apIo->i[0], pEnemy->GetName().c_str());
+		return 0;
+	case kOhplA4Op_NODE_ID:			return static_cast<cAINode*>(apIo->p[0])->GetID();
+	case kOhplA4Op_NODE_FROM_ID:	apIo->p[1] = static_cast<cAINodeContainer*>(apIo->p[0])->GetNodeFromID(apIo->i[0]); return 0;
+	case kOhplA4Op_SAVE_RESIZE:
+	{
+		iLuxEnemy_SaveData &d = *static_cast<iLuxEnemy_SaveData*>(apIo->p[0]);
+		switch(apIo->i[0])
+		{
+		case kOhplAePart_Patrol:		return A4Resize(d.mvPatrolNodes, pEnemy->mvPatrolNodes.size(), apIo);
+		case kOhplAePart_PS:			return A4Resize(d.mvPS, pEnemy->mvParticleSystems.size(), apIo);
+		case kOhplAePart_Lights:		return A4Resize(d.mvLights, pEnemy->mvLights.size(), apIo);
+		case kOhplAePart_Billboards:	return A4Resize(d.mvBillboards, pEnemy->mvBillboards.size(), apIo);
+		case kOhplAePart_Messages:		return A4Resize(d.mvMessages, apIo->i[1], apIo);
+		case kOhplAePart_PathIds:		return A4Resize(d.mPathfinder.mvPathNodeIds, apIo->i[1], apIo);
+		}
+		return 0;
+	}
+	case kOhplA4Op_SAVE_PART:
+	{
+		iLuxEnemy_SaveData &d = *static_cast<iLuxEnemy_SaveData*>(apIo->p[0]);
+		int i = apIo->i[1];
+		switch(apIo->i[0])
+		{
+		case kOhplAePart_PS:			d.mvPS[i].FromPS(pEnemy->mvParticleSystems[i]); break;
+		case kOhplAePart_Lights:		d.mvLights[i].FromLight(pEnemy->mvLights[i]); break;
+		case kOhplAePart_Billboards:	d.mvBillboards[i].FromBillboard(pEnemy->mvBillboards[i]); break;
+		case kOhplAePart_Mesh:			d.mMeshEntity.FromMeshEntity(pEnemy->mpMeshEntity); break;
+		case kOhplAePart_Body:			d.mCharBody.FromBody(pEnemy->mpCharBody); break;
+		}
+		return 0;
+	}
+
 	case kOhplA4Op_ANIM_NAME_EQ:	return pAnim->GetName() == static_cast<const char*>(apIo->p[1]) ? 1 : 0;
 	case kOhplA4Op_ANIM_IS_ACTIVE:	return pAnim->IsActive() ? 1 : 0;
 	case kOhplA4Op_ANIM_IS_OVER:	return pAnim->IsOver() ? 1 : 0;
@@ -147,8 +201,10 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	{
 		const cEnemyAttackSizeData &aSize = *static_cast<const cEnemyAttackSizeData*>(apIo->p[0]);
 		const cEnemyAttackDamageData &aDamage = *static_cast<const cEnemyAttackDamageData*>(apIo->p[1]);
+		cMatrixf mtxShape;
+		pEnemy->Life(kOhplAeLife_DamageShapeMatrix, {{&mtxShape, (void*)&aSize.mvOffset}});
 		bool bHitPlayer = false;
-		bool bHit = gpBase->mpMapHelper->ShapeDamage(pEnemy->GetAttackShape(aSize.mlShapeIdx), pEnemy->GetDamageShapeMatrix(aSize.mvOffset), pEnemy->mpCharBody->GetPosition(),
+		bool bHit = gpBase->mpMapHelper->ShapeDamage(pEnemy->GetAttackShape(aSize.mlShapeIdx), mtxShape, pEnemy->mpCharBody->GetPosition(),
 													aDamage.mfMinDamage*f[0], aDamage.mfMaxDamage*f[0],
 													aDamage.mfForce, aDamage.mfMaxImpulse,
 													aDamage.mlStrength, aDamage.mfHitSpeed,

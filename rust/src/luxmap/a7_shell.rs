@@ -170,13 +170,11 @@ unsafe extern "C" {
     fn ohpl_as2_str_assign(s: *mut c_void, p: *const u8, n: usize);
 }
 
-fn write_str(f: &mut Str, b: &[u8]) {
+pub(crate) fn write_str(f: &mut Str, b: &[u8]) {
     #[cfg(not(test))]
-    // SAFETY: `f` is a live `std::string` of the save data.
     unsafe {
         ohpl_as2_str_assign(std::ptr::from_mut(f).cast(), b.as_ptr(), b.len());
     }
-    // Test builds have no libstdc++: a leaked buffer behind the pointer and size words.
     #[cfg(test)]
     {
         let leaked: &'static mut [u8] = Box::leak(b.to_vec().into_boxed_slice());
@@ -197,8 +195,7 @@ fn unvec3(v: [f32; 3]) -> Vector3f {
     }
 }
 
-fn read_str(f: &Str) -> Vec<u8> {
-    // SAFETY: libstdc++ keeps the data pointer and the size in the first two words.
+pub(crate) fn read_str(f: &Str) -> Vec<u8> {
     unsafe { std::slice::from_raw_parts(f[0] as *const u8, f[1] as usize) }.to_vec()
 }
 
