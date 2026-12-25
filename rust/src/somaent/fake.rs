@@ -1,9 +1,11 @@
 use super::driver::tests::{HOST, log};
-use super::driver::{ARG_ADDRESS, ARG_FLOAT, ARG_INT, ARG_STRING, Arg, Text};
+use super::driver::{ARG_ADDRESS, ARG_FLOAT, ARG_INT, ARG_STRING, Arg, Gui, Text};
 use super::ent_core::Core;
 use super::names::Names;
 use super::natives::install;
 use crate::resources::vars::Vars;
+use crate::somaui::ffi_s8d::ohpl_s8d_current;
+use crate::somaui::s8d::ImGui;
 use std::ffi::c_void;
 use std::mem::offset_of;
 
@@ -18,6 +20,9 @@ pub struct FakeEnt {
     pub vars: Box<Vars>,
     pub instance: Box<Vars>,
     pub names: Box<Names>,
+    pub imgui: usize,
+    pub has_sub_mesh: bool,
+    pub sub_mesh_rendered: bool,
 }
 
 impl FakeEnt {
@@ -59,6 +64,30 @@ pub unsafe extern "C" fn call_entity(e: P, d: Text, a: *const Arg, n: usize, ret
     log(format!("call {}{}", show(d), show_args(a, n)));
     if let Some(r) = unsafe { ret.as_mut() } {
         *r = unsafe { (*e.cast::<FakeEnt>()).can_interact };
+    }
+}
+
+pub unsafe extern "C" fn call_map(map: usize, d: Text, a: *const Arg, n: usize) {
+    let step = unsafe { ohpl_s8d_current().as_ref() }.map(|im| im.time_step);
+    log(format!(
+        "map {map} {}{} in {step:?}",
+        show(d),
+        show_args(a, n)
+    ));
+}
+
+pub unsafe extern "C" fn update_gui_screen(_: P) {
+    log("gui screen".into());
+}
+
+pub unsafe extern "C" fn gui(e: P, g: *mut Gui) {
+    unsafe {
+        let e = &*e.cast::<FakeEnt>();
+        *g = Gui {
+            imgui: e.imgui as *mut ImGui,
+            has_sub_mesh: e.has_sub_mesh,
+            sub_mesh_rendered: e.sub_mesh_rendered,
+        };
     }
 }
 

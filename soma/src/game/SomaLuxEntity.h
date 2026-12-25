@@ -271,7 +271,6 @@ public:
 	cSubMeshEntity *mpGuiSubMesh = NULL;
 	void SetupGuiScreen(const tString &asSubMesh);
 	void UpdateGuiScreen();
-	void UpdateGui(float afTimeStep);
 	std::vector<std::pair<tString, bool>> mvAnimQueue;
 	bool OnInteract(int alType, iPhysicsBody *apBody, const cVector3f &avFocusPos, const tString &asData);
 	// HPL3 areas are raycastable bodies that collide with nothing

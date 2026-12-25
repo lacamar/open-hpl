@@ -161,6 +161,10 @@ impl Host for Fake {
     fn camtex_attach(&self, _n: &[u8], _e: Ptr) {}
 }
 
+pub(crate) fn detached_im() -> &'static mut ImGui {
+    new_im(&Fake::default())
+}
+
 fn new_im(h: &Fake) -> &'static mut ImGui {
     // SAFETY: a leaked box, as the game's UIs are.
     unsafe { &mut *ImGui::new_boxed(h, b"test", 9) }

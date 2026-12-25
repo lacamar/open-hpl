@@ -502,11 +502,22 @@ static const OhplSeHost gSeHost = {
 		else
 			((cSomaLuxEntity *)c)->Call(d.Str(), args);
 	},
+	+[](size_t m, OhplSeText d, const OhplSeArg *a, size_t n) {
+		std::vector<tString> v;
+		if (asIScriptObject *o = ((cSomaLuxMap *)m)->GetScript())
+			cSomaScriptRuntime::Get()->Call(o, d.Str(), [&](asIScriptContext *x) { SetScriptArgs(x, a, n, v); });
+	},
 	+[](void *c) { cSomaLuxMap *m = ((cSomaLuxEntity *)c)->mpMap; return (size_t)(m ? m : cSomaLuxMap::GetCurrent()); },
 	+[](void *c, bool i) { return (const void *)(i ? &((cSomaLuxEntity *)c)->mInstanceVars : &((cSomaLuxEntity *)c)->mVars); },
 	+[](void *c) { ((cSomaLuxEntity *)c)->DoBreak(); },
 	+[](void (*f)(void *)) { gpSeBreak = f; },
 	+[](void *c) { return ((cSomaLuxEntity *)c)->mpNames; },
+	+[](void *c) { ((cSomaLuxEntity *)c)->UpdateGuiScreen(); },
+	+[](void *c, OhplSeGui *g) {
+		cSomaLuxEntity *p = (cSomaLuxEntity *)c;
+		cSubMeshEntity *s = p->mpGuiSubMesh;
+		*g = {p->mpImGui, s != NULL, s && s->GetRenderFrameCount() == iRenderer::GetRenderFrameCount()};
+	},
 };
 
 void cSomaLuxEntity::UpdateStaticMoveSound()
@@ -965,33 +976,6 @@ void cSomaGuiScreenRenderer::OnPostSolidDraw(cRendererCallbackFunctions *apFunct
 	apFunctions->SetMatrix(NULL);
 	apFunctions->SetFlatProjection();
 	apFunctions->SetNormalFrustumProjection();
-}
-
-void cSomaLuxEntity::UpdateGui(float afTimeStep)
-{
-	ohpl_gs1_gui_fade_step(&mpCore->mfGuiFade, &mpCore->mfGuiFadeSpeed, &mpCore->mbGuiActive, afTimeStep);
-	UpdateGuiScreen();
-	if (mpImGui == NULL || mpCore->mbGuiActive == false || GetOnGuiFunc() == "" || mpCore->mbActive == false)
-		return;
-	float fGuiStep;
-	bool bSubMeshRendered = mpGuiSubMesh && mpGuiSubMesh->GetRenderFrameCount() == iRenderer::GetRenderFrameCount();
-	if (ohpl_gs1_gui_gate(cSomaImGui::GetScriptInputFocus() == mpImGui, mpCore->mfGuiFPS, mpCore->mbGuiUpdateWhenOutOfView, mpGuiSubMesh != NULL, bSubMeshRendered,
-						  &mpCore->mfGuiTimeAcc, &mpCore->mbGuiDirty, afTimeStep, &fGuiStep) == false)
-		return;
-	afTimeStep = fGuiStep;
-	++mpCore->mlGuiCalls;
-	cSomaImGui *pPrev = cSomaImGui::GetCurrent();
-	cSomaImGui::SetCurrent(mpImGui);
-	mpImGui->Begin(afTimeStep);
-	cSomaLuxMap *pMap = mpMap ? mpMap : cSomaLuxMap::GetCurrent();
-	tString sArgName2 = GetName();
-	if (pMap && pMap->GetScript())
-		cSomaScriptRuntime::Get()->Call(pMap->GetScript(), "void " + GetOnGuiFunc() + "(const tString&in, float)", [&](asIScriptContext *c) {
-			c->SetArgObject(0, &sArgName2);
-			c->SetArgFloat(1, afTimeStep);
-		});
-	mpImGui->End();
-	cSomaImGui::SetCurrent(pPrev);
 }
 
 bool cSomaLuxEntity::CollidesWithPlayer()

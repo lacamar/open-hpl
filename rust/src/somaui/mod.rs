@@ -28,7 +28,7 @@ mod ffi_s8b;
 pub mod s8b_tone;
 
 mod ffi_s8c;
-mod ffi_s8d;
+pub(crate) mod ffi_s8d;
 pub mod s8c_pfx;
 pub mod s8d;
 mod s8d_defaults;
@@ -38,5 +38,5 @@ mod s8d_natives;
 mod s8d_sd;
 pub mod s8d_structs;
 #[cfg(test)]
-mod s8d_tests;
+pub(crate) mod s8d_tests;
 mod s8d_text;

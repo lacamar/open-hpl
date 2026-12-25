@@ -7,7 +7,7 @@ use super::s5_input_ffi::Io;
 use super::s5_scriptable::ohpl_s5_ts_idle;
 use super::s5c_game::{Ops, with_ops};
 use super::s9_map::{ohpl_s9_map_stamp, timers_update};
-use crate::somaent::actions::{flush_breaks, update_fades, update_proc_animations};
+use crate::somaent::actions::{flush_breaks, update_fades, update_gui, update_proc_animations};
 use crate::somaent::ent_core::Core;
 use crate::somaent::names::{Names, ohpl_se_names_set};
 use std::ffi::c_void;
@@ -44,16 +44,15 @@ pub mod ent_op {
     pub const SOCKETS: i32 = 10;
     pub const MOVE: i32 = 11;
     pub const CHAR_COLLISION: i32 = 12;
-    pub const GUI: i32 = 13;
-    pub const ATTACHMENT: i32 = 14;
-    pub const LOOKS_AT: i32 = 15;
-    pub const COLL_NUM: i32 = 16;
-    pub const COLL_GET: i32 = 17;
-    pub const COLL_REMOVE: i32 = 18;
-    pub const COLL_WAS: i32 = 19;
-    pub const COLL_NOW: i32 = 20;
-    pub const COLL_SWAP: i32 = 21;
-    pub const COLL_CALL: i32 = 22;
+    pub const ATTACHMENT: i32 = 13;
+    pub const LOOKS_AT: i32 = 14;
+    pub const COLL_NUM: i32 = 15;
+    pub const COLL_GET: i32 = 16;
+    pub const COLL_REMOVE: i32 = 17;
+    pub const COLL_WAS: i32 = 18;
+    pub const COLL_NOW: i32 = 19;
+    pub const COLL_SWAP: i32 = 20;
+    pub const COLL_CALL: i32 = 21;
 }
 
 const TYPE_AREA: i32 = 1;
@@ -184,7 +183,7 @@ pub fn update(o: &dyn Ops, map: usize, roster: &Roster, dt: f32) {
         });
         on(roster, i, |e, _| {
             update_fades(e as *mut c_void, dt);
-            ent_op(o, ent_op::GUI, e, dt);
+            update_gui(e as *mut c_void, dt);
         });
     }
 }

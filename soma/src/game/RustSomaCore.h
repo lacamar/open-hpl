@@ -154,6 +154,14 @@ struct OhplSeTrack
 
 static_assert(sizeof(OhplSeTrack) == 120, "OhplSeTrack layout");
 
+struct OhplSeGui
+{
+	void *imgui;
+	bool has_sub_mesh, sub_mesh_rendered;
+};
+
+static_assert(sizeof(OhplSeGui) == 16, "OhplSeGui layout");
+
 struct OhplSeHost
 {
 	void (*get_matrix)(void *, cMatrixf *);
@@ -172,11 +180,14 @@ struct OhplSeHost
 	void (*anim_reset)(void *);
 	void (*for_matching)(const unsigned char *, size_t, void (*)(void *, void *), void *);
 	void (*call_entity)(void *, OhplSeText decl, const OhplSeArg *, size_t, bool *ret);
+	void (*call_map)(size_t map, OhplSeText decl, const OhplSeArg *, size_t);
 	size_t (*map_or_current)(void *);
 	const void *(*vars)(void *, bool instance);
 	void (*do_break)(void *);
 	void (*set_break)(void (*)(void *));
 	struct OhplSeNames *(*names)(void *);
+	void (*update_gui_screen)(void *);
+	void (*gui)(void *, OhplSeGui *);
 };
 
 extern "C"

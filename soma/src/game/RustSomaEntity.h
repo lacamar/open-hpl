@@ -103,9 +103,6 @@ extern "C" {
 	bool ohpl_gs1_connection_state(int state, int states_used, bool invert, int *out);
 	float ohpl_gs1_interact_connection_input(float t, bool invert);
 	bool ohpl_gs1_body_name_matches(const unsigned char *body, size_t body_len, const unsigned char *want, size_t want_len);
-	void ohpl_gs1_gui_fade_step(float *fade, float *speed, bool *active, float dt);
-	bool ohpl_gs1_gui_gate(bool focused, float fps, bool update_out_of_view, bool has_sub_mesh, bool sub_mesh_rendered, float *acc, bool *dirty, float dt,
-						   float *step);
 
 	void ohpl_gs1_aabb_to_obb(const hpl::cVector3f *min, const hpl::cVector3f *max, OhplGs1Obb *out);
 	void ohpl_gs1_matrix_obb(const hpl::cMatrixf *m, const hpl::cVector3f *min, const hpl::cVector3f *max, OhplGs1Obb *out);

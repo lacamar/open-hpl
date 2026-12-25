@@ -2,6 +2,7 @@ use super::effects::{self, LIQUID_MOVED, LIQUID_SNAP};
 use super::ent_core::Core;
 use super::logic::{self, STOP_CLEAR_CURRENT, STOP_FADE, STOP_OFF};
 use super::names::Names;
+use crate::somaui::s8d::ImGui;
 use crate::types::{Color, Matrixf, Vector3f};
 use std::ffi::c_void;
 
@@ -80,6 +81,15 @@ impl Arg {
 }
 
 #[repr(C)]
+pub struct Gui {
+    pub imgui: *mut ImGui,
+    pub has_sub_mesh: bool,
+    pub sub_mesh_rendered: bool,
+}
+
+const _: () = assert!(size_of::<Gui>() == 16);
+
+#[repr(C)]
 pub struct Host {
     pub get_matrix: unsafe extern "C" fn(*mut c_void, *mut Matrixf),
     pub set_matrix_main: unsafe extern "C" fn(*mut c_void, *const Matrixf),
@@ -102,11 +112,14 @@ pub struct Host {
         *mut c_void,
     ),
     pub call_entity: unsafe extern "C" fn(*mut c_void, Text, *const Arg, usize, *mut bool),
+    pub call_map: unsafe extern "C" fn(usize, Text, *const Arg, usize),
     pub map_or_current: unsafe extern "C" fn(*mut c_void) -> usize,
     pub vars: unsafe extern "C" fn(*mut c_void, bool) -> *const u8,
     pub do_break: unsafe extern "C" fn(*mut c_void),
     pub set_break: unsafe extern "C" fn(unsafe extern "C" fn(*mut c_void)),
     pub names: unsafe extern "C" fn(*mut c_void) -> *mut Names,
+    pub update_gui_screen: unsafe extern "C" fn(*mut c_void),
+    pub gui: unsafe extern "C" fn(*mut c_void, *mut Gui),
 }
 
 pub(super) struct Ent<'a> {
@@ -310,7 +323,10 @@ pub unsafe extern "C" fn ohpl_se_update_move(
 pub(crate) mod tests {
     use super::*;
     use crate::math::IDENTITY;
-    use crate::somaent::fake::{call_entity, do_break, map_or_current, names, set_break, vars};
+    use crate::somaent::fake::{
+        call_entity, call_map, do_break, gui, map_or_current, names, set_break, update_gui_screen,
+        vars,
+    };
     use std::cell::RefCell;
 
     thread_local! {
@@ -389,11 +405,14 @@ pub(crate) mod tests {
         anim_reset,
         for_matching,
         call_entity,
+        call_map,
         map_or_current,
         vars,
         do_break,
         set_break,
         names,
+        update_gui_screen,
+        gui,
     };
 
     pub fn take() -> Vec<String> {

@@ -318,9 +318,11 @@ mod tests {
             (op::ENT, e::SOCKETS),
             (op::ENT, e::MOVE),
             (op::ENT, e::CHAR_COLLISION),
-            (op::ENT, e::GUI),
         ];
         assert_eq!(log, want);
-        assert_eq!(crate::somaent::driver::tests::take(), ["mesh 0.25"]);
+        assert_eq!(
+            crate::somaent::driver::tests::take(),
+            ["mesh 0.25", "gui screen"]
+        );
     }
 }

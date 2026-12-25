@@ -2,7 +2,7 @@
 
 use super::effects;
 use super::geom::{self, Obb};
-use super::logic::{self, GuiGate};
+use super::logic;
 use super::motion::{self, Move, Rotate};
 use super::props::{self, Op, Vars};
 use crate::string_ffi::units;
@@ -275,53 +275,6 @@ pub unsafe extern "C" fn ohpl_gs1_body_name_matches(
 ) -> bool {
     // SAFETY: caller contract.
     unsafe { logic::body_name_matches(units(body, body_len), units(want, want_len)) }
-}
-
-/// # Safety
-/// The float and bool pointers are valid for reads and writes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_gui_fade_step(
-    fade: *mut f32,
-    speed: *mut f32,
-    active: *mut bool,
-    dt: f32,
-) {
-    // SAFETY: caller contract.
-    unsafe { logic::gui_fade_step(rw(fade), rw(speed), rw(active), dt) }
-}
-
-/// Returns false when the GUI update is skipped, else the step in `step`.
-///
-/// # Safety
-/// `acc`, `dirty` and `step` are valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_gui_gate(
-    focused: bool,
-    fps: f32,
-    update_out_of_view: bool,
-    has_sub_mesh: bool,
-    sub_mesh_rendered: bool,
-    acc: *mut f32,
-    dirty: *mut bool,
-    dt: f32,
-    step: *mut f32,
-) -> bool {
-    let g = GuiGate {
-        focused,
-        fps,
-        update_out_of_view,
-        has_sub_mesh,
-        sub_mesh_rendered,
-    };
-    // SAFETY: caller contract.
-    match logic::gui_gate(&g, unsafe { rw(acc) }, unsafe { rw(dirty) }, dt) {
-        Some(s) => {
-            // SAFETY: caller contract.
-            unsafe { wr(step, s) };
-            true
-        }
-        None => false,
-    }
 }
 
 /// # Safety

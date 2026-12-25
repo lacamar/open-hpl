@@ -1,13 +1,16 @@
-use super::driver::{Arg, Text};
-use super::logic;
+use super::driver::{Arg, Gui, Text};
+use super::logic::{self, GuiGate};
 use super::names::Names;
 use super::natives::{core_at, ent_at, host};
 use super::procanim;
 use crate::engine_api::ent::Ent;
 use crate::resources::vars::{Vars, vars};
 use crate::somalux::s5c_game::ohpl_s5c_game_interact_distance;
+use crate::somaui::ffi_s8d as imgui;
 use std::ffi::c_void;
 use std::sync::{Mutex, PoisonError};
+
+const ON_GUI_FUNC: usize = 13;
 
 static BREAKS: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
 
@@ -40,6 +43,58 @@ pub(crate) fn update_fades(ent: *mut c_void, dt: f32) {
     let mut e = ent_at(ent);
     e.update_effect_color(dt);
     e.update_liquid(dt);
+}
+
+pub(crate) fn update_gui(ent: *mut c_void, dt: f32) {
+    let c = core_at(ent);
+    logic::gui_fade_step(
+        &mut c.mfGuiFade,
+        &mut c.mfGuiFadeSpeed,
+        &mut c.mbGuiActive,
+        dt,
+    );
+    let mut g = Gui {
+        imgui: std::ptr::null_mut(),
+        has_sub_mesh: false,
+        sub_mesh_rendered: false,
+    };
+    unsafe {
+        (host().update_gui_screen)(ent);
+        (host().gui)(ent, &mut g);
+    }
+    let func = names_of(ent).str_at(ON_GUI_FUNC);
+    let c = core_at(ent);
+    if g.imgui.is_null() || !c.mbGuiActive || func.is_empty() || !c.mbActive {
+        return;
+    }
+    let gate = GuiGate {
+        focused: imgui::ohpl_s8d_script_input_focus() == g.imgui,
+        fps: c.mfGuiFPS,
+        update_out_of_view: c.mbGuiUpdateWhenOutOfView,
+        has_sub_mesh: g.has_sub_mesh,
+        sub_mesh_rendered: g.sub_mesh_rendered,
+    };
+    let Some(step) = logic::gui_gate(&gate, &mut c.mfGuiTimeAcc, &mut c.mbGuiDirty, dt) else {
+        return;
+    };
+    c.mlGuiCalls += 1;
+    let previous = imgui::ohpl_s8d_current();
+    imgui::ohpl_s8d_set_current(g.imgui);
+    imgui::ohpl_s8d_begin(g.imgui, step);
+    call_on_gui(ent, func, step);
+    imgui::ohpl_s8d_end(g.imgui);
+    imgui::ohpl_s8d_set_current(previous);
+}
+
+fn call_on_gui(ent: *mut c_void, func: &[u8], step: f32) {
+    let map = unsafe { (host().map_or_current)(ent) };
+    if map == 0 {
+        return;
+    }
+    let decl = [b"void ", func, b"(const tString&in, float)"].concat();
+    let name = names_of(ent).name().to_vec();
+    let args = [Arg::string(&name), Arg::float(step)];
+    unsafe { (host().call_map)(map, Text::new(&decl), args.as_ptr(), args.len()) };
 }
 
 pub(super) fn play_proc_animation(
@@ -159,7 +214,88 @@ mod tests {
     use crate::math::{IDENTITY, v3};
     use crate::somaent::driver::tests::take;
     use crate::somaent::fake::FakeEnt;
+    use crate::somaent::names::ohpl_se_names_set;
     use crate::somaent::procanim::{TrackDef, ohpl_se_proc_add};
+    use crate::somaui::s8d::ImGui;
+    use crate::somaui::s8d_tests::detached_im;
+
+    const SCREEN: &str = "gui screen";
+
+    fn screen_on_map(map: usize) -> (FakeEnt, &'static mut ImGui) {
+        let im = detached_im();
+        let mut e = FakeEnt::on_map(map);
+        e.names.set_name(b"terminal");
+        let func = b"OnGui";
+        unsafe { ohpl_se_names_set(&mut *e.names, ON_GUI_FUNC, func.as_ptr(), func.len()) };
+        e.imgui = std::ptr::from_mut(im) as usize;
+        (e, im)
+    }
+
+    #[test]
+    fn gui_runs_the_map_function_inside_its_own_imgui_frame() {
+        let (mut e, im) = screen_on_map(106);
+        let outer = detached_im();
+        imgui::ohpl_s8d_set_current(outer);
+        update_gui(e.ptr(), 0.5);
+        let want = "map 106 void OnGui(const tString&in, float) 'terminal' 0.5 in Some(0.5)";
+        assert_eq!(take(), [SCREEN, want]);
+        assert_eq!(e.core.mlGuiCalls, 1);
+        assert!(!im.first_run);
+        assert!(std::ptr::eq(imgui::ohpl_s8d_current(), outer));
+    }
+
+    #[test]
+    fn gui_fade_and_screen_run_without_an_imgui() {
+        let (mut e, _) = screen_on_map(107);
+        e.imgui = 0;
+        e.core.mfGuiFadeSpeed = -1.0;
+        update_gui(e.ptr(), 0.25);
+        assert_eq!((e.core.mfGuiFade, e.core.mlGuiCalls), (0.75, 0));
+        assert_eq!(take(), [SCREEN]);
+    }
+
+    #[test]
+    fn gui_function_is_skipped_when_inactive_unnamed_or_faded_out() {
+        let skips: [fn(&mut FakeEnt); 4] = [
+            |e| e.core.mbActive = false,
+            |e| e.core.mbGuiActive = false,
+            |e| e.core.mfGuiFadeSpeed = -4.0,
+            |e| *e.names = Names::default(),
+        ];
+        for skip in skips {
+            let (mut e, _) = screen_on_map(108);
+            skip(&mut e);
+            update_gui(e.ptr(), 0.5);
+            assert_eq!(e.core.mlGuiCalls, 0);
+            assert_eq!(take(), [SCREEN]);
+        }
+    }
+
+    #[test]
+    fn gui_waits_for_its_rate_and_for_a_rendered_sub_mesh() {
+        let (mut e, _) = screen_on_map(109);
+        e.core.mbGuiDirty = false;
+        e.core.mfGuiFPS = 2.0;
+        update_gui(e.ptr(), 0.25);
+        assert_eq!(e.core.mlGuiCalls, 0);
+        update_gui(e.ptr(), 0.25);
+        assert_eq!(e.core.mlGuiCalls, 1);
+        e.has_sub_mesh = true;
+        update_gui(e.ptr(), 0.5);
+        assert_eq!(e.core.mlGuiCalls, 1);
+        e.sub_mesh_rendered = true;
+        update_gui(e.ptr(), 0.5);
+        assert_eq!(e.core.mlGuiCalls, 2);
+        take();
+    }
+
+    #[test]
+    fn gui_without_a_map_still_runs_an_empty_frame() {
+        let (mut e, im) = screen_on_map(0);
+        update_gui(e.ptr(), 0.5);
+        assert_eq!((e.core.mlGuiCalls, im.first_run), (1, false));
+        assert_eq!(take(), [SCREEN]);
+    }
 
     fn slide(sub: usize, max: f32, easing: &[u8]) -> TrackDef {
         let mut base = IDENTITY;
