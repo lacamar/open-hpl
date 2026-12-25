@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.69
+Version:        1.4.70
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.70-1
+- iResourceBase ctor, IncUserCount, SetFullPath and LogDestroyed are in Rust
+- the virtual dtor is inline with offset asserts
+- ResourceBase.cpp and the ohpl_resmeta_init and ohpl_resmeta_inc_user seams are gone. Lint and tests 
+- all other gate checks pass
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.69-1
 - EN2-d: iLuxEnemy CreateAttackShape..SaveToSaveData ported to rust/src/luxenemy (save.rs, life ops)
 - C++ bodies, header declarations and 22 C-ABI seams removed
