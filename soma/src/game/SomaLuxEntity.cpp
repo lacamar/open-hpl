@@ -509,7 +509,27 @@ static const OhplSeHost gSeHost = {
 	},
 	+[](void *c) { cSomaLuxMap *m = ((cSomaLuxEntity *)c)->mpMap; return (size_t)(m ? m : cSomaLuxMap::GetCurrent()); },
 	+[](void *c, bool i) { return (const void *)(i ? &((cSomaLuxEntity *)c)->mInstanceVars : &((cSomaLuxEntity *)c)->mVars); },
-	+[](void *c) { ((cSomaLuxEntity *)c)->DoBreak(); },
+	+[](void *c, size_t *n) {
+		auto &v = ((cSomaLuxEntity *)c)->mvBodies;
+		*n = v.size();
+		return (void *const *)v.data();
+	},
+	+[](void *c) {
+		for (iPhysicsJoint *j : ((cSomaLuxEntity *)c)->Joints())
+			j->Break();
+		((cSomaLuxEntity *)c)->mvJoints.clear();
+	},
+	+[](void *c) { return (size_t)static_cast<iPhysicsBodyCallback *>(&((cSomaLuxEntity *)c)->mBreakCallback); },
+	+[](size_t m, OhplSeText n, OhplSeText f, const cMatrixf *x, const cVector3f *s) { return (void *)((cSomaLuxMap *)m)->CreateEntity(n.Str(), f.Str(), *x, *s); },
+	+[](size_t m, void *c) { ((cSomaLuxMap *)m)->DestroyEntity((cSomaLuxEntity *)c); },
+	+[](size_t m, OhplSeText n, OhplSeText f, const cMatrixf *x) {
+		if (cSoundEntity *p = ((cSomaLuxMap *)m)->GetWorld()->CreateSoundEntity(n.Str(), f.Str(), true))
+			p->SetPosition(x->GetTranslation());
+	},
+	+[](size_t m, OhplSeText n, OhplSeText f, const cMatrixf *x) {
+		if (cParticleSystem *p = ((cSomaLuxMap *)m)->GetWorld()->CreateParticleSystem(n.Str(), f.Str(), 1))
+			p->SetMatrix(*x);
+	},
 	+[](void (*f)(void *)) { gpSeBreak = f; },
 	+[](void *c) { return ((cSomaLuxEntity *)c)->mpNames; },
 	+[](void *c) { ((cSomaLuxEntity *)c)->UpdateGuiScreen(); },
@@ -983,55 +1003,6 @@ bool cSomaLuxEntity::CollidesWithPlayer()
 	cSomaLuxMap *pMap = mpMap ? mpMap : cSomaLuxMap::GetCurrent();
 	cSomaLuxEntity *pPlayer = pMap ? pMap->GetEntity("Player") : NULL;
 	return pPlayer && mpCore->mbActive && SomaEntitiesCollide(this, pPlayer);
-}
-
-// cLuxProp_Object::BeforePropDestruction
-void cSomaLuxEntity::DoBreak()
-{
-	cSomaLuxMap *pMap = mpMap ? mpMap : cSomaLuxMap::GetCurrent();
-	for (iPhysicsBody *pBody : mvBodies)
-		pBody->RemoveBodyCallback(&mBreakCallback);
-	if (mvBodies.empty() == false)
-	{
-		cWorld *pWorld = pMap->GetWorld();
-		iPhysicsBody *pBase = mvBodies[0];
-		tString sAlign = mVars.GetVarString("BreakEntityAlignBody", "");
-		for (iPhysicsBody *pBody : mvBodies)
-			if (sAlign != "" && pBody->GetName() == GetName() + "_" + sAlign)
-				pBase = pBody;
-		cMatrixf mtxCenter = pBase->GetLocalMatrix();
-		float fImpulse = mVars.GetVarFloat("BreakImpulse", 3);
-		if (mVars.GetVarBool("BreakDestroyJoints", false))
-		{
-			for (iPhysicsJoint *pJoint : Joints())
-				pJoint->Break();
-			mvJoints.clear();
-		}
-		else if (mVars.GetVarString("BreakEntity", "") != "")
-		{
-			cVector3f vVel = pBase->GetLinearVelocity();
-			cSomaLuxEntity *pNew = pMap->CreateEntity(GetName() + "_broken", mVars.GetVarString("BreakEntity", ""), mtxCenter, mpCore->mvScale);
-			if (pNew)
-				for (iPhysicsBody *pBody : pNew->mvBodies)
-				{
-					cVector3f vCenter = cMath::MatrixMul(pBody->GetLocalMatrix(), pBody->GetMassCentre());
-					pBody->AddImpulse(cMath::Vector3Normalize(vCenter - mtxCenter.GetTranslation()) * fImpulse + vVel);
-				}
-		}
-		tString sSound = mVars.GetVarString("BreakSound", "");
-		if (sSound != "")
-			if (cSoundEntity *pSound = pWorld->CreateSoundEntity(GetName() + "_BreakSound", sSound, true))
-				pSound->SetPosition(mtxCenter.GetTranslation());
-		tString sPS = mVars.GetVarString("BreakParticleSystem", "");
-		if (sPS != "")
-			if (cParticleSystem *pPS = pWorld->CreateParticleSystem(GetName() + "_BreakPS", sPS, 1))
-				pPS->SetMatrix(mtxCenter);
-	}
-	tString sCallback = mInstanceVars.GetVarString("OnBreakCallbackFunc", "");
-	tString sArgName3 = GetName();
-	if (sCallback != "" && pMap->GetScript())
-		cSomaScriptRuntime::Get()->Call(pMap->GetScript(), "void " + sCallback + "(const tString &in)", [&](asIScriptContext *c) { c->SetArgObject(0, &sArgName3); });
-	pMap->DestroyEntity(this);
 }
 
 void cSomaLuxEntity::AddBodyCallback()

@@ -10,9 +10,9 @@ const NAME_OFFSET: usize = 16;
 #[cfg(not(test))]
 mod nt {
     use crate::backend::newton::body as nb;
-    use crate::physics::shell::BodyState;
+    use crate::physics::shell::{self, BodyState};
     use crate::physics::{cxx_body, cxx_newton};
-    use crate::types::Vector3f;
+    use crate::types::{Matrixf, Vector3f};
 
     pub fn velocity(s: &BodyState) -> Vector3f {
         let mut v = Vector3f::default();
@@ -41,12 +41,20 @@ mod nt {
     pub fn enable(s: &mut BodyState) {
         cxx_body::enable(s);
     }
+
+    pub fn add_impulse(s: &BodyState, impulse: Vector3f, world: &Matrixf) {
+        unsafe { nb::ohpl_ntb_add_impulse(s.rust, &impulse, world) };
+    }
+
+    pub fn remove_callback(s: &BodyState, callback: usize) {
+        shell::body_remove_callback(s.shell, callback);
+    }
 }
 
 #[cfg(test)]
 pub(crate) mod nt {
     use crate::physics::shell::BodyState;
-    use crate::types::Vector3f;
+    use crate::types::{Matrixf, Vector3f};
     use std::cell::RefCell;
 
     thread_local! {
@@ -83,6 +91,14 @@ pub(crate) mod nt {
 
     pub fn enable(_: &mut BodyState) {
         log("enable".to_string());
+    }
+
+    pub fn add_impulse(_: &BodyState, i: Vector3f, _: &Matrixf) {
+        log(format!("impulse {} {} {}", i.x, i.y, i.z));
+    }
+
+    pub fn remove_callback(_: &BodyState, callback: usize) {
+        log(format!("remove callback {callback}"));
     }
 }
 
@@ -176,6 +192,14 @@ impl Body {
 
     pub fn set_angular_velocity(self, v: Vector3f) {
         nt::set_omega(self.state(), v);
+    }
+
+    pub fn add_impulse(self, v: Vector3f) {
+        nt::add_impulse(self.state(), v, &self.ent.world_matrix());
+    }
+
+    pub fn remove_callback(self, callback: usize) {
+        nt::remove_callback(self.state(), callback);
     }
 
     pub fn mass_centre(self) -> Vector3f {

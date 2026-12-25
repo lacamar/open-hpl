@@ -238,7 +238,6 @@ public:
 	std::vector<cColor> mvEffectDefaults;
 	bool CollidesWithPlayer();
 
-	void DoBreak();
 	void AddBodyCallback();
 	void OnPhysicsCollision(iPhysicsBody *apBody, iPhysicsBody *apCollideBody, const cPhysicsContactData &aData);
 	class cBreakBodyCallback : public iPhysicsBodyCallback

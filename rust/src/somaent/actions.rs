@@ -3,10 +3,13 @@ use super::logic::{self, GuiGate};
 use super::names::Names;
 use super::natives::{core_at, ent_at, host};
 use super::procanim;
+use crate::engine_api::body::Body;
 use crate::engine_api::ent::Ent;
+use crate::math::{fma, normalized, sub3, translation, v3};
 use crate::resources::vars::{Vars, vars};
 use crate::somalux::s5c_game::ohpl_s5c_game_interact_distance;
 use crate::somaui::ffi_s8d as imgui;
+use crate::types::{Matrixf, Vector3f};
 use std::ffi::c_void;
 use std::sync::{Mutex, PoisonError};
 
@@ -91,9 +94,13 @@ fn call_on_gui(ent: *mut c_void, func: &[u8], step: f32) {
     if map == 0 {
         return;
     }
-    let decl = [b"void ", func, b"(const tString&in, float)"].concat();
     let name = names_of(ent).name().to_vec();
     let args = [Arg::string(&name), Arg::float(step)];
+    map_call(map, func, b"(const tString&in, float)", &args);
+}
+
+fn map_call(map: usize, func: &[u8], params: &[u8], args: &[Arg]) {
+    let decl = [b"void ", func, params].concat();
     unsafe { (host().call_map)(map, Text::new(&decl), args.as_ptr(), args.len()) };
 }
 
@@ -199,8 +206,95 @@ fn take_breaks(map: usize) -> Vec<usize> {
 
 pub(crate) fn flush_breaks(map: usize) {
     for ent in take_breaks(map) {
-        unsafe { (host().do_break)(ent as *mut c_void) };
+        do_break(ent as *mut c_void);
     }
+}
+
+fn bodies(ent: *mut c_void) -> Vec<Body> {
+    let mut n = 0;
+    unsafe {
+        let p = (host().bodies)(ent, &mut n);
+        crate::string_ffi::units(p, n)
+            .iter()
+            .map(|&b| Body::from_entity(b))
+            .collect()
+    }
+}
+
+fn text<'a>(v: &'a Vars, name: &[u8]) -> &'a [u8] {
+    v.get(name).unwrap_or_default()
+}
+
+fn break_impulse(centre: Vector3f, from: Vector3f, impulse: f32, vel: Vector3f) -> Vector3f {
+    let d = normalized(sub3(centre, from));
+    v3(
+        fma(d.x, impulse, vel.x),
+        fma(d.y, impulse, vel.y),
+        fma(d.z, impulse, vel.z),
+    )
+}
+
+fn replace_with_broken(map: usize, ent: *mut c_void, file: &[u8], vel: Vector3f, m: &Matrixf) {
+    let impulse = vars_of(ent, false).get_float(b"BreakImpulse", 3.0);
+    let name = [names_of(ent).name(), b"_broken"].concat();
+    let scale = core_at(ent).mvScale;
+    let new = unsafe { (host().create_entity)(map, Text::new(&name), Text::new(file), m, &scale) };
+    if new.is_null() {
+        return;
+    }
+    for b in bodies(new) {
+        let centre = b.centre_of_mass_local();
+        b.add_impulse(break_impulse(centre, translation(m), impulse, vel));
+    }
+}
+
+fn break_bodies(map: usize, ent: *mut c_void, first: Body, all: &[Body]) {
+    let v = vars_of(ent, false);
+    let align = text(v, b"BreakEntityAlignBody");
+    let aligned = [names_of(ent).name(), b"_", align].concat();
+    let base = all
+        .iter()
+        .rfind(|b| !align.is_empty() && b.name() == aligned)
+        .copied()
+        .unwrap_or(first);
+    let centre = base.local_matrix();
+    let file = text(v, b"BreakEntity");
+    if v.get_bool(b"BreakDestroyJoints", false) {
+        unsafe { (host().break_joints)(ent) };
+    } else if !file.is_empty() {
+        replace_with_broken(map, ent, file, base.linear_velocity(), &centre);
+    }
+    let sound = text(v, b"BreakSound");
+    if !sound.is_empty() {
+        let name = [names_of(ent).name(), b"_BreakSound"].concat();
+        unsafe { (host().play_sound)(map, Text::new(&name), Text::new(sound), &centre) };
+    }
+    let particles = text(v, b"BreakParticleSystem");
+    if !particles.is_empty() {
+        let name = [names_of(ent).name(), b"_BreakPS"].concat();
+        unsafe { (host().play_particles)(map, Text::new(&name), Text::new(particles), &centre) };
+    }
+}
+
+fn do_break(ent: *mut c_void) {
+    let map = unsafe { (host().map_or_current)(ent) };
+    if map == 0 {
+        return;
+    }
+    let all = bodies(ent);
+    let callback = unsafe { (host().break_callback)(ent) };
+    for b in &all {
+        b.remove_callback(callback);
+    }
+    if let Some(&first) = all.first() {
+        break_bodies(map, ent, first, &all);
+    }
+    let func = text(vars_of(ent, true), b"OnBreakCallbackFunc");
+    if !func.is_empty() {
+        let name = names_of(ent).name().to_vec();
+        map_call(map, func, b"(const tString &in)", &[Arg::string(&name)]);
+    }
+    unsafe { (host().destroy_entity)(map, ent) };
 }
 
 pub(crate) fn forget_map(map: usize) {
@@ -210,10 +304,11 @@ pub(crate) fn forget_map(map: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine_api::body::nt;
     use crate::engine_api::tests::fake_body;
-    use crate::math::{IDENTITY, v3};
+    use crate::math::IDENTITY;
     use crate::somaent::driver::tests::take;
-    use crate::somaent::fake::FakeEnt;
+    use crate::somaent::fake::{FakeEnt, spawn_next};
     use crate::somaent::names::ohpl_se_names_set;
     use crate::somaent::procanim::{TrackDef, ohpl_se_proc_add};
     use crate::somaui::s8d::ImGui;
@@ -395,7 +490,7 @@ mod tests {
         assert!(take().is_empty());
         flush_breaks(101);
         flush_breaks(101);
-        assert_eq!(take(), ["break 101"]);
+        assert_eq!(take(), ["destroy 101 "]);
     }
 
     #[test]
@@ -432,5 +527,83 @@ mod tests {
         crate::somalux::s9_map::ohpl_s9_map_free(105);
         flush_breaks(105);
         assert!(take().is_empty());
+    }
+
+    fn breakable(name: &str, map: usize, vars: &[(&str, &str)]) -> FakeEnt {
+        let mut e = FakeEnt::on_map(map);
+        e.names.set_name(name.as_bytes());
+        for (k, v) in vars {
+            e.vars.set(k.as_bytes(), v.as_bytes());
+        }
+        nt::take();
+        e
+    }
+
+    fn body_at(name: &str, x: f32, y: f32) -> usize {
+        let b = fake_body(name);
+        unsafe { Body::from_entity(b) }.set_position(v3(x, y, 0.0));
+        b
+    }
+
+    #[test]
+    fn break_spawns_the_broken_entity_at_the_aligned_body() {
+        let vars = [
+            ("BreakEntityAlignBody", "b"),
+            ("BreakEntity", "vase_broken.ent"),
+            ("BreakImpulse", "2"),
+            ("BreakSound", "smash"),
+            ("BreakParticleSystem", "dust"),
+        ];
+        let mut e = breakable("vase", 110, &vars);
+        e.core.mvScale = v3(1.5, 1.5, 1.5);
+        e.bodies = vec![fake_body("vase_a"), body_at("vase_b", 0.0, 7.0)];
+        e.instance.set(b"OnBreakCallbackFunc", b"OnVase");
+        let mut pieces = FakeEnt::on_map(110);
+        pieces.bodies = vec![body_at("piece", 3.0, 7.0)];
+        spawn_next(&mut pieces);
+        break_entity(e.ptr());
+        flush_breaks(110);
+        let want = [
+            "create 110 vase_broken vase_broken.ent at 7 scale 1.5",
+            "sound 110 vase_BreakSound smash at 7",
+            "particles 110 vase_BreakPS dust at 7",
+            "map 110 void OnVase(const tString &in) 'vase' in None",
+            "destroy 110 vase",
+        ];
+        assert_eq!(take(), want);
+        let removed = "remove callback 77";
+        assert_eq!(nt::take(), [removed, removed, "impulse 2 0 0"]);
+    }
+
+    #[test]
+    fn break_without_a_matching_align_body_uses_the_first_body() {
+        let vars = [("BreakEntityAlignBody", "x"), ("BreakSound", "smash")];
+        let mut e = breakable("vase", 111, &vars);
+        e.bodies = vec![body_at("vase_a", 0.0, 4.0), body_at("vase_b", 0.0, 7.0)];
+        break_entity(e.ptr());
+        flush_breaks(111);
+        let sound = "sound 111 vase_BreakSound smash at 4";
+        assert_eq!(take(), [sound, "destroy 111 vase"]);
+    }
+
+    #[test]
+    fn joint_break_replaces_the_broken_entity() {
+        let vars = [("BreakDestroyJoints", "true"), ("BreakEntity", "x.ent")];
+        let mut e = breakable("chain", 112, &vars);
+        e.bodies = vec![fake_body("chain_a")];
+        break_entity(e.ptr());
+        flush_breaks(112);
+        assert_eq!(take(), ["break joints", "destroy 112 chain"]);
+    }
+
+    #[test]
+    fn broken_pieces_fly_outwards_on_top_of_the_velocity() {
+        let got = break_impulse(
+            v3(1.0, 5.0, 0.0),
+            v3(1.0, 1.0, 0.0),
+            3.0,
+            v3(0.5, 1.0, -2.0),
+        );
+        assert_eq!(got, v3(0.5, 4.0, -2.0));
     }
 }

@@ -6,10 +6,20 @@ use super::natives::install;
 use crate::resources::vars::Vars;
 use crate::somaui::ffi_s8d::ohpl_s8d_current;
 use crate::somaui::s8d::ImGui;
+use crate::types::{Matrixf, Vector3f};
+use std::cell::Cell;
 use std::ffi::c_void;
 use std::mem::offset_of;
 
 type P = *mut c_void;
+
+thread_local! {
+    static SPAWNED: Cell<P> = const { Cell::new(std::ptr::null_mut()) };
+}
+
+pub fn spawn_next(e: &mut FakeEnt) {
+    SPAWNED.set(e.ptr());
+}
 
 #[repr(C)]
 #[derive(Default)]
@@ -20,6 +30,7 @@ pub struct FakeEnt {
     pub vars: Box<Vars>,
     pub instance: Box<Vars>,
     pub names: Box<Names>,
+    pub bodies: Vec<usize>,
     pub imgui: usize,
     pub has_sub_mesh: bool,
     pub sub_mesh_rendered: bool,
@@ -110,8 +121,51 @@ pub unsafe extern "C" fn vars(e: P, instance: bool) -> *const u8 {
     }
 }
 
-pub unsafe extern "C" fn do_break(e: P) {
-    log(format!("break {}", unsafe { map_or_current(e) }));
+pub unsafe extern "C" fn bodies(e: P, n: *mut usize) -> *const usize {
+    unsafe {
+        let b = &(*e.cast::<FakeEnt>()).bodies;
+        *n = b.len();
+        b.as_ptr()
+    }
+}
+
+pub unsafe extern "C" fn break_joints(_: P) {
+    log("break joints".into());
+}
+
+pub unsafe extern "C" fn break_callback(_: P) -> usize {
+    77
+}
+
+pub unsafe extern "C" fn create_entity(
+    map: usize,
+    name: Text,
+    file: Text,
+    m: *const Matrixf,
+    scale: *const Vector3f,
+) -> P {
+    let (y, scale) = unsafe { ((*m).m[1][3], (*scale).x) };
+    let (name, file) = (show(name), show(file));
+    log(format!("create {map} {name} {file} at {y} scale {scale}"));
+    SPAWNED.replace(std::ptr::null_mut())
+}
+
+pub unsafe extern "C" fn destroy_entity(map: usize, e: P) {
+    let name = String::from_utf8_lossy(unsafe { (*names(e)).name() }).into_owned();
+    log(format!("destroy {map} {name}"));
+}
+
+fn log_effect(kind: &str, map: usize, name: Text, file: Text, m: *const Matrixf) {
+    let y = unsafe { (*m).m[1][3] };
+    log(format!("{kind} {map} {} {} at {y}", show(name), show(file)));
+}
+
+pub unsafe extern "C" fn play_sound(map: usize, name: Text, file: Text, m: *const Matrixf) {
+    log_effect("sound", map, name, file, m);
+}
+
+pub unsafe extern "C" fn play_particles(map: usize, name: Text, file: Text, m: *const Matrixf) {
+    log_effect("particles", map, name, file, m);
 }
 
 pub unsafe extern "C" fn set_break(_: unsafe extern "C" fn(P)) {}

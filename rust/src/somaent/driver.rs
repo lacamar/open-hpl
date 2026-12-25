@@ -115,7 +115,14 @@ pub struct Host {
     pub call_map: unsafe extern "C" fn(usize, Text, *const Arg, usize),
     pub map_or_current: unsafe extern "C" fn(*mut c_void) -> usize,
     pub vars: unsafe extern "C" fn(*mut c_void, bool) -> *const u8,
-    pub do_break: unsafe extern "C" fn(*mut c_void),
+    pub bodies: unsafe extern "C" fn(*mut c_void, *mut usize) -> *const usize,
+    pub break_joints: unsafe extern "C" fn(*mut c_void),
+    pub break_callback: unsafe extern "C" fn(*mut c_void) -> usize,
+    pub create_entity:
+        unsafe extern "C" fn(usize, Text, Text, *const Matrixf, *const Vector3f) -> *mut c_void,
+    pub destroy_entity: unsafe extern "C" fn(usize, *mut c_void),
+    pub play_sound: unsafe extern "C" fn(usize, Text, Text, *const Matrixf),
+    pub play_particles: unsafe extern "C" fn(usize, Text, Text, *const Matrixf),
     pub set_break: unsafe extern "C" fn(unsafe extern "C" fn(*mut c_void)),
     pub names: unsafe extern "C" fn(*mut c_void) -> *mut Names,
     pub update_gui_screen: unsafe extern "C" fn(*mut c_void),
@@ -324,8 +331,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::math::IDENTITY;
     use crate::somaent::fake::{
-        call_entity, call_map, do_break, gui, map_or_current, names, set_break, update_gui_screen,
-        vars,
+        bodies, break_callback, break_joints, call_entity, call_map, create_entity, destroy_entity,
+        gui, map_or_current, names, play_particles, play_sound, set_break, update_gui_screen, vars,
     };
     use std::cell::RefCell;
 
@@ -408,7 +415,13 @@ pub(crate) mod tests {
         call_map,
         map_or_current,
         vars,
-        do_break,
+        bodies,
+        break_joints,
+        break_callback,
+        create_entity,
+        destroy_entity,
+        play_sound,
+        play_particles,
         set_break,
         names,
         update_gui_screen,

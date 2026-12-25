@@ -183,7 +183,13 @@ struct OhplSeHost
 	void (*call_map)(size_t map, OhplSeText decl, const OhplSeArg *, size_t);
 	size_t (*map_or_current)(void *);
 	const void *(*vars)(void *, bool instance);
-	void (*do_break)(void *);
+	void *const *(*bodies)(void *, size_t *);
+	void (*break_joints)(void *);
+	size_t (*break_callback)(void *);
+	void *(*create_entity)(size_t map, OhplSeText name, OhplSeText file, const cMatrixf *, const cVector3f *scale);
+	void (*destroy_entity)(size_t map, void *);
+	void (*play_sound)(size_t map, OhplSeText name, OhplSeText file, const cMatrixf *);
+	void (*play_particles)(size_t map, OhplSeText name, OhplSeText file, const cMatrixf *);
 	void (*set_break)(void (*)(void *));
 	struct OhplSeNames *(*names)(void *);
 	void (*update_gui_screen)(void *);
