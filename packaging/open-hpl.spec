@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.71
+Version:        1.4.72
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,13 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.72-1
+- UpdateGui ported to Rust (somaent/actions.rs update_gui), called directly from map_loop.rs
+- UpdateGuiScreen stays C++ behind a host op
+- ohpl_gs1_gui_fade_step, ohpl_gs1_gui_gate and kOhplS9Ent_GUI removed
+- 5 new behaviour tests
+- 233+/101- lines
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.71-1
 - Procedural animation state, play and update moved to Rust
 - map_loop calls the update directly
