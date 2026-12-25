@@ -3,6 +3,7 @@
 //! them in place through short-lived accesses (a host call may alias them).
 
 use super::host::{Cmd, Host, Io};
+use super::loader::AeCfg;
 use super::machine::{Queue, StatePtrs, send_message};
 use super::mover::MoverState;
 use super::pathfinder::PfWin;
@@ -79,6 +80,7 @@ pub struct Ctx {
     pub idle_extra_time_min: P<f32>,
     pub idle_extra_time_max: P<f32>,
     pub idle_extra_num: P<i32>,
+    pub cfg: P<AeCfg>,
 }
 
 pub fn g<T: Copy>(p: P<T>) -> T {

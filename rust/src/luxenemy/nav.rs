@@ -31,8 +31,6 @@ pub const OP_NC_ITER: u32 = 114;
 pub const OP_NODE_USED_AS_GOAL: u32 = 115;
 pub const OP_NC_FREE_PATH_AT: u32 = 116;
 pub const OP_NC_NODE_COUNT: u32 = 117;
-pub const OP_WATER_STEP_CHECK: u32 = 118;
-pub const OP_WATER_STEP_FX: u32 = 119;
 pub const OP_NC_NODE_AT: u32 = 120;
 pub const OP_NODE_EDGE_NUM: u32 = 121;
 pub const OP_NODE_EDGE_NODE: u32 = 122;
@@ -262,13 +260,6 @@ unsafe fn move_to(nav: *mut Nav, inner: Inner, pos: Vector3f) -> i32 {
         });
         (*nav).path = fetch(inner, io.i[2]);
         ok
-    }
-}
-
-/// Water splash on animation step events, as `cLuxEnemyMover::UpdateStepEffects` did.
-pub fn step_effects(h: &mut dyn Host) {
-    if h.call(OP_WATER_STEP_CHECK, &mut Io::default()) != 0 {
-        h.call(OP_WATER_STEP_FX, &mut Io::default());
     }
 }
 

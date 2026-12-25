@@ -289,6 +289,7 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 	mGa3Ctx.curPatrol = &mlCurrentPatrolNode;
 	mGa3Ctx.isSeenByPlayer = &mbIsSeenByPlayer;
 	mGa3Ctx.autoRemoveAtPathEnd = &mbAutoRemoveAtPathEnd;
+	mGa3Ctx.cfg = &mCfg;
 	OhplA4Io io = {};
 	io.p[0] = &mGa3Ctx;
 	io.i[0] = aEnemyType;
@@ -699,8 +700,6 @@ float iLuxEnemy::DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY)
 	if(mbDisabled) return afStartY;
 
 	OhplGa3Host host = Ga3Host();
-	OhplGa3MoverParams params;
-	Ga3MoverParams(params);
 	float fTowardAmount = 0;
 	Life(kOhplAeLife_PlayerTowardAmount, {{&fTowardAmount}});
 
@@ -721,7 +720,7 @@ float iLuxEnemy::DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY)
 
 	apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), 
 		_W("  DistToPlayer: %f PlayerDirAmount: %f CurrentPatrolNode: %d MoverSpeedMul: %f"), GetPlayerDistance(), fTowardAmount,
-						mlCurrentPatrolNode, ohpl_ga3_mover_speed_mul(mNav, &params, &host));
+						mlCurrentPatrolNode, ohpl_ga3_mover_speed_mul(&mGa3Ctx, &host));
 	afStartY += 14;
 
 	//apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), 
@@ -873,11 +872,16 @@ iLuxEntity* iLuxEnemy_SaveData::CreateEntity(cLuxMap *apMap)
 
 //-----------------------------------------------------------------------
 
+void iLuxEnemy::SaveOp(uint32_t alOp, iLuxEntity_SaveData *apData)
+{
+	OhplAeSave save = {static_cast<iLuxEnemy_SaveData*>(apData), msFileName.c_str(), &m_mtxOnLoadTransform.m[0][0], &mvOnLoadScale.x, &mbDisableTriggers, &mbDeaf};
+	Life(alOp, {{&save}});
+}
+
 void iLuxEnemy::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 {
 	super_class::SaveToSaveData(apSaveData);
-	OhplAeSave save = {static_cast<iLuxEnemy_SaveData*>(apSaveData), msFileName.c_str(), &m_mtxOnLoadTransform.m[0][0], &mvOnLoadScale.x, mbDisableTriggers, mbDeaf};
-	Life(kOhplAeLife_Save, {{&save}});
+	SaveOp(kOhplAeLife_Save, apSaveData);
 }
 
 //-----------------------------------------------------------------------
@@ -887,166 +891,8 @@ void OhplA4bOnLoad();
 void iLuxEnemy::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 {
 	OhplA4bOnLoad();
-	///////////////////////
-	// Init
 	super_class::LoadFromSaveData(apSaveData);
-	iLuxEnemy_SaveData *pData = static_cast<iLuxEnemy_SaveData*>(apSaveData);
-
-	cWorld *pWorld = GetMap()->GetWorld();
-	iPhysicsWorld *pPhysicsWorld = pWorld->GetPhysicsWorld();
-
-	///////////////////////
-	//Properties
-	kCopyFromVar(pData, m_mtxOnLoadTransform);
-	kCopyFromVar(pData, mvOnLoadScale);
-
-	kCopyFromVar(pData, mbDisabled);
-	kCopyFromVar(pData, mbDisableTriggers);
-	kCopyFromVar(pData, mbBlind);
-	kCopyFromVar(pData, mbDeaf);
-
-	kCopyFromVar(pData, mfHealth);
-	kCopyFromVar(pData, mbCausesSanityDecrease);
-
-	(mA4.hallucination = pData->mbHallucination);
-
-	
-	mCurrentState = (eLuxEnemyState)pData->mlCurrentState;
-	mNextState = (eLuxEnemyState)pData->mlNextState;
-	mPreviousState = (eLuxEnemyState)pData->mlPreviousState;
-
-	ChangeSoundState((eLuxEnemySoundState)pData->mlSoundState);
-
-	kCopyFromVar(pData, mfLookForPlayerCount);
-	kCopyFromVar(pData, mlPlayerInLOSCount);
-	kCopyFromVar(pData, mbCanSeePlayer);
-	kCopyFromVar(pData, mbPlayerDetected);
-	kCopyFromVar(pData, mbPlayerInRange);
-
-	kCopyFromVar(pData, mfCheckAtDoorCount);
-	kCopyFromVar(pData, mbStuckAtDoor);
-	kCopyFromVar(pData, mlStuckDoorID);
-
-	kCopyFromVar(pData, mfForwardSpeed);
-	kCopyFromVar(pData, mfBackwardSpeed);
-	kCopyFromVar(pData, mfForwardAcc);
-	kCopyFromVar(pData, mfForwardDeacc);
-
-	(mA4.glowAlpha = pData->mfDarknessGlowAlpha);
-	(mA4.glowGoal = pData->mfDarknessGlowAlphaGoal);
-
-	kCopyFromVar(pData, mlAttackHitCounter);
-
-	kCopyFromVar(pData,mfFOVMul);
-
-	(mA4.animSpeedDependant = pData->mbAnimationIsSpeedDependant);
-	(mA4.animSpeedMul = pData->mfAnimationSpeedMul);
-	(mA4.useMoveAnimWhenOver = pData->mbUseMoveAnimWhenCurrentIsOver);
-
-	kCopyFromVar(pData, mvStartPosition);
-
-	kCopyFromVar(pData, mvLastKnownPlayerPos);
-	kCopyFromVar(pData, mfLastPlayerPosCount);
-
-	kCopyFromVar(pData, mvTempPos);
-	kCopyFromVar(pData, mfTempVal);
-	kCopyFromVar(pData, mlTempVal);
-	kCopyFromVar(pData, mfDamageCount);
-
-	kCopyFromVar(pData, mlCurrentPatrolNode);
-
-	///////////////////////
-	//Current animation
-	if(pData->msCurrentAnimName != "")
-	{
-		mA4.curAnim = mpMeshEntity->GetAnimationStateFromName(pData->msCurrentAnimName);
-	}
-	else
-	{
-		mA4.curAnim = NULL;
-	}
-	
-	///////////////////////
-	//Mesh Entity
-	if(mpMeshEntity)
-	{
-		pData->mMeshEntity.ToMeshEntity(mpMeshEntity);
-	}
-
-	///////////////////////
-	//Lights
-	for(size_t i=0; i<mvLights.size(); ++i)
-	{
-		pData->mvLights[i].ToLight(mvLights[i]);
-	}
-	
-	///////////////////////
-	//Particle Systems
-	int lCount=0;
-	for(std::vector<cParticleSystem*>::iterator it = mvParticleSystems.begin(); it != mvParticleSystems.end();)
-	{
-		cParticleSystem *pPS = *it;
-
-		cEnginePS_SaveData *pSavePS = (cEnginePS_SaveData*)Life(kOhplAeLife_SavedPS, {{pData, (void*)pPS->GetName().c_str()}});
-		if(pSavePS)
-		{
-			pSavePS->ToPS(pPS);
-			++it;
-		}
-		else
-		{
-			//check if a null was previously saved
-			if(pData->mvPS.Size() == mvParticleSystems.size() && pData->mvPS[lCount].msType == "")
-			{
-				++it;
-			}
-			//a particle system has been removed.
-			else
-			{
-				pWorld->DestroyParticleSystem(pPS);
-				it = mvParticleSystems.erase(it);
-			}
-		}
-
-		++lCount;
-	}
-
-	///////////////////////
-	//Billboards
-	for(size_t i=0; i<mvBillboards.size(); ++i)
-	{
-		pData->mvBillboards[i].ToBillboard(mvBillboards[i]);
-	}
-
-	///////////////////////
-	//Messages
-	for(size_t i=0; i<pData->mvMessages.Size(); ++i)
-	{
-		OhplGa3Msg message;
-		memset(&message, 0, sizeof(message));
-		cLuxStateMessage_SaveData& savedMessage = pData->mvMessages[i];
-
-		message.count =			savedMessage.mfCount;
-		message.time =			savedMessage.mfTime;
-		message.customV[0] =	savedMessage.mvCustomValue.x;
-		message.customV[1] =	savedMessage.mvCustomValue.y;
-		message.customV[2] =	savedMessage.mvCustomValue.z;
-		message.state =			savedMessage.mlState;
-		message.ty =			savedMessage.mlType;
-
-		ohpl_ga3_queue_push_raw(mGa3Ctx.queue, &message);
-	}
-
-	///////////////////////
-	//Helpers
-	Life(kOhplAeLife_LoadNav, {{pData}});
-
-	///////////////////////
-	//Character body
-	if(mpCharBody)
-	{
-		pData->mCharBody.ToBody(mpCharBody);
-	}
+	SaveOp(kOhplAeLife_Load, apSaveData);
 }
 
 //-----------------------------------------------------------------------
@@ -1054,41 +900,8 @@ void iLuxEnemy::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 void iLuxEnemy::SetupSaveData(iLuxEntity_SaveData *apSaveData)
 {
 	super_class::SetupSaveData(apSaveData);
-	iLuxEnemy_SaveData *pData = static_cast<iLuxEnemy_SaveData*>(apSaveData);
-
-	cAINodeContainer *pNodeContainer =  GetNodeContainer();
-
-	///////////////////////
-	//Patrol nodes
-	if(pNodeContainer)
-	{
-		mvPatrolNodes.reserve(pData->mvPatrolNodes.Size());
-		for(size_t i=0; i<pData->mvPatrolNodes.Size(); ++i)
-		{
-			cLuxEnemyPatrolNode patrolNode;
-
-			patrolNode.mpNode =pNodeContainer->GetNodeFromID(pData->mvPatrolNodes[i].mlNodeId);
-			if(patrolNode.mpNode==NULL)
-			{
-				Error("Could not find patrol node id: %d for '%s'!\n", pData->mvPatrolNodes[i].mlNodeId, GetName().c_str());
-				continue;
-			}
-
-			patrolNode.mfWaitTime = pData->mvPatrolNodes[i].mfWaitTime;
-			patrolNode.msAnimation = pData->mvPatrolNodes[i].msAnimation;
-			patrolNode.mbLoopAnimation = pData->mvPatrolNodes[i].mbLoopAnimation;
-
-			mvPatrolNodes.push_back(patrolNode);
-		}
-	}
-
-	///////////////////////
-	//Helpers
-	Life(kOhplAeLife_SetupNav, {{pData}});
+	Life(kOhplAeLife_SetupSave, {{static_cast<iLuxEnemy_SaveData*>(apSaveData)}});
 }
-
-//-----------------------------------------------------------------------
-
 
 //-----------------------------------------------------------------------
 
@@ -1097,103 +910,6 @@ void iLuxEnemy::SetupSaveData(iLuxEntity_SaveData *apSaveData)
 //////////////////////////////////////////////////////////////////////////
 
 //-----------------------------------------------------------------------
-
-bool iLuxEnemy::WaterStepCheck()
-{
-	if(IsInWater()==false || GetWaterSurfaceData()==NULL) return false;
-
-	cAnimationState *pAnim = GetCurrentAnimation();
-	if(pAnim==NULL) return false;
-
-	for(int i=0; i<pAnim->GetEventNum(); ++i)
-	{
-		cAnimationEvent *pEvent = pAnim->GetEvent(i);
-		if(pEvent->mType != eAnimationEventType_Step) continue;
-
-		if(	pEvent->mfTime >= pAnim->GetPreviousTimePosition() &&
-			pEvent->mfTime < pAnim->GetTimePosition())
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
-void iLuxEnemy::WaterStepFx()
-{
-	cSurfaceImpactData *pImpact = GetWaterSurfaceData()->GetImpactDataFromSpeed(3.0f);
-	cVector3f vEffectPos = mpCharBody->GetPosition();
-	vEffectPos.y = GetWaterSurfaceY()+0.01f;
-
-	cWorld *pWorld = GetMap()->GetWorld();
-
-	if(pImpact->GetPSName() != "")
-	{
-		cParticleSystem *pPS = pWorld->CreateParticleSystem("Splash", pImpact->GetPSName(),1);
-		if(pPS) pPS->SetPosition(vEffectPos);
-	}
-
-	if(pImpact->GetSoundName() != "")
-	{
-		cSoundEntity *pSound = pWorld->CreateSoundEntity("Splash",pImpact->GetSoundName(),true);
-		if(pSound) pSound->SetPosition(vEffectPos);
-	}
-}
-
-void iLuxEnemy::UpdateMoveAnimation()
-{
-	OhplGa3Host host = Ga3Host();
-	OhplGa3MoverParams params;
-	Ga3MoverParams(params);
-	ohpl_ga3_mover_update_move_animation(mNav, &params, &host);
-}
-
-OhplGa3Host iLuxEnemy::Ga3Host()
-{
-	OhplGa3Host host;
-	host.ctx = this;
-	host.call = &iLuxEnemy::Ga3Call;
-	host.nav = mNav;
-	return host;
-}
-
-void iLuxEnemy::Ga3MoverParams(OhplGa3MoverParams &aParams)
-{
-	aParams.turnMinBreakAngle = mfTurnMinBreakAngle;
-	aParams.turnBreakMul = mfTurnBreakMul;
-	aParams.turnSpeedMul = mfTurnSpeedMul;
-	aParams.turnMaxSpeed = mfTurnMaxSpeed;
-	aParams.moveSpeedAnimMul = mA4.moveSpeedAnimMul;
-	aParams.pose = mCurrentPose;
-	for(int i=0; i<2; ++i)
-	{
-		aParams.stoppedToWalk[i] = mfStoppedToWalkSpeed[i];
-		aParams.walkToStopped[i] = mfWalkToStoppedSpeed[i];
-		aParams.walkToRun[i] = mfWalkToRunSpeed[i];
-		aParams.runToWalk[i] = mfRunToWalkSpeed[i];
-	}
-}
-
-static void Ga3Put(float *apDest, const cVector3f &avV)
-{
-	apDest[0] = avV.x; apDest[1] = avV.y; apDest[2] = avV.z;
-}
-
-static void *Ga3Ptr(const OhplGa3Io *apIo, int alSlot)
-{
-	return (void*)(((uintptr_t)(uint32_t)apIo->i[alSlot + 1] << 32) | (uint32_t)apIo->i[alSlot]);
-}
-
-static void Ga3SetPtr(OhplGa3Io *apIo, int alSlot, const void *apPtr)
-{
-	apIo->i[alSlot] = (int)(uint32_t)(uintptr_t)apPtr;
-	apIo->i[alSlot + 1] = (int)(uint32_t)((uintptr_t)apPtr >> 32);
-}
-
-static cVector3f Ga3Get(const float *apSrc)
-{
-	return cVector3f(apSrc[0], apSrc[1], apSrc[2]);
-}
 
 int iLuxEnemy::Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 {
@@ -1205,15 +921,15 @@ int iLuxEnemy::Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 	switch(alOp)
 	{
 	case eOhplGa3Op_StepSize:		apIo->f[0] = gpBase->mpEngine->GetStepSize(); return 0;
-	case eOhplGa3Op_BodyPos:		Ga3Put(apIo->v[0], pBody->GetPosition()); return 0;
-	case eOhplGa3Op_BodyLastPos:	Ga3Put(apIo->v[0], pBody->GetLastPosition()); return 0;
-	case eOhplGa3Op_BodyFeet:		Ga3Put(apIo->v[0], pBody->GetFeetPosition()); return 0;
-	case eOhplGa3Op_BodySize:		Ga3Put(apIo->v[0], pBody->GetSize()); return 0;
-	case eOhplGa3Op_BodyForward:	Ga3Put(apIo->v[0], pBody->GetForward()); return 0;
+	case eOhplGa3Op_BodyPos:		apIo->v[0] = pBody->GetPosition(); return 0;
+	case eOhplGa3Op_BodyLastPos:	apIo->v[0] = pBody->GetLastPosition(); return 0;
+	case eOhplGa3Op_BodyFeet:		apIo->v[0] = pBody->GetFeetPosition(); return 0;
+	case eOhplGa3Op_BodySize:		apIo->v[0] = pBody->GetSize(); return 0;
+	case eOhplGa3Op_BodyForward:	apIo->v[0] = pBody->GetForward(); return 0;
 	case eOhplGa3Op_BodyYaw:		apIo->f[0] = pBody->GetYaw(); return 0;
 	case eOhplGa3Op_BodyMoveSpeedFwd:	apIo->f[0] = pBody->GetMoveSpeed(eCharDir_Forward); return 0;
 	case eOhplGa3Op_BodyMoveDelay:	apIo->f[0] = pBody->GetMoveDelay(); return 0;
-	case eOhplGa3Op_BodyVelocity:	Ga3Put(apIo->v[0], pBody->GetVelocity(apIo->f[0])); return 0;
+	case eOhplGa3Op_BodyVelocity:	apIo->v[0] = pBody->GetVelocity(apIo->f[0]); return 0;
 	case eOhplGa3Op_BodyMoveFwd:	pBody->Move(eCharDir_Forward, 1.0f); return 0;
 	case eOhplGa3Op_BodyAddYaw:		pBody->AddYaw(apIo->f[0]); return 0;
 	case eOhplGa3Op_BodySetSpeeds:
@@ -1249,10 +965,10 @@ int iLuxEnemy::Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 	case eOhplGa3Op_FadeOutAnim:	return pEnemy->FadeOutCurrentAnimImpl(apIo->f[0]) ? 1 : 0;
 
 	case eOhplGa3Op_PlayerDead:		return pPlayer->IsDead() ? 1 : 0;
-	case eOhplGa3Op_PlayerFeet:		Ga3Put(apIo->v[0], pPlayerBody->GetFeetPosition()); return 0;
-	case eOhplGa3Op_PlayerPos:		Ga3Put(apIo->v[0], pPlayerBody->GetPosition()); return 0;
-	case eOhplGa3Op_PlayerSize:		Ga3Put(apIo->v[0], pPlayerBody->GetSize()); return 0;
-	case eOhplGa3Op_PlayerCamPos:	Ga3Put(apIo->v[0], pPlayer->GetCamera()->GetPosition()); return 0;
+	case eOhplGa3Op_PlayerFeet:		apIo->v[0] = pPlayerBody->GetFeetPosition(); return 0;
+	case eOhplGa3Op_PlayerPos:		apIo->v[0] = pPlayerBody->GetPosition(); return 0;
+	case eOhplGa3Op_PlayerSize:		apIo->v[0] = pPlayerBody->GetSize(); return 0;
+	case eOhplGa3Op_PlayerCamPos:	apIo->v[0] = pPlayer->GetCamera()->GetPosition(); return 0;
 	case eOhplGa3Op_PlayerBvRadius:	apIo->f[0] = pPlayerBody->GetCurrentBody()->GetBoundingVolume()->GetRadius(); return 0;
 	case eOhplGa3Op_PlayerLantern:	return pPlayer->GetHelperLantern()->IsActive() ? 1 : 0;
 	case eOhplGa3Op_PlayerCrouch:
@@ -1264,7 +980,7 @@ int iLuxEnemy::Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 		return 0;
 	case eOhplGa3Op_PlayerLightLevel:	apIo->f[0] = pPlayer->GetHelperLightLevel()->GetNormalLightLevel(); return 0;
 	case eOhplGa3Op_PlayerAvgSpeed:		apIo->f[0] = pPlayer->GetAvgSpeed(); return 0;
-	case eOhplGa3Op_PlayerVelocity:		Ga3Put(apIo->v[0], pPlayerBody->GetVelocity(apIo->f[0])); return 0;
+	case eOhplGa3Op_PlayerVelocity:		apIo->v[0] = pPlayerBody->GetVelocity(apIo->f[0]); return 0;
 	case eOhplGa3Op_PlayerTerror:		apIo->f[0] = pPlayer->GetTerror(); return 0;
 	case eOhplGa3Op_PlayerSetTerror:	pPlayer->SetTerror(apIo->f[0]); return 0;
 	case eOhplGa3Op_PlayerAddTerrorEnemy:		pPlayer->AddTerrorEnemy(pEnemy); return 0;
@@ -1275,12 +991,12 @@ int iLuxEnemy::Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 		else			gpBase->mpMusicHandler->RemoveEnemy((eLuxEnemyMusic)apIo->i[1], pEnemy);
 		return 0;
 	case eOhplGa3Op_LosRay:
-		return gpBase->mpMapHelper->CheckLineOfSight(Ga3Get(apIo->v[0]), Ga3Get(apIo->v[1]), false) ? 1 : 0;
+		return gpBase->mpMapHelper->CheckLineOfSight(apIo->v[0], apIo->v[1], false) ? 1 : 0;
 	case eOhplGa3Op_EntityAttachPos:
 	{
 		iLuxEntity *pEnt = pEnemy->GetMap()->GetEntityByID(apIo->i[0]);
-		if(pEnt==NULL){ Ga3Put(apIo->v[0], cVector3f(0)); return 0;}
-		Ga3Put(apIo->v[0], pEnt->GetAttachEntity()->GetWorldPosition());
+		if(pEnt==NULL){ apIo->v[0] = cVector3f(0); return 0;}
+		apIo->v[0] = pEnt->GetAttachEntity()->GetWorldPosition();
 		return 0;
 	}
 	case eOhplGa3Op_DoorBroken:		return pEnemy->GetMap()->DoorIsBroken(apIo->i[0]) ? 1 : 0;
@@ -1307,50 +1023,48 @@ int iLuxEnemy::Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 	{
 		pEnemy->mvNavScratch.clear();
 		tAINodeList lstNodes;
-		bool bRet = static_cast<cAStarHandler*>(Ga3Ptr(apIo, 0))->GetPath(Ga3Get(apIo->v[0]), Ga3Get(apIo->v[1]), &lstNodes);
+		bool bRet = static_cast<cAStarHandler*>(apIo->p[0])->GetPath(apIo->v[0], apIo->v[1], &lstNodes);
 		pEnemy->mvNavScratch.assign(lstNodes.begin(), lstNodes.end());
 		apIo->i[2] = (int)pEnemy->mvNavScratch.size();
 		return bRet ? 1 : 0;
 	}
-	case eOhplGa3Op_ScratchAt:		Ga3SetPtr(apIo, 0, pEnemy->mvNavScratch[apIo->i[0]]); return 0;
-	case eOhplGa3Op_NodePos:		Ga3Put(apIo->v[0], static_cast<cAINode*>(Ga3Ptr(apIo, 0))->GetPosition()); return 0;
-	case eOhplGa3Op_NcAtCenter:		return static_cast<cAINodeContainer*>(Ga3Ptr(apIo, 0))->GetNodeIsAtCenter() ? 1 : 0;
-	case eOhplGa3Op_NcNodeCount:	return static_cast<cAINodeContainer*>(Ga3Ptr(apIo, 0))->GetNodeNum();
-	case eOhplGa3Op_NcNodeAt:		Ga3SetPtr(apIo, 0, static_cast<cAINodeContainer*>(Ga3Ptr(apIo, 0))->GetNode(apIo->i[2])); return 0;
-	case eOhplGa3Op_NcCollideY:		apIo->f[0] = static_cast<cAINodeContainer*>(Ga3Ptr(apIo, 0))->GetCollideSize().y; return 0;
-	case eOhplGa3Op_NodeEdgeNum:	return static_cast<cAINode*>(Ga3Ptr(apIo, 0))->GetEdgeNum();
-	case eOhplGa3Op_NodeEdgeNode:	Ga3SetPtr(apIo, 0, static_cast<cAINode*>(Ga3Ptr(apIo, 0))->GetEdge(apIo->i[2])->mpNode); return 0;
+	case eOhplGa3Op_ScratchAt:		apIo->p[0] = pEnemy->mvNavScratch[apIo->i[0]]; return 0;
+	case eOhplGa3Op_NodePos:		apIo->v[0] = static_cast<cAINode*>(apIo->p[0])->GetPosition(); return 0;
+	case eOhplGa3Op_NcAtCenter:		return static_cast<cAINodeContainer*>(apIo->p[0])->GetNodeIsAtCenter() ? 1 : 0;
+	case eOhplGa3Op_NcNodeCount:	return static_cast<cAINodeContainer*>(apIo->p[0])->GetNodeNum();
+	case eOhplGa3Op_NcNodeAt:		apIo->p[0] = static_cast<cAINodeContainer*>(apIo->p[0])->GetNode(apIo->i[2]); return 0;
+	case eOhplGa3Op_NcCollideY:		apIo->f[0] = static_cast<cAINodeContainer*>(apIo->p[0])->GetCollideSize().y; return 0;
+	case eOhplGa3Op_NodeEdgeNum:	return static_cast<cAINode*>(apIo->p[0])->GetEdgeNum();
+	case eOhplGa3Op_NodeEdgeNode:	apIo->p[0] = static_cast<cAINode*>(apIo->p[0])->GetEdge(apIo->i[2])->mpNode; return 0;
 	case eOhplGa3Op_NcIter:
 	{
 		pEnemy->mvNavScratch.clear();
-		cAINodeIterator it = static_cast<cAINodeContainer*>(Ga3Ptr(apIo, 0))->GetNodeIterator(Ga3Get(apIo->v[0]), apIo->f[0]);
+		cAINodeIterator it = static_cast<cAINodeContainer*>(apIo->p[0])->GetNodeIterator(apIo->v[0], apIo->f[0]);
 		while(it.HasNext()) pEnemy->mvNavScratch.push_back(it.Next());
 		return (int)pEnemy->mvNavScratch.size();
 	}
-	case eOhplGa3Op_NodeUsedAsGoal:	return pEnemy->GetMap()->AINodeIsUsedAsGoal(static_cast<cAINode*>(Ga3Ptr(apIo, 0))) ? 1 : 0;
+	case eOhplGa3Op_NodeUsedAsGoal:	return pEnemy->GetMap()->AINodeIsUsedAsGoal(static_cast<cAINode*>(apIo->p[0])) ? 1 : 0;
 	case eOhplGa3Op_NcFreePathAt:
-		return static_cast<cAINodeContainer*>(Ga3Ptr(apIo, 2))->FreePath(Ga3Get(apIo->v[0]), Ga3Get(apIo->v[1]), apIo->i[0], apIo->i[1]) ? 1 : 0;
-	case eOhplGa3Op_WaterStepCheck:	return pEnemy->WaterStepCheck() ? 1 : 0;
-	case eOhplGa3Op_WaterStepFx:	pEnemy->WaterStepFx(); return 0;
+		return static_cast<cAINodeContainer*>(apIo->p[1])->FreePath(apIo->v[0], apIo->v[1], apIo->i[0], apIo->i[1]) ? 1 : 0;
 	case eOhplGa3Op_Draw:
 	{
 		static const cColor cGrey(0.4f,1), cGreyLine(0.4f,0.4f,0.4f,1), cMagenta(1,0,1);
 		iLowLevelGraphics *pGfx = pEnemy->mpNavDraw->GetLowLevelGfx();
 		switch(apIo->i[0])
 		{
-		case 0:		pGfx->DrawSphere(Ga3Get(apIo->v[0]), apIo->f[0], cGrey); break;
-		case 1:		pGfx->DrawLine(Ga3Get(apIo->v[0]), Ga3Get(apIo->v[1]), cGreyLine); break;
-		case 2:		pGfx->DrawSphere(Ga3Get(apIo->v[0]), apIo->f[0], cMagenta); break;
-		case 3:		pGfx->DrawLine(Ga3Get(apIo->v[0]), Ga3Get(apIo->v[1]), cMagenta); break;
+		case 0:		pGfx->DrawSphere(apIo->v[0], apIo->f[0], cGrey); break;
+		case 1:		pGfx->DrawLine(apIo->v[0], apIo->v[1], cGreyLine); break;
+		case 2:		pGfx->DrawSphere(apIo->v[0], apIo->f[0], cMagenta); break;
+		case 3:		pGfx->DrawLine(apIo->v[0], apIo->v[1], cMagenta); break;
 		}
 		return 0;
 	}
 	case eOhplGa3Op_BvContains:
 	{
 		cBoundingVolume tempBV;
-		tempBV.SetSize(Ga3Get(apIo->v[1]));
-		tempBV.SetPosition(Ga3Get(apIo->v[2]));
-		return cMath::CheckPointInBVIntersection(Ga3Get(apIo->v[0]), tempBV) ? 1 : 0;
+		tempBV.SetSize(apIo->v[1]);
+		tempBV.SetPosition(apIo->v[2]);
+		return cMath::CheckPointInBVIntersection(apIo->v[0], tempBV) ? 1 : 0;
 	}
 	case eOhplGa3Op_DoorCount:
 	{
@@ -1378,8 +1092,8 @@ int iLuxEnemy::Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 	{
 		iLuxProp *pProp = pEnemy->mvGa3Doors[apIo->i[0]].first;
 		iPhysicsBody *pDoorBody = pEnemy->mvGa3Doors[apIo->i[0]].second;
-		Ga3Put(apIo->v[0], pDoorBody->GetLocalPosition());
-		Ga3Put(apIo->v[1], pProp->GetMainBody()->GetWorldPosition());
+		apIo->v[0] = pDoorBody->GetLocalPosition();
+		apIo->v[1] = pProp->GetMainBody()->GetWorldPosition();
 		return pProp->GetID();
 	}
 	case eOhplGa3Op_EnemyStateFatal:	FatalError("Tried calling undefined state %d!\n", apIo->i[0]); return 0;
@@ -1388,7 +1102,7 @@ int iLuxEnemy::Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 	{
 		cLuxEnemyPatrolNode *pNode = pEnemy->Ga3PatrolNode(apIo->i[0]);
 		if(pNode==NULL) return 0;
-		Ga3Put(apIo->v[0], pNode->mpNode->GetPosition());
+		apIo->v[0] = pNode->mpNode->GetPosition();
 		return 1;
 	}
 	case eOhplGa3Op_PatrolWait:
@@ -1401,7 +1115,7 @@ int iLuxEnemy::Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 	case eOhplGa3Op_SetActiveFalse:		pEnemy->SetActive(false); return 0;
 	case eOhplGa3Op_RunCallback:		pEnemy->RunCallbackFunc("OnAutoDisabled"); return 0;
 	case eOhplGa3Op_BroadcastHelp:
-		pEnemy->GetMap()->BroadcastEnemyMessage(eLuxEnemyMessage_HelpMe, true, Ga3Get(apIo->v[0]), apIo->f[0], 0, false, Ga3Get(apIo->v[1]));
+		pEnemy->GetMap()->BroadcastEnemyMessage(eLuxEnemyMessage_HelpMe, true, apIo->v[0], apIo->f[0], 0, false, apIo->v[1]);
 		return 0;
 	case eOhplGa3Op_Attack:
 		if(apIo->i[0] == 0)	pEnemy->Attack(pEnemy->mNormalAttackSize, pEnemy->mNormalAttackDamage);
@@ -1600,7 +1314,7 @@ OhplGa3Host cLuxEnemyRs::Ga3RsHost()
 int cLuxEnemyRs::Ga3RsCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 {
 	cLuxEnemyRs *pEnemy = static_cast<cLuxEnemyRs*>(apEnemy);
-	cVector3f vPos(apIo->v[0][0], apIo->v[0][1], apIo->v[0][2]);
+	cVector3f vPos = apIo->v[0];
 	switch(alOp)
 	{
 	case eOhplGa3bOp_SeenByPlayer:		return (int)pEnemy->Life(kOhplAeLife_SeenByPlayer);
@@ -1680,8 +1394,7 @@ int cLuxEnemyRs::Ga3RsCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 		pFood->GiveDamage(ohpl_en1_eat_damage(pEnemy->mpEn), 10);
 		gpBase->mpDebugHandler->AddMessage(_W("took bite!!"),false);
 		gpBase->mpDebugHandler->AddMessage(_W("Health: ")+cString::ToStringW(pFood->GetHealth()),false);
-		cVector3f vFoodPos = pFood->GetBody(0)->GetLocalPosition();
-		apIo->v[0][0] = vFoodPos.x; apIo->v[0][1] = vFoodPos.y; apIo->v[0][2] = vFoodPos.z;
+		apIo->v[0] = pFood->GetBody(0)->GetLocalPosition();
 		return 1;
 	}
 	}
@@ -1746,12 +1459,12 @@ void cLuxEnemyRs::ChangePose(eLuxEnemyPoseType aPose, bool abSendMessage)
 
 	mpCharBody->StopMovement();
 	mpCharBody->SetMoveDelay(0.5);
-	UpdateMoveAnimation();
+	Life(kOhplAeLife_MoveAnim);
 
 	mCurrentPose = aPose;
 
 	ohpl_a4b_mover_set_move_state(mNav, eLuxEnemyMoveState_LastEnum);
-	UpdateMoveAnimation();
+	Life(kOhplAeLife_MoveAnim);
 
 	if(abSendMessage)
 		SendMessage(eLuxEnemyMessage_ChangePose, 0, false, 0,0, aPose);
@@ -1764,7 +1477,7 @@ void cLuxEnemyRs::ChangeMoveType(eLuxEnemyMoveType aMoveType)
 	ohpl_en1_set_move_type(mpEn, aMoveType);
 
 	ohpl_a4b_mover_set_move_state(mNav, eLuxEnemyMoveState_LastEnum);
-	UpdateMoveAnimation();
+	Life(kOhplAeLife_MoveAnim);
 }
 
 void cLuxEnemyRs::SetTeslaFadeDisabled(bool abX)

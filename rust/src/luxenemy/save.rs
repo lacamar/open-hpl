@@ -1,10 +1,11 @@
-use super::a4_state::{Base, H, Io, OP_BODY_EXISTS, OP_MESH_EXISTS};
-use super::ctx::{Ctx, g, gv};
+use super::a4_enemy::change_sound_state;
+use super::a4_state::{Base, H, Io, OP_ANIM_FIND, OP_BODY_EXISTS, OP_MESH_EXISTS};
+use super::ctx::{Ctx, g, s};
+use super::machine::Msg;
 use super::nav::Nav;
 use crate::luxsave::a8_props::{get, items, member, put, put_str, str_of};
-use crate::math::Vector3f;
 use crate::system::serialize::lookup;
-use std::ffi::{CStr, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_void};
 
 pub const OP_PATROL_NODE: u32 = 136;
 pub const OP_ANIM_NAME: u32 = 137;
@@ -14,6 +15,12 @@ pub const OP_NODE_ID: u32 = 140;
 pub const OP_NODE_FROM_ID: u32 = 141;
 pub const OP_SAVE_RESIZE: u32 = 142;
 pub const OP_SAVE_PART: u32 = 143;
+pub const OP_LOAD_PART: u32 = 144;
+pub const OP_PART_COUNT: u32 = 145;
+pub const OP_PS_NAME: u32 = 146;
+pub const OP_PS_REMOVE: u32 = 147;
+pub const OP_ADD_PATROL_NODE: u32 = 148;
+pub const OP_NO_PATROL_NODE: u32 = 153;
 
 pub const PART_PATROL: i32 = 0;
 pub const PART_PS: i32 = 1;
@@ -37,10 +44,10 @@ type Obj = *mut u8;
 pub struct SaveIn {
     pub data: Obj,
     pub file: *const c_char,
-    pub transform: *const [f32; 16],
-    pub scale: *const [f32; 3],
-    pub disable_triggers: bool,
-    pub deaf: bool,
+    pub transform: *mut [f32; 16],
+    pub scale: *mut [f32; 3],
+    pub disable_triggers: *mut bool,
+    pub deaf: *mut bool,
 }
 
 #[repr(C)]
@@ -60,18 +67,23 @@ pub struct NavState {
 
 const _: () = {
     use std::mem::size_of;
-    assert!(size_of::<SaveIn>() == 40);
+    assert!(size_of::<SaveIn>() == 48);
     assert!(size_of::<NavState>() == 56);
 };
 
-unsafe fn put_all<T: Copy>(d: Obj, class: &[u8], fields: &[(&[u8], T)]) {
-    fields
-        .iter()
-        .for_each(|&(name, v)| unsafe { put(d, class, name, v) });
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Save,
+    Load,
 }
 
-fn xyz(v: Vector3f) -> [f32; 3] {
-    [v.x, v.y, v.z]
+unsafe fn exchange<T: Copy + Default>(d: Obj, way: Way, fields: &[(&[u8], *mut T)]) {
+    for &(name, p) in fields {
+        match way {
+            Way::Save => unsafe { put(d, ENEMY, name, g(p)) },
+            Way::Load => s(p, unsafe { get(d, ENEMY, name) }),
+        }
+    }
 }
 
 unsafe fn bytes<'a>(p: *const c_char) -> &'a [u8] {
@@ -90,69 +102,73 @@ fn resize(h: &H, d: Obj, part: i32, n: usize) -> Vec<Obj> {
     (0..count).map(|i| first.wrapping_add(i * stride)).collect()
 }
 
-fn part(h: &H, d: Obj, part: i32, i: usize) {
+fn save_part(h: &H, d: Obj, part: i32, i: usize) {
     let mut io = Io::new();
     io.p[0] = d.cast();
     (io.i[0], io.i[1]) = (part, i as i32);
     h.call(OP_SAVE_PART, &mut io);
 }
 
-unsafe fn save_properties(b: &Base, c: &Ctx, x: &SaveIn) {
+unsafe fn exchange_properties(b: &mut Base, c: &Ctx, x: &SaveIn, way: Way) {
     let d = x.data;
     unsafe {
-        put_str(d, ENEMY, b"msFileName", bytes(x.file));
-        put(d, ENEMY, b"m_mtxOnLoadTransform", *x.transform);
-        let vectors: [(&[u8], [f32; 3]); 4] = [
-            (b"mvOnLoadScale", *x.scale),
-            (b"mvStartPosition", xyz(gv(c.start_position))),
-            (b"mvLastKnownPlayerPos", xyz(gv(c.last_known))),
-            (b"mvTempPos", xyz(gv(c.temp_pos))),
+        exchange(d, way, &[(b"m_mtxOnLoadTransform", x.transform)]);
+        let vectors: [(&[u8], *mut [f32; 3]); 4] = [
+            (b"mvOnLoadScale", x.scale),
+            (b"mvStartPosition", c.start_position.cast()),
+            (b"mvLastKnownPlayerPos", c.last_known.cast()),
+            (b"mvTempPos", c.temp_pos.cast()),
         ];
-        put_all(d, ENEMY, &vectors);
-        let flags: [(&[u8], bool); 12] = [
-            (b"mbDisabled", g(c.disabled)),
+        exchange(d, way, &vectors);
+        let flags: [(&[u8], *mut bool); 12] = [
+            (b"mbDisabled", c.disabled),
             (b"mbDisableTriggers", x.disable_triggers),
-            (b"mbBlind", g(c.blind)),
+            (b"mbBlind", c.blind),
             (b"mbDeaf", x.deaf),
-            (b"mbCausesSanityDecrease", b.causes_sanity),
-            (b"mbHallucination", b.hallucination),
-            (b"mbCanSeePlayer", g(c.can_see)),
-            (b"mbPlayerDetected", g(c.detected)),
-            (b"mbPlayerInRange", g(c.in_range)),
-            (b"mbStuckAtDoor", g(c.stuck_at_door)),
-            (b"mbAnimationIsSpeedDependant", b.anim_speed_dependant),
-            (b"mbUseMoveAnimWhenCurrentIsOver", b.use_move_anim_when_over),
+            (b"mbCausesSanityDecrease", &raw mut b.causes_sanity),
+            (b"mbHallucination", &raw mut b.hallucination),
+            (b"mbCanSeePlayer", c.can_see),
+            (b"mbPlayerDetected", c.detected),
+            (b"mbPlayerInRange", c.in_range),
+            (b"mbStuckAtDoor", c.stuck_at_door),
+            (
+                b"mbAnimationIsSpeedDependant",
+                &raw mut b.anim_speed_dependant,
+            ),
+            (
+                b"mbUseMoveAnimWhenCurrentIsOver",
+                &raw mut b.use_move_anim_when_over,
+            ),
         ];
-        put_all(d, ENEMY, &flags);
-        let ints: [(&[u8], i32); 8] = [
-            (b"mlCurrentState", g(c.cur)),
-            (b"mlNextState", g(c.next)),
-            (b"mlPreviousState", g(c.prev)),
-            (b"mlSoundState", b.sound_state),
-            (b"mlPlayerInLOSCount", g(c.los_count)),
-            (b"mlStuckDoorID", g(c.stuck_door_id)),
-            (b"mlAttackHitCounter", g(c.attack_hit_counter)),
-            (b"mlCurrentPatrolNode", g(c.cur_patrol)),
+        exchange(d, way, &flags);
+        let ints: [(&[u8], *mut i32); 7] = [
+            (b"mlCurrentState", c.cur),
+            (b"mlNextState", c.next),
+            (b"mlPreviousState", c.prev),
+            (b"mlPlayerInLOSCount", c.los_count),
+            (b"mlStuckDoorID", c.stuck_door_id),
+            (b"mlAttackHitCounter", c.attack_hit_counter),
+            (b"mlCurrentPatrolNode", c.cur_patrol),
         ];
-        put_all(d, ENEMY, &ints);
-        let floats: [(&[u8], f32); 15] = [
-            (b"mfHealth", g(c.health)),
-            (b"mfLookForPlayerCount", g(c.look_count)),
-            (b"mfCheckAtDoorCount", g(c.check_door_count)),
-            (b"mfForwardSpeed", g(c.forward_speed)),
-            (b"mfBackwardSpeed", g(c.backward_speed)),
-            (b"mfForwardAcc", g(c.forward_acc)),
-            (b"mfForwardDeacc", g(c.forward_deacc)),
-            (b"mfDarknessGlowAlpha", b.glow_alpha),
-            (b"mfDarknessGlowAlphaGoal", b.glow_goal),
-            (b"mfFOVMul", g(c.fov_mul)),
-            (b"mfAnimationSpeedMul", b.anim_speed_mul),
-            (b"mfLastPlayerPosCount", g(c.last_pos_count)),
-            (b"mfTempVal", g(c.temp_val)),
-            (b"mlTempVal", g(c.temp_val_l)),
-            (b"mfDamageCount", g(c.damage_count)),
+        exchange(d, way, &ints);
+        let floats: [(&[u8], *mut f32); 15] = [
+            (b"mfHealth", c.health),
+            (b"mfLookForPlayerCount", c.look_count),
+            (b"mfCheckAtDoorCount", c.check_door_count),
+            (b"mfForwardSpeed", c.forward_speed),
+            (b"mfBackwardSpeed", c.backward_speed),
+            (b"mfForwardAcc", c.forward_acc),
+            (b"mfForwardDeacc", c.forward_deacc),
+            (b"mfDarknessGlowAlpha", &raw mut b.glow_alpha),
+            (b"mfDarknessGlowAlphaGoal", &raw mut b.glow_goal),
+            (b"mfFOVMul", c.fov_mul),
+            (b"mfAnimationSpeedMul", &raw mut b.anim_speed_mul),
+            (b"mfLastPlayerPosCount", c.last_pos_count),
+            (b"mfTempVal", c.temp_val),
+            (b"mlTempVal", c.temp_val_l),
+            (b"mfDamageCount", c.damage_count),
         ];
-        put_all(d, ENEMY, &floats);
+        exchange(d, way, &floats);
     }
 }
 
@@ -181,21 +197,21 @@ unsafe fn save_anim_name(b: &Base, h: &H, d: Obj) {
 
 fn save_engine_parts(h: &H, d: Obj) {
     if h.q(OP_MESH_EXISTS) != 0 {
-        part(h, d, PART_MESH, 0);
+        save_part(h, d, PART_MESH, 0);
     }
     for i in 0..resize(h, d, PART_PS, 0).len() {
         if h.qi(OP_PS_EXISTS, i as i32) == 0 {
             h.qi(OP_PS_LOST, i as i32);
         }
-        part(h, d, PART_PS, i);
+        save_part(h, d, PART_PS, i);
     }
     for list in [PART_LIGHTS, PART_BILLBOARDS] {
         for i in 0..resize(h, d, list, 0).len() {
-            part(h, d, list, i);
+            save_part(h, d, list, i);
         }
     }
     if h.q(OP_BODY_EXISTS) != 0 {
-        part(h, d, PART_BODY, 0);
+        save_part(h, d, PART_BODY, 0);
     }
 }
 
@@ -244,10 +260,12 @@ unsafe fn save_nav(h: &H, nav: *const Nav, d: Obj) {
     }
 }
 
-pub unsafe fn save(b: &Base, c: &Ctx, h: &H, nav: *const Nav, x: &SaveIn) {
+pub unsafe fn save(b: &mut Base, c: &Ctx, h: &H, nav: *const Nav, x: &SaveIn) {
     let d = x.data;
     unsafe {
-        save_properties(b, c, x);
+        put_str(d, ENEMY, b"msFileName", bytes(x.file));
+        put(d, ENEMY, b"mlSoundState", b.sound_state);
+        exchange_properties(b, c, x, Way::Save);
         save_patrol(h, d);
         save_anim_name(b, h, d);
         save_engine_parts(h, d);
@@ -256,7 +274,104 @@ pub unsafe fn save(b: &Base, c: &Ctx, h: &H, nav: *const Nav, x: &SaveIn) {
     }
 }
 
-pub unsafe fn load_nav(nav: *mut Nav, d: Obj) {
+unsafe fn elements(d: Obj, class: &[u8], name: &[u8], element: &[u8]) -> Vec<Obj> {
+    let stride = lookup(element).map_or(0, |c| c.size);
+    unsafe { items(d, class, name, stride) }
+}
+
+fn load_part(h: &H, d: Obj, part: i32, i: i32, saved: Obj) {
+    let mut io = Io::new();
+    (io.p[0], io.p[1]) = (d.cast(), saved.cast());
+    (io.i[0], io.i[1]) = (part, i);
+    h.call(OP_LOAD_PART, &mut io);
+}
+
+unsafe fn load_anim(h: &H, d: Obj) -> *mut c_void {
+    let name = unsafe { str_of(d, ENEMY, b"msCurrentAnimName") };
+    if name.is_empty() {
+        return std::ptr::null_mut();
+    }
+    let name = CString::new(name).unwrap_or_default();
+    let mut io = Io::new();
+    io.p[0] = name.as_ptr().cast_mut().cast();
+    h.call(OP_ANIM_FIND, &mut io);
+    io.p[1]
+}
+
+unsafe fn load_particle_systems(h: &H, d: Obj) {
+    let saved = unsafe { elements(d, ENEMY, b"mvPS", PS) };
+    let count = h.qi(OP_PART_COUNT, PART_PS) as usize;
+    let mut kept = 0;
+    for i in 0..count {
+        let mut io = Io::new();
+        io.i[0] = kept;
+        h.call(OP_PS_NAME, &mut io);
+        let name = unsafe { bytes(io.p[1].cast()) };
+        let text = |ps: Obj, field| unsafe { str_of(ps, PS, field) };
+        let found = saved.iter().find(|&&ps| text(ps, b"msName") == name);
+        let live = count - i + kept as usize;
+        if let Some(&ps) = found {
+            load_part(h, d, PART_PS, kept, ps);
+        } else if saved.len() != live
+            || saved
+                .get(i)
+                .is_none_or(|&ps| !text(ps, b"msType").is_empty())
+        {
+            h.qi(OP_PS_REMOVE, kept);
+            continue;
+        }
+        kept += 1;
+    }
+}
+
+unsafe fn load_engine_parts(h: &H, d: Obj) {
+    let null = std::ptr::null_mut();
+    if h.q(OP_MESH_EXISTS) != 0 {
+        load_part(h, d, PART_MESH, 0, null);
+    }
+    for i in 0..h.qi(OP_PART_COUNT, PART_LIGHTS) {
+        load_part(h, d, PART_LIGHTS, i, null);
+    }
+    unsafe { load_particle_systems(h, d) };
+    for i in 0..h.qi(OP_PART_COUNT, PART_BILLBOARDS) {
+        load_part(h, d, PART_BILLBOARDS, i, null);
+    }
+    if h.q(OP_BODY_EXISTS) != 0 {
+        load_part(h, d, PART_BODY, 0, null);
+    }
+}
+
+unsafe fn load_messages(c: &Ctx, d: Obj) {
+    let saved = unsafe { elements(d, ENEMY, b"mvMessages", MESSAGE) };
+    let Some(queue) = (unsafe { c.queue.as_mut() }) else {
+        return;
+    };
+    queue.msgs.extend(saved.into_iter().map(|m| unsafe {
+        Msg {
+            ty: get(m, MESSAGE, b"mlType"),
+            time: get(m, MESSAGE, b"mfTime"),
+            count: get(m, MESSAGE, b"mfCount"),
+            custom_v: get(m, MESSAGE, b"mvCustomValue"),
+            custom_f: 0.0,
+            custom_i: 0,
+            state: get(m, MESSAGE, b"mlState"),
+        }
+    }));
+}
+
+pub unsafe fn load(b: &mut Base, c: &Ctx, h: &H, nav: *mut Nav, x: &SaveIn) {
+    let d = x.data;
+    unsafe {
+        exchange_properties(b, c, x, Way::Load);
+        change_sound_state(b, h, get(d, ENEMY, b"mlSoundState"));
+        b.cur_anim = load_anim(h, d);
+        load_engine_parts(h, d);
+        load_messages(c, d);
+        load_nav(nav, d);
+    }
+}
+
+unsafe fn load_nav(nav: *mut Nav, d: Obj) {
     let (Some(n), Some(mover), Some(pathfinder)) = (
         unsafe { nav.as_mut() },
         member(d, ENEMY, b"mMover"),
@@ -278,30 +393,47 @@ pub unsafe fn load_nav(nav: *mut Nav, d: Obj) {
     }
 }
 
-pub unsafe fn setup_nav(h: &H, nav: *mut Nav, d: Obj) {
-    let (Some(n), Some(pathfinder)) = (unsafe { nav.as_mut() }, member(d, ENEMY, b"mPathfinder"))
-    else {
+fn node_from_id(h: &H, nc: usize, id: i32) -> *mut c_void {
+    let mut io = Io::new();
+    (io.p[0], io.i[0]) = (nc as *mut c_void, id);
+    h.call(OP_NODE_FROM_ID, &mut io);
+    io.p[1]
+}
+
+unsafe fn setup_patrol(h: &H, nc: usize, d: Obj) {
+    for saved in unsafe { elements(d, ENEMY, b"mvPatrolNodes", PATROL) } {
+        let id = unsafe { get(saved, PATROL, b"mlNodeId") };
+        let node = node_from_id(h, nc, id);
+        if node.is_null() {
+            h.qi(OP_NO_PATROL_NODE, id);
+            continue;
+        }
+        let anim = unsafe { str_of(saved, PATROL, b"msAnimation") };
+        let anim = CString::new(anim).unwrap_or_default();
+        let mut io = Io::new();
+        (io.p[0], io.p[1]) = (node, anim.as_ptr().cast_mut().cast());
+        io.f[0] = unsafe { get(saved, PATROL, b"mfWaitTime") };
+        io.i[0] = unsafe { get::<bool>(saved, PATROL, b"mbLoopAnimation") }.into();
+        h.call(OP_ADD_PATROL_NODE, &mut io);
+    }
+}
+
+pub unsafe fn setup(h: &H, nav: *mut Nav, d: Obj) {
+    let Some(n) = (unsafe { nav.as_mut() }) else {
         return;
     };
     if n.nc == 0 {
         return;
     }
+    unsafe { setup_patrol(h, n.nc, d) };
+    let Some(pathfinder) = member(d, ENEMY, b"mPathfinder") else {
+        return;
+    };
     let ids = unsafe { items(pathfinder, PATHFINDER, b"mvPathNodeIds", size_of::<i32>()) };
     n.path.extend(ids.into_iter().filter_map(|id| {
-        let mut io = Io::new();
-        io.p[0] = n.nc as *mut c_void;
-        io.i[0] = unsafe { id.cast::<i32>().read_unaligned() };
-        h.call(OP_NODE_FROM_ID, &mut io);
-        (!io.p[1].is_null()).then_some(io.p[1] as usize)
+        let node = node_from_id(h, n.nc, unsafe { id.cast::<i32>().read_unaligned() });
+        (!node.is_null()).then_some(node as usize)
     }));
-}
-
-pub unsafe fn saved_ps(d: Obj, name: *const c_char) -> u64 {
-    let (name, stride) = (unsafe { bytes(name) }, lookup(PS).map_or(0, |c| c.size));
-    unsafe { items(d, ENEMY, b"mvPS", stride) }
-        .into_iter()
-        .find(|&ps| unsafe { str_of(ps, PS, b"msName") } == name)
-        .map_or(0, |ps| ps as u64)
 }
 
 pub unsafe fn nav_state(nav: *const Nav, out: *mut NavState) {

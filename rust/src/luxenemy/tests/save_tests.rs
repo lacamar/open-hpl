@@ -1,11 +1,12 @@
 use super::super::a4_state::{
-    Base, H, Io as A4Io, OP_BODY_EXISTS, OP_GA3, OP_MESH_EXISTS, OP_ON_SET_ACTIVE_SPECIFIC, Table,
+    Base, H, Io as A4Io, OP_ANIM_FIND, OP_BODY_EXISTS, OP_GA3, OP_MESH_EXISTS,
+    OP_ON_SET_ACTIVE_SPECIFIC, OP_RAND_RECT, Table,
 };
 use super::super::life::*;
 use super::super::nav::{self, Nav};
 use super::super::save::*;
 use super::*;
-use crate::luxsave::a8_props::{get, member, put_str, str_of};
+use crate::luxsave::a8_props::{get, member, put, put_str, str_of};
 use crate::luxsave::{a8_table, layout, layout_gcc};
 use crate::system::serialize::{Class, Field, register};
 use std::ffi::{CStr, c_void};
@@ -47,6 +48,16 @@ struct Rig {
     lists: Vec<Vec<u64>>,
     log: Vec<String>,
     present: bool,
+    systems: Vec<&'static CStr>,
+    saved_systems: (usize, usize),
+}
+
+const FOUND_ANIM: usize = 0x90;
+
+fn text(p: *mut c_void) -> &'static str {
+    unsafe { CStr::from_ptr(p.cast_const().cast()) }
+        .to_str()
+        .expect("ascii")
 }
 
 unsafe extern "C" fn a4_call(ctx: *mut c_void, op: u32, io: *mut A4Io) -> i32 {
@@ -80,6 +91,32 @@ unsafe extern "C" fn a4_call(ctx: *mut c_void, op: u32, io: *mut A4Io) -> i32 {
             return n as i32;
         }
         OP_SAVE_PART => r.log.push(format!("part {} {}", i[0], i[1])),
+        OP_ANIM_FIND => {
+            r.log.push(format!("find {}", text(io.p[0])));
+            io.p[1] = FOUND_ANIM as *mut c_void;
+        }
+        OP_PART_COUNT if i[0] == PART_PS => return r.systems.len() as i32,
+        OP_PART_COUNT => return r.counts[i[0] as usize] as i32,
+        OP_PS_NAME => {
+            io.p[1] = r.systems[i[0] as usize].as_ptr().cast_mut().cast();
+        }
+        OP_PS_REMOVE => {
+            r.systems.remove(i[0] as usize);
+            r.log.push(format!("remove {}", i[0]));
+        }
+        OP_LOAD_PART if i[0] == PART_PS => {
+            let (first, stride) = r.saved_systems;
+            let from = (io.p[1] as usize - first) / stride;
+            r.log.push(format!("load ps {} from {from}", i[1]));
+        }
+        OP_LOAD_PART => r.log.push(format!("load {} {}", i[0], i[1])),
+        OP_ADD_PATROL_NODE => r.log.push(format!(
+            "patrol {} {} {} {}",
+            io.p[0] as usize,
+            text(io.p[1]),
+            io.f[0],
+            i[0]
+        )),
         _ => r.log.push(format!("op {op} {}", i[0])),
     }
     0
@@ -92,6 +129,8 @@ impl Rig {
             lists: vec![Vec::new(); 6],
             log: Vec::new(),
             present,
+            systems: Vec::new(),
+            saved_systems: (0, 1),
         }
     }
 
@@ -144,14 +183,42 @@ fn setup() -> (Box<Fix>, Base, u64) {
     (f, b, bits)
 }
 
-fn save_in(d: *mut u8, transform: &[f32; 16], scale: &[f32; 3]) -> SaveIn {
-    SaveIn {
-        data: d,
-        file: c"grunt.ent".as_ptr(),
-        transform,
-        scale,
-        disable_triggers: true,
-        deaf: false,
+#[derive(Clone, Debug, PartialEq)]
+struct Shell {
+    transform: [f32; 16],
+    scale: [f32; 3],
+    disable_triggers: bool,
+    deaf: bool,
+}
+
+impl Shell {
+    fn new(transform: [f32; 16], scale: [f32; 3]) -> Self {
+        Self {
+            transform,
+            scale,
+            disable_triggers: true,
+            deaf: false,
+        }
+    }
+
+    fn view(&mut self, d: *mut u8) -> SaveIn {
+        SaveIn {
+            data: d,
+            file: c"grunt.ent".as_ptr(),
+            transform: &raw mut self.transform,
+            scale: &raw mut self.scale,
+            disable_triggers: &raw mut self.disable_triggers,
+            deaf: &raw mut self.deaf,
+        }
+    }
+}
+
+unsafe fn point_list(d: *mut u8, class: &[u8], name: &[u8], first: usize, bytes: usize) {
+    let end = first + bytes;
+    let list = member(d, class, name).expect("registered");
+    unsafe {
+        list.cast::<[usize; 4]>()
+            .write_unaligned([0, first, end, end]);
     }
 }
 
@@ -175,7 +242,8 @@ fn save_writes_every_serialized_member_and_hands_engine_parts_to_the_host() {
     let mut data = [UNTOUCHED; 1072 / 8];
     let d = data.as_mut_ptr().cast::<u8>();
     let transform = std::array::from_fn(|i| i as f32);
-    let mut x = save_in(d, &transform, &[1.0, 2.0, 0.5]);
+    let mut shell = Shell::new(transform, [1.0, 2.0, 0.5]);
+    let mut x = shell.view(d);
     let mut r = Rig::new(true);
     r.run(
         &mut b,
@@ -349,7 +417,8 @@ fn save_without_mesh_body_or_animation_skips_their_parts() {
     b.c = &raw mut c;
     let mut data = [UNTOUCHED; 1072 / 8];
     let d = data.as_mut_ptr().cast::<u8>();
-    let mut x = save_in(d, &[0.0; 16], &[1.0; 3]);
+    let mut shell = Shell::new([0.0; 16], [1.0; 3]);
+    let mut x = shell.view(d);
     let mut r = Rig::new(false);
     r.counts = [0; 4];
     r.run(
@@ -388,32 +457,30 @@ fn nav_survives_a_save_and_load_and_drops_unknown_path_nodes() {
     b.c = &raw mut c;
     let mut data = [UNTOUCHED; 1072 / 8];
     let d = data.as_mut_ptr().cast::<u8>();
-    let mut x = save_in(d, &[0.0; 16], &[1.0; 3]);
+    let mut shell = Shell::new([0.0; 16], [1.0; 3]);
+    let mut x = shell.view(d);
     let mut r = Rig::new(false);
     let null = std::ptr::null_mut();
     r.run(&mut b, bits, LIFE_SAVE, [(&raw mut x).cast(), null]);
 
     let ids = r.element(PART_PATH_IDS, 0, 4) as usize;
     let pathfinder = member(d, ENEMY, b"mPathfinder").expect("registered");
-    let list = member(
-        pathfinder,
-        b"cLuxEnemyPathfinder_SaveData",
-        b"mvPathNodeIds",
-    )
-    .expect("registered");
+    let class = b"cLuxEnemyPathfinder_SaveData";
     unsafe {
-        list.cast::<[usize; 4]>()
-            .write_unaligned([0, ids, ids + 12, ids + 12])
-    };
+        point_list(pathfinder, class, b"mvPathNodeIds", ids, 12);
+        point_list(d, ENEMY, b"mvPatrolNodes", 0, 0);
+        point_list(d, ENEMY, b"mvPS", 0, 0);
+        point_list(d, ENEMY, b"mvMessages", 0, 0);
+    }
 
     let loaded = nav::create();
-    r.run(&mut b, loaded, LIFE_LOAD_NAV, [d.cast(), null]);
-    r.run(&mut b, loaded, LIFE_SETUP_NAV, [d.cast(), null]);
+    r.run(&mut b, loaded, LIFE_LOAD, [(&raw mut x).cast(), null]);
+    r.run(&mut b, loaded, LIFE_SETUP_SAVE, [d.cast(), null]);
     let (from, to) = unsafe { (&*nav::ptr(bits), &mut *nav::ptr(loaded)) };
     assert_eq!(nav_values(from), nav_values(to));
     assert!(to.path.is_empty());
     to.nc = 0x40;
-    r.run(&mut b, loaded, LIFE_SETUP_NAV, [d.cast(), null]);
+    r.run(&mut b, loaded, LIFE_SETUP_SAVE, [d.cast(), null]);
     assert_eq!(unsafe { &(*nav::ptr(loaded)).path }, &[1, 3]);
     assert_eq!(r.run(&mut b, loaded, LIFE_NODE_CONTAINER, [null; 2]), 0x40);
 
@@ -447,30 +514,182 @@ fn nav_survives_a_save_and_load_and_drops_unknown_path_nodes() {
 }
 
 #[test]
-fn saved_particle_system_is_found_by_name() {
-    let (_, mut b, bits) = setup();
+fn load_restores_what_save_wrote() {
+    let (mut f, mut b, bits) = setup();
+    let msg = Msg {
+        ty: 13,
+        time: 0.5,
+        count: 0.25,
+        custom_v: [1.0, 2.0, 3.0],
+        custom_f: 7.0,
+        custom_i: 6,
+        state: 4,
+    };
+    f.queue.msgs.push(msg);
+    let mut c = f.ctx();
+    b.c = &raw mut c;
+    b.cur_anim = 8 as *mut c_void;
+    let mut data = [UNTOUCHED; 1072 / 8];
+    let d = data.as_mut_ptr().cast::<u8>();
+    let mut shell = Shell::new(std::array::from_fn(|i| i as f32), [1.0, 2.0, 0.5]);
+    let mut x = shell.view(d);
+    let mut r = Rig::new(true);
+    let null = std::ptr::null_mut();
+    r.run(&mut b, bits, LIFE_SAVE, [(&raw mut x).cast(), null]);
+    let first = r.element(PART_MESSAGES, 0, 48) as usize;
+    unsafe {
+        point_list(d, ENEMY, b"mvMessages", first, 48);
+        point_list(d, ENEMY, b"mvPS", 0, 0);
+    }
+
+    let mut g = Fix::new();
+    g.blind = true;
+    let mut gc = g.ctx();
+    let mut loaded: Base = unsafe { std::mem::zeroed() };
+    loaded.c = &raw mut gc;
+    let mut empty = Shell::new([0.0; 16], [0.0; 3]);
+    (empty.disable_triggers, empty.deaf) = (false, true);
+    let mut x = empty.view(d);
+    let mut r = Rig::new(true);
+    r.counts = [0, 0, 2, 1];
+    let nav = nav::create();
+    r.run(&mut loaded, nav, LIFE_LOAD, [(&raw mut x).cast(), null]);
+
+    assert_eq!(empty, shell);
+    let state = |f: &Fix| {
+        (
+            [f.cur, f.next, f.prev, f.los_count, f.stuck_door_id],
+            [f.cur_patrol, f.attack_hit_counter],
+            [f.disabled, f.blind, f.can_see, f.detected, f.in_range],
+            f.stuck_at_door,
+            [f.health, f.look_count, f.check_door_count, f.fov_mul],
+            [f.forward_speed, f.backward_speed],
+            [f.forward_acc, f.forward_deacc, f.last_pos_count],
+            [f.temp_val, f.temp_val_l, f.damage_count],
+            [f.start_position, f.last_known, f.temp_pos],
+        )
+    };
+    assert_eq!(state(&g), state(&f));
+    let base = |b: &Base| {
+        (
+            [b.glow_alpha, b.glow_goal, b.anim_speed_mul],
+            [b.causes_sanity, b.hallucination, b.anim_speed_dependant],
+            (b.use_move_anim_when_over, b.sound_state),
+        )
+    };
+    assert_eq!(base(&loaded), base(&b));
+    assert_eq!(loaded.cur_anim as usize, FOUND_ANIM);
+    let restored = Msg {
+        custom_f: 0.0,
+        custom_i: 0,
+        ..msg
+    };
+    assert_eq!(g.queue.msgs, [restored]);
+    let (from, to) = unsafe { (&*nav::ptr(bits), &*nav::ptr(nav)) };
+    assert_eq!(nav_values(from), nav_values(to));
+    let expected = [
+        &format!("op {OP_RAND_RECT} 0"),
+        "find Walk",
+        "load 6 0",
+        "load 2 0",
+        "load 2 1",
+        "load 3 0",
+        "load 7 0",
+    ];
+    assert_eq!(r.log, expected);
+
+    unsafe { put_str(d, ENEMY, b"msCurrentAnimName", b"") };
+    let mut r = Rig::new(false);
+    r.counts = [0; 4];
+    r.run(&mut loaded, nav, LIFE_LOAD, [(&raw mut x).cast(), null]);
+    assert!(loaded.cur_anim.is_null());
+    assert!(r.log.is_empty(), "{:?}", r.log);
+    nav::destroy(bits);
+    nav::destroy(nav);
+}
+
+fn particle_log(saved: &[(&[u8], &[u8])], live: &[&'static CStr]) -> Vec<String> {
+    let (mut f, mut b, bits) = setup();
+    let mut c = f.ctx();
+    (b.c, b.sound_state) = (&raw mut c, 0);
     let class = b"cEnginePS_SaveData";
     let stride = size_of_class(class);
-    let mut systems = vec![0_u64; stride * 2 / 8];
+    let mut systems = vec![0_u64; stride * saved.len() / 8];
     let first = systems.as_mut_ptr().cast::<u8>();
-    let second = first.wrapping_add(stride);
     let mut data = [0_u64; 1072 / 8];
     let d = data.as_mut_ptr().cast::<u8>();
-    let list = member(d, ENEMY, b"mvPS").expect("registered");
     unsafe {
-        put_str(first, class, b"msName", b"smoke");
-        put_str(second, class, b"msName", b"dust");
-        let end = second as usize + stride;
-        list.cast::<[usize; 4]>()
-            .write_unaligned([0, first as usize, end, end]);
+        for (i, (name, kind)) in saved.iter().enumerate() {
+            let ps = first.wrapping_add(i * stride);
+            put_str(ps, class, b"msName", name);
+            put_str(ps, class, b"msType", kind);
+        }
+        point_list(d, ENEMY, b"mvPS", first as usize, stride * saved.len());
+        put_str(d, ENEMY, b"msCurrentAnimName", b"");
     }
-    let mut find = |name: &CStr| {
-        let p = [d.cast(), name.as_ptr().cast_mut().cast()];
-        Rig::new(true).run(&mut b, bits, LIFE_SAVED_PS, p)
-    };
-    assert_eq!(find(c"dust"), second as u64);
-    assert_eq!(find(c"smoke"), first as u64);
-    assert_eq!(find(c"fire"), 0);
+    let mut shell = Shell::new([0.0; 16], [1.0; 3]);
+    let mut x = shell.view(d);
+    let mut r = Rig::new(false);
+    r.counts = [0; 4];
+    r.systems = live.to_vec();
+    r.saved_systems = (first as usize, stride);
+    let p = [(&raw mut x).cast(), std::ptr::null_mut()];
+    r.run(&mut b, bits, LIFE_LOAD, p);
+    nav::destroy(bits);
+    r.log
+}
+
+#[test]
+fn load_matches_particle_systems_by_name_and_removes_the_missing() {
+    let (smoke, dust): (&[u8], &[u8]) = (b"smoke", b"dust");
+    let log = particle_log(
+        &[(smoke, b"a.ps"), (dust, b"b.ps")],
+        &[c"dust", c"fire", c"smoke"],
+    );
+    assert_eq!(log, ["load ps 0 from 1", "remove 1", "load ps 1 from 0"]);
+}
+
+#[test]
+fn load_keeps_a_particle_system_that_was_saved_as_lost() {
+    let log = particle_log(&[(b"", b""), (b"dust", b"b.ps")], &[c"fire", c"dust"]);
+    assert_eq!(log, ["load ps 1 from 1"]);
+    let log = particle_log(&[(b"dust", b"b.ps")], &[c"fire", c"smoke"]);
+    assert_eq!(log, ["remove 0", "remove 0"]);
+}
+
+#[test]
+fn setup_adds_known_patrol_nodes_and_reports_the_rest() {
+    let (_, mut b, bits) = setup();
+    let class = b"cLuxEnemyPatrolNode_SaveData";
+    let stride = size_of_class(class);
+    let mut nodes = vec![0_u64; stride * 2 / 8];
+    let first = nodes.as_mut_ptr().cast::<u8>();
+    let mut data = [0_u64; 1072 / 8];
+    let d = data.as_mut_ptr().cast::<u8>();
+    unsafe {
+        for (i, id) in [1002, 1003].into_iter().enumerate() {
+            let node = first.wrapping_add(i * stride);
+            put(node, class, b"mlNodeId", id);
+            put(node, class, b"mfWaitTime", 2.5_f32);
+            put(node, class, b"mbLoopAnimation", true);
+            put_str(node, class, b"msAnimation", b"Sit");
+        }
+        point_list(d, ENEMY, b"mvPatrolNodes", first as usize, stride * 2);
+    }
+    let p = [d.cast(), std::ptr::null_mut()];
+    let mut r = Rig::new(false);
+    r.run(&mut b, bits, LIFE_SETUP_SAVE, p);
+    assert!(r.log.is_empty(), "{:?}", r.log);
+    unsafe { (*nav::ptr(bits)).nc = 0x40 };
+    r.run(&mut b, bits, LIFE_SETUP_SAVE, p);
+    assert_eq!(
+        r.log,
+        [
+            &format!("op {OP_NODE_FROM_ID} 1002"),
+            &format!("op {OP_NO_PATROL_NODE} 1002"),
+            "patrol 3 Sit 2.5 1"
+        ]
+    );
     nav::destroy(bits);
 }
 

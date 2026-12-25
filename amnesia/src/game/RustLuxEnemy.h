@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "math/MathTypes.h"
+
 struct OhplGa3Queue;
 
 struct OhplGa3Msg
@@ -22,10 +24,16 @@ struct OhplGa3Msg
 
 struct OhplGa3Io
 {
-	int i[8];
+	union
+	{
+		int i[8];
+		void *p[4];
+	};
 	float f[4];
-	float v[3][3];
+	hpl::cVector3f v[3];
 };
+
+static_assert(sizeof(OhplGa3Io) == 88, "Ga3Io layout");
 
 struct OhplGa3Host
 {
@@ -34,19 +42,7 @@ struct OhplGa3Host
 	uint64_t nav;
 };
 
-struct OhplGa3MoverParams
-{
-	float turnMinBreakAngle;
-	float turnBreakMul;
-	float turnSpeedMul;
-	float turnMaxSpeed;
-	float moveSpeedAnimMul;
-	int pose;
-	float stoppedToWalk[2];
-	float walkToStopped[2];
-	float walkToRun[2];
-	float runToWalk[2];
-};
+struct OhplAeCfg;
 
 struct OhplGa3Ctx
 {
@@ -117,6 +113,7 @@ struct OhplGa3Ctx
 	float *idleExtraTimeMin;
 	float *idleExtraTimeMax;
 	int *idleExtraNum;
+	OhplAeCfg *cfg;
 };
 
 enum
@@ -196,8 +193,6 @@ enum
 	eOhplGa3Op_NodeUsedAsGoal = 115,
 	eOhplGa3Op_NcFreePathAt = 116,
 	eOhplGa3Op_NcNodeCount = 117,
-	eOhplGa3Op_WaterStepCheck = 118,
-	eOhplGa3Op_WaterStepFx = 119,
 	eOhplGa3Op_NcNodeAt = 120,
 	eOhplGa3Op_NodeEdgeNum = 121,
 	eOhplGa3Op_NodeEdgeNode = 122,
@@ -222,16 +217,12 @@ enum
 };
 
 extern "C" {
-void ohpl_ga3_queue_push_raw(OhplGa3Queue *q, const OhplGa3Msg *m);
-
 void ohpl_ga3_send_message(const OhplGa3Ctx *c, const OhplGa3Host *h, int ty, float time, bool local, const float *v, float f, int i);
 bool ohpl_ga3_grunt_event(const OhplGa3Ctx *c, const OhplGa3Host *h, int state, int ev, const OhplGa3Msg *m);
 bool ohpl_ga3_grunt_player_is_detected(const OhplGa3Ctx *c, const OhplGa3Host *h);
 float ohpl_ga3_grunt_damage_mul(int cur);
 
-void ohpl_ga3_mover_update(uint64_t nav, const OhplGa3MoverParams *p, float dt, const OhplGa3Host *h);
-void ohpl_ga3_mover_update_move_animation(uint64_t nav, const OhplGa3MoverParams *p, const OhplGa3Host *h);
-float ohpl_ga3_mover_speed_mul(uint64_t nav, const OhplGa3MoverParams *p, const OhplGa3Host *h);
+float ohpl_ga3_mover_speed_mul(const OhplGa3Ctx *c, const OhplGa3Host *h);
 float ohpl_ga3_mover_move_speed(const OhplGa3Host *h);
 float ohpl_ga3_mover_wanted_speed_amount(const OhplGa3Host *h);
 

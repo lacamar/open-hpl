@@ -18,6 +18,11 @@ pub(super) unsafe fn priority_of(this: *const u8) -> i32 {
     unsafe { state(this).get_i32(0) }
 }
 
+pub(crate) unsafe fn impact_of<'a>(this: *const u8, speed: f32) -> Option<&'a surf::Impact> {
+    let impact = surf::impact_from_speed(unsafe { state(this) }.rs, false, speed);
+    unsafe { (impact as *const surf::Impact).as_ref() }
+}
+
 super::cxx::cxx! {
     state;
     "_ZN3hpl12cSurfaceData13SetElasticityEf" set_elasticity[this, s](v: f32) => s.set_f32(0, v);

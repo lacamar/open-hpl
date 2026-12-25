@@ -35,6 +35,7 @@ mod tesla;
 mod tests;
 #[cfg(test)]
 mod tests_ga3b;
+mod water;
 mod waterlurker;
 
 pub use host::{AnimReq, Cmd, Host};

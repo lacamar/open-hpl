@@ -1,8 +1,9 @@
 use super::ctx::{Ctx, Env, g};
 use super::grunt::{self, GruntHandler};
 use super::host::*;
+use super::loader::AeCfg;
 use super::machine::*;
-use super::mover::{MOVE_RUNNING, MOVE_WALKING, MoverParams, MoverState};
+use super::mover::{MOVE_RUNNING, MOVE_STOPPED, MOVE_WALKING, MoverParams, MoverState};
 use super::pathfinder::{NodeQuery, PfWin, node_at_pos, update_moving};
 use crate::math::{Vector3f, c_srand, v3};
 
@@ -75,6 +76,7 @@ struct Fix {
     idle_extra_time_min: f32,
     idle_extra_time_max: f32,
     idle_extra_num: i32,
+    cfg: AeCfg,
 }
 
 macro_rules! build_ctx {
@@ -115,7 +117,7 @@ impl Fix {
             auto_remove_at_path_end, wait_time, alert_run_towards_count, groggy_damage_count,
             alert_to_hunt_distance, alert_to_instant_hunt_distance, hunt_pause_min_time, hunt_pause_max_time,
             increase_alert_speed_distance, increased_alert_speed_mul, alert_run_towards_to_hunt_limit,
-            alert_run_towards_check_distance, idle_extra_time_min, idle_extra_time_max, idle_extra_num)
+            alert_run_towards_check_distance, idle_extra_time_min, idle_extra_time_max, idle_extra_num, cfg)
     }
 }
 
@@ -376,19 +378,45 @@ fn send_filters() {
     assert_eq!(f.queue.msgs.last().map(|m| m.state), Some(0));
 }
 
-fn params() -> MoverParams {
-    MoverParams {
+fn mover_cfg() -> AeCfg {
+    AeCfg {
         turn_min_break_angle: 0.5,
         turn_break_mul: 0.4,
         turn_speed_mul: 3.0,
         turn_max_speed: 2.0,
         move_speed_anim_mul: 1.0,
-        pose: 0,
         stopped_to_walk: [0.2, 0.2],
         walk_to_stopped: [0.1, 0.1],
         walk_to_run: [3.0, 3.0],
         run_to_walk: [2.5, 2.5],
+        ..AeCfg::default()
     }
+}
+
+fn params() -> MoverParams {
+    let mut f = Fix::new();
+    f.cfg = mover_cfg();
+    MoverParams::of(&f.ctx())
+}
+
+#[test]
+fn mover_params_come_from_the_enemy_config_and_pose() {
+    let mut f = Fix::new();
+    (f.cfg, f.pose) = (mover_cfg(), 1);
+    f.cfg.walk_to_run = [3.0, 4.0];
+    let expected = MoverParams {
+        turn_min_break_angle: 0.5,
+        turn_break_mul: 0.4,
+        turn_speed_mul: 3.0,
+        turn_max_speed: 2.0,
+        move_speed_anim_mul: 1.0,
+        pose: 1,
+        stopped_to_walk: [0.2, 0.2],
+        walk_to_stopped: [0.1, 0.1],
+        walk_to_run: [3.0, 4.0],
+        run_to_walk: [2.5, 2.5],
+    };
+    assert_eq!(MoverParams::of(&f.ctx()), expected);
 }
 
 #[test]
@@ -633,6 +661,7 @@ mod step_tests {
     use super::super::a4_state::{Base, H, Io as A4Io, Table};
     use super::super::ffi::{CHost, OhplGa3Host, ohpl_ga3_grunt_event};
     use super::super::life::*;
+    use super::super::water::OP_WATER;
     use super::*;
     use std::ffi::c_void;
 
@@ -678,10 +707,6 @@ mod step_tests {
                 i32::from(unsafe { ohpl_ga3_grunt_event(c, &host, io.i[0], io.i[1], msg) })
             }
             OP_PLAYER_IS_DETECTED => 1,
-            OP_MOVER_PARAMS => {
-                unsafe { *io.p[0].cast::<MoverParams>() = params() };
-                0
-            }
             _ => EVENT_REFUSED,
         }
     }
@@ -695,6 +720,8 @@ mod step_tests {
             (fix.forward_acc, fix.forward_deacc) = (3.0, 4.0);
             (fix.mover.stuck_counter, fix.stuck_at_door) = (0.05, true);
             (fix.can_see, fix.los_count) = (true, 3);
+            (fix.cfg, fix.mover.turning) = (mover_cfg(), true);
+            fix.mover.turn_goal_angle = 1.0;
             let ctx = fix.ctx();
             Box::new(Self {
                 fix,
@@ -706,6 +733,10 @@ mod step_tests {
         }
 
         fn step(&mut self, which: i32) {
+            self.life(LIFE_STEP, which);
+        }
+
+        fn life(&mut self, op: u32, which: i32) {
             let x = std::ptr::from_mut(self);
             let mut b: Base = unsafe { std::mem::zeroed() };
             b.c = unsafe { &raw mut (*x).ctx };
@@ -716,7 +747,7 @@ mod step_tests {
             let host = ga3_host(unsafe { &raw mut (*x).fake });
             let mut io = A4Io::new();
             (io.i[0], io.f[0]) = (which, DT);
-            let r = life(&mut b, &H(&table), &mut CHost(&host), 0, LIFE_STEP, &io);
+            let r = life(&mut b, &H(&table), &mut CHost(&host), 0, op, &io);
             assert_eq!(r, 0);
         }
 
@@ -752,7 +783,7 @@ mod step_tests {
                     f.wait_time,
                     f.damage_count
                 ],
-                (f.last_known, &f.queue.msgs),
+                (f.last_known, &f.queue.msgs, &f.mover),
                 self.fake.log,
             )
         }
@@ -760,7 +791,10 @@ mod step_tests {
 
     #[test]
     fn each_step_runs_exactly_its_own_update() {
-        let updates: [(i32, Update); 7] = [
+        let updates: [(i32, Update); 8] = [
+            (e::STEP_MOVER, |x| {
+                unsafe { &mut *x.c.mover }.on_update(&params(), DT, x.h);
+            }),
             (e::STEP_CAN_SEE, |x| x.update_can_see_player(DT)),
             (e::STEP_DETECTED, |x| x.update_player_detected(|_| true)),
             (e::STEP_IN_RANGE, |x| x.update_player_in_range()),
@@ -779,17 +813,30 @@ mod step_tests {
             let host_ops: Vec<u32> = stepped.a4_log.iter().map(|l| l.0).collect();
             let expected: &[u32] = match which {
                 e::STEP_DETECTED => &[OP_PLAYER_IS_DETECTED],
-                e::STEP_CHAR_BODY => &[OP_MOVER_PARAMS],
+                e::STEP_MOVER => &[OP_WATER],
                 _ => &[],
             };
             assert_eq!(host_ops, expected, "step {which}");
         }
-        for foreign in [-1, 0, 1, 8, 11] {
+        for foreign in [-1, 0, 8, 11] {
             let mut stepped = Enemy::new(false);
             stepped.step(foreign);
             assert_eq!(stepped.seen(), untouched, "step {foreign}");
             assert!(stepped.a4_log.is_empty(), "step {foreign}");
         }
+    }
+
+    #[test]
+    fn move_animation_op_only_updates_the_move_state() {
+        let mut enemy = Enemy::new(false);
+        let mover = enemy.fix.mover;
+        enemy.life(LIFE_MOVE_ANIM, 0);
+        let expected = MoverState {
+            move_state: MOVE_STOPPED,
+            ..mover
+        };
+        assert_eq!(enemy.fix.mover, expected);
+        assert!(enemy.a4_log.is_empty());
     }
 
     #[test]
@@ -853,3 +900,4 @@ mod step_tests {
 }
 
 mod save_tests;
+mod water_tests;

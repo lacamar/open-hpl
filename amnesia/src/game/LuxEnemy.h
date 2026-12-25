@@ -402,11 +402,11 @@ public:
 
 	//////////////////////
 	// Rust enemy core (rust/src/luxenemy)
-	OhplGa3Host Ga3Host();
-	void Ga3MoverParams(OhplGa3MoverParams &aParams);
+	OhplGa3Host Ga3Host(){ return {this, &iLuxEnemy::Ga3Call, mNav};}
 	static int Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo);
 	OhplA4Host A4Host();
 	uint64_t Life(uint32_t alOp, const OhplA4Io &aIo = OhplA4Io());
+	void SaveOp(uint32_t alOp, iLuxEntity_SaveData *apData);
 	void A4bDump();
 	static int A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo);
 	cLuxEnemyPatrolNode* Ga3PatrolNode(int alIdx){ return (alIdx >= 0 && alIdx < (int)mvPatrolNodes.size()) ? &mvPatrolNodes[alIdx] : NULL;}
@@ -739,9 +739,6 @@ protected:
 	uint64_t mNav;
 	std::vector<cAINode*> mvNavScratch;
 	cRendererCallbackFunctions *mpNavDraw;
-	void UpdateMoveAnimation();
-	bool WaterStepCheck();
-	void WaterStepFx();
 
 	std::vector<iCollideShape*> mvAttackShapes;
 

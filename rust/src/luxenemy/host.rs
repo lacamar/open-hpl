@@ -74,7 +74,7 @@ pub const OP_BROADCAST_HELP: u32 = 102;
 pub const OP_ATTACK: u32 = 103;
 
 /// Register file shared by every op.
-#[repr(C)]
+#[repr(C, align(8))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Io {
     pub i: [i32; 8],

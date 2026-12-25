@@ -1,5 +1,6 @@
 //! `cLuxEnemyMover`: stuck counter, turning, speed multiplier and move-state animation choice.
 
+use super::ctx::{Ctx, g};
 use super::host::{AnimReq, Host};
 use super::{angle_dist_rad, angle_from_points_2d, cmin, dist3};
 use crate::math::{Vector3f, dot3, fma, len3, normalize3, sub3};
@@ -59,6 +60,24 @@ pub struct MoverParams {
     pub walk_to_stopped: [f32; 2],
     pub walk_to_run: [f32; 2],
     pub run_to_walk: [f32; 2],
+}
+
+impl MoverParams {
+    pub fn of(c: &Ctx) -> Self {
+        let cfg = unsafe { &*c.cfg };
+        Self {
+            turn_min_break_angle: cfg.turn_min_break_angle,
+            turn_break_mul: cfg.turn_break_mul,
+            turn_speed_mul: cfg.turn_speed_mul,
+            turn_max_speed: cfg.turn_max_speed,
+            move_speed_anim_mul: cfg.move_speed_anim_mul,
+            pose: g(c.pose),
+            stopped_to_walk: cfg.stopped_to_walk,
+            walk_to_stopped: cfg.walk_to_stopped,
+            walk_to_run: cfg.walk_to_run,
+            run_to_walk: cfg.run_to_walk,
+        }
+    }
 }
 
 fn at(a: &[f32; 2], i: i32) -> f32 {

@@ -5,7 +5,7 @@ use super::ffi::{CHost, OhplGa3Host};
 use super::host::Host;
 use super::machine::{Handler, Msg, Queue, STATE_LAST, update_state_machine};
 use super::mover::MoverParams;
-use super::{nav, save};
+use super::{nav, save, water};
 use crate::math::{Matrixf, v3};
 use std::ffi::c_void;
 
@@ -16,9 +16,9 @@ pub const LIFE_AFTER_WORLD_LOAD: u32 = 3;
 pub const LIFE_MAP_ENTER: u32 = 4;
 pub const LIFE_STEP: u32 = 5;
 pub const LIFE_SAVE: u32 = 6;
-pub const LIFE_LOAD_NAV: u32 = 7;
-pub const LIFE_SETUP_NAV: u32 = 8;
-pub const LIFE_SAVED_PS: u32 = 9;
+pub const LIFE_LOAD: u32 = 7;
+pub const LIFE_SETUP_SAVE: u32 = 8;
+pub const LIFE_MOVE_ANIM: u32 = 9;
 pub const LIFE_NAV_STATE: u32 = 10;
 pub const LIFE_NODE_CONTAINER: u32 = 11;
 pub const LIFE_SET_ACTIVE: u32 = 12;
@@ -35,7 +35,6 @@ pub const OP_NO_NODE_CONTAINER: u32 = 131;
 pub const OP_ASTAR_NEW: u32 = 132;
 pub const OP_STATE_EVENT: u32 = 133;
 pub const OP_PLAYER_IS_DETECTED: u32 = 134;
-pub const OP_MOVER_PARAMS: u32 = 135;
 pub const POSE_BIPED: i32 = 0;
 
 fn fill<T: Copy>(ps: &[*mut T], v: T) {
@@ -123,13 +122,17 @@ impl Handler for &H<'_> {
     }
 }
 
-fn mover_params(a4: &H) -> MoverParams {
-    let mut params = MoverParams::default();
-    a4.qp(OP_MOVER_PARAMS, (&raw mut params).cast());
-    params
+fn update_mover(c: &Ctx, a4: &H, ga3: &mut dyn Host, dt: f32) {
+    if let Some(m) = unsafe { c.mover.as_mut() } {
+        m.on_update(&MoverParams::of(c), dt, ga3);
+        water::splash_on_step(a4, ga3);
+    }
 }
 
 fn step(c: &Ctx, mut a4: &H, ga3: &mut dyn Host, which: i32, dt: f32) {
+    if which == e::STEP_MOVER {
+        return update_mover(c, a4, ga3, dt);
+    }
     let mut x = Env::new(c, ga3);
     match which {
         e::STEP_CAN_SEE => x.update_can_see_player(dt),
@@ -138,7 +141,7 @@ fn step(c: &Ctx, mut a4: &H, ga3: &mut dyn Host, which: i32, dt: f32) {
         e::STEP_STUCK_DOOR => x.update_check_stuck_at_door(dt),
         e::STEP_LAST_POS => x.update_check_last_player_pos(dt),
         e::STEP_STATE_MACHINE => update_state_machine(&x.st(), c.queue, dt, &mut a4),
-        e::STEP_CHAR_BODY => x.update_char_body(&mover_params(a4)),
+        e::STEP_CHAR_BODY => x.update_char_body(&MoverParams::of(c)),
         e::STEP_REGEN => x.update_regen_health(dt),
         _ => {}
     }
@@ -159,6 +162,13 @@ pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, nav_bits: u64, op: u32, io
         LIFE_STEP => {
             if let Some(c) = unsafe { b.c.as_ref() } {
                 step(c, a4, ga3, io.i[0], io.f[0]);
+            }
+        }
+        LIFE_MOVE_ANIM => {
+            if let Some(c) = unsafe { b.c.as_ref() }
+                && let Some(m) = unsafe { c.mover.as_mut() }
+            {
+                m.update_move_animation(&MoverParams::of(c), ga3);
             }
         }
         LIFE_SET_ACTIVE => e::on_set_active(b, a4, io.i[0] != 0),
@@ -188,17 +198,19 @@ pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, nav_bits: u64, op: u32, io
     0
 }
 
-fn save_op(b: &Base, a4: &H, n: *mut nav::Nav, op: u32, p: &[*mut c_void; 3]) -> u64 {
+fn save_op(b: &mut Base, a4: &H, n: *mut nav::Nav, op: u32, p: &[*mut c_void; 3]) -> u64 {
     unsafe {
         match op {
-            LIFE_SAVE => {
+            LIFE_SAVE | LIFE_LOAD => {
                 if let (Some(c), Some(x)) = (b.c.as_ref(), p[0].cast::<save::SaveIn>().as_ref()) {
-                    save::save(b, c, a4, n, x);
+                    if op == LIFE_SAVE {
+                        save::save(b, c, a4, n, x);
+                    } else {
+                        save::load(b, c, a4, n, x);
+                    }
                 }
             }
-            LIFE_LOAD_NAV => save::load_nav(n, p[0].cast()),
-            LIFE_SETUP_NAV => save::setup_nav(a4, n, p[0].cast()),
-            LIFE_SAVED_PS => return save::saved_ps(p[0].cast(), p[1].cast()),
+            LIFE_SETUP_SAVE => save::setup(a4, n, p[0].cast()),
             LIFE_NAV_STATE => save::nav_state(n, p[0].cast()),
             LIFE_NODE_CONTAINER => return n.as_ref().map_or(0, |n| n.nc as u64),
             _ => {}

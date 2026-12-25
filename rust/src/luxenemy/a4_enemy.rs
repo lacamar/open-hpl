@@ -30,7 +30,7 @@ const MUSIC_ATTACK: i32 = 1;
 const MOVE_SPEED_WALK: i32 = 0;
 
 const STEP_PF: i32 = 0;
-const STEP_MOVER: i32 = 1;
+pub(super) const STEP_MOVER: i32 = 1;
 pub(super) const STEP_CAN_SEE: i32 = 2;
 pub(super) const STEP_DETECTED: i32 = 3;
 pub(super) const STEP_IN_RANGE: i32 = 4;

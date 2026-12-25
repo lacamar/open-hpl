@@ -75,15 +75,7 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 			ohpl_ga3_update_moving(&pEnemy->mGa3Ctx, &host);
 			break;
 		}
-		case 1:
-		{
-			OhplGa3Host host = pEnemy->Ga3Host();
-			OhplGa3MoverParams params;
-			pEnemy->Ga3MoverParams(params);
-			ohpl_ga3_mover_update(pEnemy->mNav, &params, f[0], &host);
-			break;
-		}
-		case 2: case 3: case 4: case 5: case 6: case 7: case 9: case 10:
+		case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 9: case 10:
 			pEnemy->Life(kOhplAeLife_Step, *apIo);
 			break;
 		case 8:		pEnemy->UpdateEnemySpecific(f[0]); break;
@@ -92,7 +84,6 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	case kOhplA4Op_STATE_EVENT:
 		return pEnemy->StateEventImplement(apIo->i[0], (eLuxEnemyStateEvent)apIo->i[1], static_cast<cLuxStateMessage*>(apIo->p[0])) ? 1 : 0;
 	case kOhplA4Op_PLAYER_IS_DETECTED:	return pEnemy->PlayerIsDetected() ? 1 : 0;
-	case kOhplA4Op_MOVER_PARAMS:	pEnemy->Ga3MoverParams(*static_cast<OhplGa3MoverParams*>(apIo->p[0])); return 0;
 
 	case kOhplA4Op_PATROL_NODE:
 	{
@@ -137,6 +128,59 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 		case kOhplAePart_Mesh:			d.mMeshEntity.FromMeshEntity(pEnemy->mpMeshEntity); break;
 		case kOhplAePart_Body:			d.mCharBody.FromBody(pEnemy->mpCharBody); break;
 		}
+		return 0;
+	}
+
+	case kOhplA4Op_LOAD_PART:
+	{
+		iLuxEnemy_SaveData &d = *static_cast<iLuxEnemy_SaveData*>(apIo->p[0]);
+		int i = apIo->i[1];
+		switch(apIo->i[0])
+		{
+		case kOhplAePart_PS:			static_cast<cEnginePS_SaveData*>(apIo->p[1])->ToPS(pEnemy->mvParticleSystems[i]); break;
+		case kOhplAePart_Lights:		d.mvLights[i].ToLight(pEnemy->mvLights[i]); break;
+		case kOhplAePart_Billboards:	d.mvBillboards[i].ToBillboard(pEnemy->mvBillboards[i]); break;
+		case kOhplAePart_Mesh:			d.mMeshEntity.ToMeshEntity(pEnemy->mpMeshEntity); break;
+		case kOhplAePart_Body:			d.mCharBody.ToBody(pEnemy->mpCharBody); break;
+		}
+		return 0;
+	}
+	case kOhplA4Op_PART_COUNT:
+		switch(apIo->i[0])
+		{
+		case kOhplAePart_PS:			return (int)pEnemy->mvParticleSystems.size();
+		case kOhplAePart_Lights:		return (int)pEnemy->mvLights.size();
+		case kOhplAePart_Billboards:	return (int)pEnemy->mvBillboards.size();
+		}
+		return 0;
+	case kOhplA4Op_PS_NAME:			apIo->p[1] = (void*)pEnemy->mvParticleSystems[apIo->i[0]]->GetName().c_str(); return 0;
+	case kOhplA4Op_PS_REMOVE:
+	{
+		auto it = pEnemy->mvParticleSystems.begin() + apIo->i[0];
+		pEnemy->GetMap()->GetWorld()->DestroyParticleSystem(*it);
+		pEnemy->mvParticleSystems.erase(it);
+		return 0;
+	}
+	case kOhplA4Op_ADD_PATROL_NODE:
+		pEnemy->AddPatrolNode(static_cast<cAINode*>(apIo->p[0]), f[0], static_cast<const char*>(apIo->p[1]), apIo->i[0] != 0);
+		return 0;
+	case kOhplA4Op_NO_PATROL_NODE:	Error("Could not find patrol node id: %d for '%s'!\n", apIo->i[0], pEnemy->GetName().c_str()); return 0;
+
+	case kOhplA4Op_WATER:
+		apIo->p[0] = pEnemy->mA4.curAnim;
+		apIo->p[1] = pEnemy->mpWaterSurfaceData;
+		f[0] = pEnemy->mfWaterSurfaceY;
+		return pEnemy->mbInWater ? 1 : 0;
+	case kOhplA4Op_ANIM_EVENT_COUNT:	return pAnim->GetEventNum();
+	case kOhplA4Op_ANIM_EVENT:		f[0] = pAnim->GetEvent(apIo->i[0])->mfTime; return pAnim->GetEvent(apIo->i[0])->mType;
+	case kOhplA4Op_WATER_SPLASH:
+	{
+		cWorld *pWorld = pEnemy->GetMap()->GetWorld();
+		const char *sFile = static_cast<const char*>(apIo->p[0]);
+		iEntity3D *pSplash = NULL;
+		if(apIo->i[0] == kOhplAeSplash_PS)	pSplash = pWorld->CreateParticleSystem("Splash", sFile, 1);
+		else								pSplash = pWorld->CreateSoundEntity("Splash", sFile, true);
+		if(pSplash) pSplash->SetPosition(A4Get(f));
 		return 0;
 	}
 

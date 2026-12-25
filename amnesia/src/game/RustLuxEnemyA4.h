@@ -103,7 +103,6 @@ enum OhplA4Op : uint32_t
 	kOhplA4Op_ASTAR_NEW = 132,
 	kOhplA4Op_STATE_EVENT = 133,
 	kOhplA4Op_PLAYER_IS_DETECTED = 134,
-	kOhplA4Op_MOVER_PARAMS = 135,
 	kOhplA4Op_PATROL_NODE = 136,
 	kOhplA4Op_ANIM_NAME = 137,
 	kOhplA4Op_PS_EXISTS = 138,
@@ -112,6 +111,16 @@ enum OhplA4Op : uint32_t
 	kOhplA4Op_NODE_FROM_ID = 141,
 	kOhplA4Op_SAVE_RESIZE = 142,
 	kOhplA4Op_SAVE_PART = 143,
+	kOhplA4Op_LOAD_PART = 144,
+	kOhplA4Op_PART_COUNT = 145,
+	kOhplA4Op_PS_NAME = 146,
+	kOhplA4Op_PS_REMOVE = 147,
+	kOhplA4Op_ADD_PATROL_NODE = 148,
+	kOhplA4Op_WATER = 149,
+	kOhplA4Op_ANIM_EVENT_COUNT = 150,
+	kOhplA4Op_ANIM_EVENT = 151,
+	kOhplA4Op_WATER_SPLASH = 152,
+	kOhplA4Op_NO_PATROL_NODE = 153,
 };
 
 enum OhplAePart : int32_t
@@ -120,11 +129,17 @@ enum OhplAePart : int32_t
 	kOhplAePart_Mesh, kOhplAePart_Body,
 };
 
+enum OhplAeSplash : int32_t
+{
+	kOhplAeSplash_Sound,
+	kOhplAeSplash_PS,
+};
+
 enum OhplAeLife : uint32_t
 {
 	kOhplAeLife_New, kOhplAeLife_Free, kOhplAeLife_SetupAfterLoad, kOhplAeLife_AfterWorldLoad, kOhplAeLife_MapEnter,
 	kOhplAeLife_Step,
-	kOhplAeLife_Save, kOhplAeLife_LoadNav, kOhplAeLife_SetupNav, kOhplAeLife_SavedPS, kOhplAeLife_NavState, kOhplAeLife_NodeContainer,
+	kOhplAeLife_Save, kOhplAeLife_Load, kOhplAeLife_SetupSave, kOhplAeLife_MoveAnim, kOhplAeLife_NavState, kOhplAeLife_NodeContainer,
 	kOhplAeLife_SetActive, kOhplAeLife_DistToPlayer, kOhplAeLife_PlayerTowardAmount, kOhplAeLife_SeenByPlayer,
 	kOhplAeLife_InFovAtFeet, kOhplAeLife_VisibleAtFeet, kOhplAeLife_ClosestFood, kOhplAeLife_DamageShapeMatrix,
 };
@@ -133,10 +148,10 @@ struct OhplAeSave
 {
 	void *data;
 	const char *fileName;
-	const float *transform;
-	const float *scale;
-	bool disableTriggers;
-	bool deaf;
+	float *transform;
+	float *scale;
+	bool *disableTriggers;
+	bool *deaf;
 };
 
 struct OhplAeNavState
@@ -174,7 +189,7 @@ struct OhplA4Base
 
 static_assert(sizeof(OhplA4Io) == 88, "A4 layout");
 static_assert(sizeof(OhplA4Base) == 136, "A4 layout");
-static_assert(sizeof(OhplAeSave) == 40, "A4 layout");
+static_assert(sizeof(OhplAeSave) == 48, "A4 layout");
 static_assert(sizeof(OhplAeNavState) == 56, "A4 layout");
 
 template<class T> struct OhplA4Holder

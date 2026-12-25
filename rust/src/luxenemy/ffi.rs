@@ -4,7 +4,7 @@
 use super::ctx::{Ctx, Env};
 use super::grunt::{self, GruntHandler};
 use super::host::{Host, Io, v_of};
-use super::machine::{Msg, Queue};
+use super::machine::Msg;
 use super::mover::{MoverParams, MoverState};
 use super::nav;
 use super::pathfinder::{self, PfWin};
@@ -14,9 +14,8 @@ use std::ffi::c_void;
 const _: () = {
     use std::mem::{offset_of, size_of};
     assert!(size_of::<Msg>() == 36 && offset_of!(Msg, state) == 32);
-    assert!(size_of::<Io>() == 84 && offset_of!(Io, v) == 48);
+    assert!(size_of::<Io>() == 88 && offset_of!(Io, v) == 48);
     assert!(size_of::<MoverState>() == 32);
-    assert!(size_of::<MoverParams>() == 56);
     assert!(size_of::<PfWin>() == 612);
 };
 
@@ -63,14 +62,6 @@ macro_rules! env {
 unsafe fn v3p(p: *const f32) -> Vector3f {
     // SAFETY: `p` points at three floats.
     unsafe { v_of([*p, *p.add(1), *p.add(2)]) }
-}
-
-/// # Safety
-/// `q` is a live queue and `m` is readable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_queue_push_raw(q: *mut Queue, m: *const Msg) {
-    // SAFETY: caller contract.
-    unsafe { (&mut *q).msgs.push(*m) };
 }
 
 /// # Safety
@@ -127,63 +118,14 @@ pub extern "C" fn ohpl_ga3_grunt_damage_mul(cur: i32) -> f32 {
     grunt::damage_mul(cur)
 }
 
-fn mover(nav: u64) -> *mut MoverState {
-    let n = nav::ptr(nav);
-    // SAFETY: a live nav pointer; only a field address is taken.
-    if n.is_null() {
-        std::ptr::null_mut()
-    } else {
-        unsafe { &raw mut (*n).mover }
-    }
-}
-
-/// # Safety
-/// `p`, `h` are live; `nav` is a live handle.
+#[allow(clippy::missing_safety_doc)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_mover_update(
-    nav: u64,
-    p: *const MoverParams,
-    dt: f32,
-    h: *const OhplGa3Host,
-) {
-    let m = mover(nav);
-    if m.is_null() {
-        return;
-    }
-    // SAFETY: caller contract.
-    unsafe { (*m).on_update(&*p, dt, host!(h)) };
-    nav::step_effects(host!(h));
-}
-
-/// # Safety
-/// `p`, `h` are live; `nav` is a live handle.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_mover_update_move_animation(
-    nav: u64,
-    p: *const MoverParams,
-    h: *const OhplGa3Host,
-) {
-    let m = mover(nav);
-    if !m.is_null() {
-        // SAFETY: caller contract.
-        unsafe { (*m).update_move_animation(&*p, host!(h)) };
-    }
-}
-
-/// # Safety
-/// `p`, `h` are live; `nav` is a live handle.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_mover_speed_mul(
-    nav: u64,
-    p: *const MoverParams,
-    h: *const OhplGa3Host,
-) -> f32 {
-    let m = mover(nav);
-    if m.is_null() {
-        return 1.0;
-    }
-    // SAFETY: caller contract.
-    unsafe { (*m).calculate_speed_mul(&*p, host!(h)) }
+pub unsafe extern "C" fn ohpl_ga3_mover_speed_mul(c: *const Ctx, h: *const OhplGa3Host) -> f32 {
+    let c = unsafe { &*c };
+    let mover = unsafe { c.mover.as_ref() };
+    mover.map_or(1.0, |m| {
+        m.calculate_speed_mul(&MoverParams::of(c), host!(h))
+    })
 }
 
 /// # Safety

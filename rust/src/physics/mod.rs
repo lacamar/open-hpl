@@ -13,7 +13,7 @@ pub(crate) mod cxx_body;
 mod cxx_char;
 pub(crate) mod cxx_newton;
 mod cxx_physics;
-mod cxx_surface;
+pub(crate) mod cxx_surface;
 mod cxx_verlet;
 pub(crate) mod cxx_world;
 mod ffi;
