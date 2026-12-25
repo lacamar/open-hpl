@@ -3,7 +3,6 @@
 #include "SomaCritter.h"
 #include "SomaLux.h"
 #include "SomaScriptApi.h"
-#include "RustSomaHc.h"
 #include <type_traits>
 #include <cstring>
 #include <functional>
@@ -469,7 +468,6 @@ static int32_t MapOp(cSomaLuxMap *apMap, OhplS5Io *io, const tString &asIn)
 	case kOhplS9Map_CRITTER_FRAME: SomaBeginCritterFrame(); return 0;
 	case kOhplS9Map_LIGHT_CONN: SomaUpdateLightConnections(); return 0;
 	case kOhplS9Map_SOUNDSCAPE: cSomaSoundscape::Get()->Update(apMap, io->f[0]); return 0;
-	case kOhplS9Map_TICK: ohpl_so_hc_script_tick(); return 0;
 	case kOhplS9Map_LOOK_CAMERA:
 	{
 		cSomaLuxPlayer *pPlayer = cSomaLuxPlayer::Get();
@@ -601,10 +599,6 @@ int32_t OhplS9HostCall(uint32_t alOp, OhplS5Io *io)
 }
 
 void cSomaLuxMap::FireTimer(const tString &asName, const tString &asFunction) { mpRuntime->CallByName(mpScript, asFunction, asName); }
-
-double cSomaLuxMap::GetTime() { return ohpl_s9_map_time((size_t)this); }
-
-int cSomaLuxMap::GetTimeStamp() { return ohpl_s9_map_stamp((size_t)this); }
 
 void cSomaLuxUpdater::OnDraw(float afFrameTime)
 {

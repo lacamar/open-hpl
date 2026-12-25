@@ -42,7 +42,7 @@ enum OhplS9Op : uint32_t
 enum
 {
 	kOhplS9Map_DUMP_ENTER, kOhplS9Map_MESH_CLONE, kOhplS9Map_CALL_F, kOhplS9Map_CRITTER_FRAME, kOhplS9Map_LIGHT_CONN, kOhplS9Map_SOUNDSCAPE,
-	kOhplS9Map_TICK, kOhplS9Map_LOOK_CAMERA, kOhplS9Map_LOOKAT_CALL, kOhplS9Map_MESH_COVERAGE, kOhplS9Map_MESH_DESTROY,
+	kOhplS9Map_LOOK_CAMERA, kOhplS9Map_LOOKAT_CALL, kOhplS9Map_MESH_COVERAGE, kOhplS9Map_MESH_DESTROY,
 };
 enum
 {
@@ -76,8 +76,6 @@ extern "C" {
 	size_t ohpl_s9_uwp_list(size_t *out, size_t cap);
 	void ohpl_s9_register_natives(void *engine);
 	void ohpl_s9_map_free(size_t map);
-	double ohpl_s9_map_time(size_t map);
-	int32_t ohpl_s9_map_stamp(size_t map);
 	bool ohpl_s9_timer_get(size_t map, size_t i, OhplS9Timer *out);
 	void ohpl_s9_timers_clear(size_t map);
 	void ohpl_s9_timer_push_back(size_t map, const OhplS9Timer *t);

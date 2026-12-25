@@ -80,7 +80,6 @@ extern "C"
 {
 	void ohpl_so_body_contacts(void *world, void *const *bodies, size_t n, bool character, const float *at, void *ctx, OhplSoHcSink sink);
 	void ohpl_so_hc_install(OhplSoHc *host);
-	void ohpl_so_hc_script_tick();
 }
 
 #endif

@@ -3,11 +3,12 @@
 //! the S9 host ops `MAP` and `ENT` (SomaLux.cpp).
 
 use super::dissolve;
+use super::hc;
 use super::roster::Roster;
 use super::s5_input_ffi::Io;
 use super::s5_scriptable::ohpl_s5_ts_idle;
 use super::s5c_game::{Ops, with_ops};
-use super::s9_map::{ohpl_s9_map_stamp, timers_update};
+use super::s9_map::{map_stamp, timers_update};
 use crate::somaent::actions::{flush_pending, update_fades, update_gui, update_proc_animations};
 use crate::somaent::ent_core::Core;
 use crate::somaent::names::{Names, ohpl_se_names_set};
@@ -25,11 +26,10 @@ pub mod map_op {
     pub const CRITTER_FRAME: i32 = 3;
     pub const LIGHT_CONN: i32 = 4;
     pub const SOUNDSCAPE: i32 = 5;
-    pub const TICK: i32 = 6;
-    pub const LOOK_CAMERA: i32 = 7;
-    pub const LOOKAT_CALL: i32 = 8;
-    pub const MESH_COVERAGE: i32 = 9;
-    pub const MESH_DESTROY: i32 = 10;
+    pub const LOOK_CAMERA: i32 = 6;
+    pub const LOOKAT_CALL: i32 = 7;
+    pub const MESH_COVERAGE: i32 = 8;
+    pub const MESH_DESTROY: i32 = 9;
 }
 
 pub mod ent_op {
@@ -114,7 +114,7 @@ fn script_f(o: &dyn Ops, map: usize, decl: &[u8], dt: f32) {
 }
 
 pub fn update(o: &dyn Ops, map: usize, roster: &Roster, dt: f32) {
-    if ohpl_s9_map_stamp(map) == 0 {
+    if map_stamp(map) == 0 {
         map_op(o, map_op::DUMP_ENTER, map, 0.0, &[]);
     }
     dissolve::update(o, map, dt);
@@ -190,7 +190,13 @@ pub fn update(o: &dyn Ops, map: usize, roster: &Roster, dt: f32) {
     }
 }
 
-pub fn post_update(o: &dyn Ops, map: usize, roster: &mut Roster, dt: f32) {
+pub fn post_update(
+    o: &dyn Ops,
+    hc: Option<&dyn hc::Host>,
+    map: usize,
+    roster: &mut Roster,
+    dt: f32,
+) {
     for (ent, _, _) in roster.snapshot() {
         ent_op(o, ent_op::ATTACHMENT, ent, dt);
     }
@@ -208,7 +214,9 @@ pub fn post_update(o: &dyn Ops, map: usize, roster: &mut Roster, dt: f32) {
     }
     flush_pending(map);
     roster.flush();
-    map_op(o, map_op::TICK, map, 0.0, &[]);
+    if let Some(h) = hc {
+        hc::script_tick(h);
+    }
 }
 
 fn look_at(o: &dyn Ops, map: usize, roster: &Roster, dt: f32) {
@@ -339,5 +347,7 @@ pub unsafe extern "C" fn ohpl_slx_map_update(map: usize, roster: *const Roster, 
 pub unsafe extern "C" fn ohpl_slx_map_post_update(map: usize, roster: *mut Roster, dt: f32) {
     // SAFETY: caller contract.
     let r = unsafe { &mut *roster };
-    let _ = with_ops(|o| post_update(o, map, r, dt));
+    let h = hc::installed();
+    let h = h.as_ref().map(|h| h as &dyn hc::Host);
+    let _ = with_ops(|o| post_update(o, h, map, r, dt));
 }

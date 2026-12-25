@@ -10,7 +10,7 @@ use crate::math::{add3, fma, mul3, normalized, sub3, translation, v3};
 use crate::resources::vars::{Vars, vars};
 use crate::somalux::s5c_game::ohpl_s5c_game_interact_distance;
 use crate::somalux::s5d_player::ohpl_s5d_body;
-use crate::somalux::s9_map::ohpl_s9_map_time;
+use crate::somalux::s9_map::map_time;
 use crate::somascript::s2_as::Prop;
 use crate::somaui::ffi_s8d as imgui;
 use crate::types::{Matrixf, Vector3f};
@@ -210,7 +210,7 @@ pub(super) fn collides_with_character(ent: *mut c_void, body: *mut c_void) -> bo
     unsafe { (host().box_collides)(ent, &min, &max) }
 }
 
-pub(super) fn set_health(ent: *mut c_void, health: f32) {
+pub(crate) fn set_health(ent: *mut c_void, health: f32) {
     core_at(ent).mfHealth = health;
     script_call(ent, "void OnHealthChange()", &[], std::ptr::null_mut());
     let disabled = vars_of(ent, true).get_bool(b"DisableBreakable", false);
@@ -260,7 +260,7 @@ pub(super) fn add_body_callback(ent: *mut c_void) {
     let h = host();
     let start = match unsafe { (h.own_map)(ent) } {
         0 => 0.0,
-        map => ohpl_s9_map_time(map),
+        map => map_time(map),
     };
     if !unsafe { (h.arm_contacts)(ent, start) } {
         return;

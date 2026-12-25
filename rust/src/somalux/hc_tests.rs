@@ -1,6 +1,16 @@
 use super::hc::*;
 use crate::engine::h22_hc::{Request, Response};
+use crate::somaent::actions::set_health;
+use crate::somaent::driver::tests::{log, take};
+use crate::somaent::fake::FakeEnt;
+use crate::somalux::map_loop::post_update;
+use crate::somalux::roster::Roster;
+use crate::somalux::s5_input_ffi::Io;
+use crate::somalux::s5c_game::Ops;
 use std::cell::RefCell;
+use std::sync::{Mutex, PoisonError};
+
+static TICK_TESTS: Mutex<()> = Mutex::new(());
 
 fn req(kv: &[(&str, &str)]) -> Request {
     let mut r = Request::default();
@@ -119,6 +129,7 @@ impl Host for Fake {
     }
     fn exec(&self, code: &[u8], _: &[u8]) -> Option<Exec> {
         self.exec.borrow_mut().push(code.to_vec());
+        log("exec".into());
         let bad = code.ends_with(b"boom");
         Some(Exec {
             ok: !bad,
@@ -296,6 +307,7 @@ fn camera_and_settings() {
 
 #[test]
 fn script_tick_runs_steps_and_stops_on_error() {
+    let _guard = TICK_TESTS.lock().unwrap_or_else(PoisonError::into_inner);
     let h = Fake::default();
     assert_eq!(
         run(&h, "script_tick", &[("code", "go"), ("steps", "2")]),
@@ -319,6 +331,30 @@ fn script_tick_runs_steps_and_stops_on_error() {
         run(&h, "script_tick", &[]),
         r#"{"ok":true,"step":"1","output":"E\no"}"#
     );
+}
+
+#[test]
+fn map_post_update_ticks_the_script_once_after_pending_calls_and_breaks() {
+    struct Log;
+    impl Ops for Log {
+        fn go(&self, _: u32, io: Io) -> (i32, Io) {
+            (0, io)
+        }
+    }
+    let _guard = TICK_TESTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let h = Fake::default();
+    let mut e = FakeEnt::on_map(0x7100);
+    set_health(e.ptr(), 0.0);
+    take();
+    run(&h, "script_tick", &[("code", "go"), ("steps", "5")]);
+    let mut roster = Roster::default();
+    post_update(&Log, Some(&h), 0x7100, &mut roster, 0.5);
+    let log = take();
+    assert_eq!(log[log.len() - 2..], ["destroy 28928 ", "exec"]);
+    assert_eq!(log.iter().filter(|l| *l == "exec").count(), 1);
+    post_update(&Log, None, 0x7100, &mut roster, 0.5);
+    assert!(!take().contains(&"exec".to_string()));
+    run(&h, "script_tick", &[("code", ""), ("steps", "0")]);
 }
 
 #[test]

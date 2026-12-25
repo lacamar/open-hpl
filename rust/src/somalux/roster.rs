@@ -343,7 +343,7 @@ mod tests {
         let none = std::ptr::null_mut();
         unsafe { collide_from_contact(e.ptr(), none, none, &Contact::default()) };
         let calls = |map| {
-            post_update(&Quiet, map, &mut Roster::default(), 0.5);
+            post_update(&Quiet, None, map, &mut Roster::default(), 0.5);
             let log = crate::somaent::driver::tests::take();
             log.iter()
                 .filter(|l| l.starts_with("call void OnPhysicsCollision("))

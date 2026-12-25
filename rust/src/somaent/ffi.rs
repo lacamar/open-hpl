@@ -6,6 +6,7 @@ use super::geom::{self, Obb};
 use super::logic;
 use super::motion::{self, Move, Rotate};
 use super::props::{self, Op, Vars};
+use crate::somalux::s9_map::map_time;
 use crate::string_ffi::units;
 use crate::types::{Color, Matrixf, Vector3f};
 use std::ffi::c_void;
@@ -198,11 +199,11 @@ pub extern "C" fn ohpl_gs1_break_gate(
     broken: bool,
     active: bool,
     speed: f32,
-    has_map: bool,
-    time: f64,
+    map: usize,
     start: f64,
 ) -> bool {
-    logic::break_gate(breakable, broken, active, speed, has_map, time, start)
+    let time = map_time(map);
+    logic::break_gate(breakable, broken, active, speed, map != 0, time, start)
 }
 
 #[unsafe(no_mangle)]

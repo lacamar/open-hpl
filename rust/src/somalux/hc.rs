@@ -642,18 +642,15 @@ pub fn script_tick(h: &dyn Host) {
     t.output.extend_from_slice(&r.output);
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_so_hc_script_tick() {
-    if let Some(h) = unsafe { HOST.load(AtomicOrdering::SeqCst).as_ref() } {
-        script_tick(&CHost(h));
-    }
+pub(super) fn installed() -> Option<impl Host> {
+    unsafe { HOST.load(AtomicOrdering::SeqCst).as_ref() }.map(CHost)
 }
 
 pub fn handle(cmd: &[u8], req: &Request, resp: &mut Response) -> bool {
-    let Some(h) = (unsafe { HOST.load(AtomicOrdering::SeqCst).as_ref() }) else {
+    let Some(h) = installed() else {
         return false;
     };
-    handle_with(&CHost(h), cmd, req, resp)
+    handle_with(&h, cmd, req, resp)
 }
 
 pub fn handle_with(h: &dyn Host, cmd: &[u8], req: &Request, resp: &mut Response) -> bool {

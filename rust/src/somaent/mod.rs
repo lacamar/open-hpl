@@ -9,7 +9,7 @@ pub mod effects;
 pub mod ent_core;
 #[cfg(test)]
 pub(crate) mod fake;
-mod ffi;
+pub(crate) mod ffi;
 pub mod geom;
 mod gui_screen;
 pub mod logic;

@@ -65,8 +65,6 @@ public:
 	bool CollideCall(cSomaLuxEntity *apParent, cSomaLuxEntity *apChild, const tString &asFunc, int alState);
 
 	void FireTimer(const tString &asName, const tString &asFunction);
-	double GetTime();
-	int GetTimeStamp();
 	// cLuxPreloadCache: held until the map goes
 	void PreloadEntity(const tString &asFile);
 	void PreloadParticleSystem(const tString &asFile);

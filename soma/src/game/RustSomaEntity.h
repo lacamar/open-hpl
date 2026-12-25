@@ -92,7 +92,7 @@ extern "C" {
 	bool ohpl_gs1_effects_on(float alpha, bool active);
 	bool ohpl_gs1_light_lit(const hpl::cColor *col, bool on);
 
-	bool ohpl_gs1_break_gate(bool breakable, bool broken, bool active, float speed, bool has_map, double time, double start);
+	bool ohpl_gs1_break_gate(bool breakable, bool broken, bool active, float speed, size_t map, double start);
 	bool ohpl_gs1_break_energy_exceeds(float speed, float mass, float other_mass, float v1, float v2, float min_energy);
 	int ohpl_gs1_anim_update_action(bool has_mesh, int current, bool playing, bool queued, bool has_callback);
 	int ohpl_gs1_play_plan(bool has_mesh, int idx, bool name_empty, int num_states, float fade);

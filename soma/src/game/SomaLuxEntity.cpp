@@ -892,7 +892,7 @@ void cSomaLuxEntity::cBreakBodyCallback::OnBodyCollide(iPhysicsBody *apBody, iPh
 	cSomaLuxMap *pMap = mpEntity->mpMap ? mpEntity->mpMap : cSomaLuxMap::GetCurrent();
 	gpSeCollide(mpEntity, apBody, apCollideBody, apContactData);
 	float fSpeed = apContactData->mfMaxContactNormalSpeed;
-	if (ohpl_gs1_break_gate(mpEntity->mpCore->mbBreakable, mpEntity->mpCore->mbBroken, mpEntity->mpCore->mbActive, fSpeed, pMap != NULL, pMap ? pMap->GetTime() : 0.0, mfStartTime) == false)
+	if (ohpl_gs1_break_gate(mpEntity->mpCore->mbBreakable, mpEntity->mpCore->mbBroken, mpEntity->mpCore->mbActive, fSpeed, (size_t)pMap, mfStartTime) == false)
 		return;
 	float fV1 = apBody->GetVelocityAtPosition(apContactData->mvContactPosition).Length();
 	float fV2 = apCollideBody->GetVelocityAtPosition(apContactData->mvContactPosition).Length();

@@ -132,6 +132,14 @@ pub(crate) fn advance_time(map: usize, seconds: f64) {
     with_map(map, |m| m.time += seconds);
 }
 
+pub(crate) fn map_time(map: usize) -> f64 {
+    MAPS.with(|m| m.borrow().get(&map).map_or(0.0, |m| m.time))
+}
+
+pub(super) fn map_stamp(map: usize) -> i32 {
+    with_map(map, |m| m.stamp)
+}
+
 fn dump(o: &dyn Ops, line: &str) {
     if o.go(op::DUMP_ENABLED, Io::new()).0 != 0 {
         send(o, op::DUMP_LOG, format!("s9 {line}").as_bytes());
@@ -843,12 +851,10 @@ fn register_map_natives(s: &Soma) {
             f.release_handles();
         },
     );
-    s.method(M, "int GetTimeStamp()", |f| {
-        f.ret(with_map(this_map(f), |m| m.stamp))
-    });
+    s.method(M, "int GetTimeStamp()", |f| f.ret(map_stamp(this_map(f))));
     s.method(M, "float GetElapsedTime(int alTimeStamp)", |f| {
         let st: i32 = f.arg(0);
-        let diff = with_map(this_map(f), |m| m.stamp).wrapping_sub(st);
+        let diff = map_stamp(this_map(f)).wrapping_sub(st);
         let ups = with_o(|o| o.go(op::UPDATES_PER_SEC, Io::new()).0).unwrap_or(1);
         f.ret(diff as f32 / ups as f32);
     });
@@ -1112,16 +1118,6 @@ pub unsafe extern "C" fn ohpl_s9_register_natives(engine: *mut c_void) {
 pub extern "C" fn ohpl_s9_map_free(map: usize) {
     crate::somaent::actions::forget_map(map);
     MAPS.with(|m| m.borrow_mut().remove(&map));
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_s9_map_time(map: usize) -> f64 {
-    with_map(map, |m| m.time)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_s9_map_stamp(map: usize) -> i32 {
-    with_map(map, |m| m.stamp)
 }
 
 /// # Safety
