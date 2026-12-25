@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.70
+Version:        1.4.71
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,25 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.71-1
+- Procedural animation state, play and update moved to Rust
+- map_loop calls the update directly
+- three ohpl_gs1_proc_* seams retired
+- ohpl_se_proc_add added for the C++ prop loader (exception stated in the bead). Lint and tests pass. 
+- Rebirth and Bunker dumps not compared
+- LuxEnemy.cpp LoadFromSaveData..Ga3Get ported to rust/src/luxenemy (save load, patrol setup, water st
+- C++ bodies and seams ohpl_ga3_queue_push_raw, ohpl_ga3_mover_update, ohpl_ga3_mover_update_move_anim
+- a4b/rt dumps identical, a1b/a7b equal, a5 7/8 identical plus 1 known alternative
+- Amnesia save round trip 0/0
+- quick-gate maps ok when run one by one. gate.sh --quick was stopped in the headless queue
+- cLuxBase InitApp..SaveConfig and app state ported to Rust
+- listed C-ABI seams, boot helpers and LuxBasePersonal.h removed
+- legacy save migration regression fixed with a test. Full amnesia+amfp gate still running, save round
+- DetailMeshes and Finish order driven from rust/src/world_hpm/drive.rs through drive::Host
+- C++ keeps CreateMesh, SubMeshBounds, DetailEntity, FinishStep
+- four ohpl_h4_* seams retired
+- HpmVtTests drives ParseHpmMap through the Vt with a real world registry. DirLight..ExposureArea belo
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.70-1
 - iResourceBase ctor, IncUserCount, SetFullPath and LogDestroyed are in Rust
 - the virtual dtor is inline with offset asserts
