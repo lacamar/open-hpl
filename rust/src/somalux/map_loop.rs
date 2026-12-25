@@ -7,7 +7,7 @@ use super::s5_input_ffi::Io;
 use super::s5_scriptable::ohpl_s5_ts_idle;
 use super::s5c_game::{Ops, with_ops};
 use super::s9_map::{ohpl_s9_map_stamp, timers_update};
-use crate::somaent::actions::update_fades;
+use crate::somaent::actions::{flush_breaks, update_fades};
 use crate::somaent::ent_core::Core;
 use crate::somaent::names::{Names, ohpl_se_names_set};
 use std::ffi::c_void;
@@ -207,6 +207,7 @@ pub fn post_update(o: &dyn Ops, map: usize, roster: &mut Roster, dt: f32) {
         });
     }
     map_op(o, map_op::PENDING, map, 0.0, &[]);
+    flush_breaks(map);
     roster.flush();
     map_op(o, map_op::TICK, map, 0.0, &[]);
 }

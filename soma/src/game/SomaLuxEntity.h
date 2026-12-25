@@ -238,9 +238,6 @@ public:
 	std::vector<cColor> mvEffectDefaults;
 	bool CollidesWithPlayer();
 
-	void SetHealth(float afX);
-	void GiveDamage(float afAmount, int alStrength, const tString &asType, const tString &asSource);
-	void Break();
 	void DoBreak();
 	void AddBodyCallback();
 	void OnPhysicsCollision(iPhysicsBody *apBody, iPhysicsBody *apCollideBody, const cPhysicsContactData &aData);

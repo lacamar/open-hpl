@@ -227,6 +227,43 @@ fn register_props(e: Engine) {
         "void Prop_StopMovement(const tString &in asPropName)",
         |f| for_matching(f.str_arg(0), |p| stop_move(core_at(p))),
     );
+    for t in [
+        "iLuxEntity",
+        "cLuxProp",
+        "cLuxArea",
+        "cLuxAgent",
+        "cLuxCritter",
+        "cLuxLiquidArea",
+    ]
+    .into_iter()
+    .filter(|t| has_type(e, t))
+    {
+        s.method(
+            t,
+            "void GiveDamage(float afAmount, int alStrength, const tString&in asType, const tString&in asSource)",
+            |f| actions::give_damage(f.this, f.arg(0), f.arg(1), f.str_arg(2), f.str_arg(3)),
+        );
+    }
+    for t in ["cLuxProp", "cLuxCritter"]
+        .into_iter()
+        .filter(|t| has_type(e, t))
+    {
+        s.method(t, "void SetHealth(float afX)", |f| {
+            actions::set_health(f.this, f.arg(0))
+        });
+    }
+    s.func(
+        "void Prop_SetHealth(const tString &in asPropName, float afHealth)",
+        |f| for_matching(f.str_arg(0), |p| actions::set_health(p, f.arg(1))),
+    );
+    s.func(
+        "void Prop_AddHealth(const tString &in asPropName, float afHealth)",
+        |f| {
+            for_matching(f.str_arg(0), |p| {
+                actions::set_health(p, core_at(p).mfHealth + f.arg::<f32>(1))
+            })
+        },
+    );
     if has_type(e, "cLuxProp") {
         register_prop_only(&s);
     }
@@ -238,6 +275,9 @@ fn register_props(e: Engine) {
 }
 
 fn register_prop_only(s: &Soma) {
+    s.method("cLuxProp", "void Break()", |f| {
+        actions::break_entity(f.this)
+    });
     s.method("cLuxProp", "bool IsMoving()", |f| {
         f.ret(core(f).mMove.moving)
     });
@@ -292,6 +332,7 @@ pub unsafe extern "C" fn ohpl_se_register_props(
 ) {
     CORE_OFFSET.store(core_offset, Ordering::Relaxed);
     HOST.store(host.cast_mut(), Ordering::Relaxed);
+    unsafe { ((*host).set_break)(actions::break_from_contact) };
     register_props(Engine(engine));
 }
 

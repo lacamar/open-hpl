@@ -246,16 +246,6 @@ pub unsafe extern "C" fn ohpl_gs1_proc_track(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_gs1_damage_amount(amount: f32, strength: i32, toughness: i32) -> f32 {
-    logic::damage_amount(amount, strength, toughness)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_gs1_health_breaks(health: f32, disable_breakable: bool) -> bool {
-    logic::health_breaks(health, disable_breakable)
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn ohpl_gs1_break_gate(
     breakable: bool,
     broken: bool,

@@ -196,7 +196,7 @@ unsafe fn user_variable(this: *const u8, v: &Vars, n: *const CxxStr) -> *mut Cxx
     }
 }
 
-unsafe fn vars<'a>(this: *const u8) -> &'a mut Vars {
+pub(crate) unsafe fn vars<'a>(this: *const u8) -> &'a mut Vars {
     unsafe { ptr_member(this, VARS_OFFSET) }
 }
 

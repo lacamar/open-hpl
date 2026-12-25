@@ -457,10 +457,6 @@ void cSomaLuxMap::FlushPending()
 	vCollisions.swap(mvPendingCollisions);
 	for (cPendingCollision &col : vCollisions)
 		col.mpEntity->OnPhysicsCollision(col.mpBody, col.mpCollideBody, col.mData);
-	std::vector<cSomaLuxEntity *> vBreaks;
-	vBreaks.swap(mvPendingBreaks);
-	for (cSomaLuxEntity *pEnt : vBreaks)
-		pEnt->DoBreak();
 }
 
 void cSomaLuxMap::LookAtCall(const tString &asFunc, const tString &asName, int alState)

@@ -469,6 +469,8 @@ static void SetScriptArgs(asIScriptContext *apCtx, const OhplSeArg *apArgs, size
 	}
 }
 
+static void (*gpSeBreak)(void *) = NULL;
+
 static const OhplSeHost gSeHost = {
 	+[](void *c, cMatrixf *m) { *m = ((cSomaLuxEntity *)c)->GetMatrix(); },
 	+[](void *c, const cMatrixf *m) { ((cSomaLuxEntity *)c)->SetMatrix(*m, true); },
@@ -500,6 +502,10 @@ static const OhplSeHost gSeHost = {
 		else
 			((cSomaLuxEntity *)c)->Call(d.Str(), args);
 	},
+	+[](void *c) { cSomaLuxMap *m = ((cSomaLuxEntity *)c)->mpMap; return (size_t)(m ? m : cSomaLuxMap::GetCurrent()); },
+	+[](void *c, bool i) { return (const void *)(i ? &((cSomaLuxEntity *)c)->mInstanceVars : &((cSomaLuxEntity *)c)->mVars); },
+	+[](void *c) { ((cSomaLuxEntity *)c)->DoBreak(); },
+	+[](void (*f)(void *)) { gpSeBreak = f; },
 };
 
 void cSomaLuxEntity::UpdateStaticMoveSound()
@@ -1031,36 +1037,6 @@ bool cSomaLuxEntity::CollidesWithPlayer()
 	return pPlayer && mpCore->mbActive && SomaEntitiesCollide(this, pPlayer);
 }
 
-void cSomaLuxEntity::SetHealth(float afX)
-{
-	mpCore->mfHealth = afX;
-	Call("void OnHealthChange()");
-	if (ohpl_gs1_health_breaks(mpCore->mfHealth, mInstanceVars.GetVarBool("DisableBreakable", false)))
-		Break();
-}
-
-void cSomaLuxEntity::GiveDamage(float afAmount, int alStrength, const tString &asType, const tString &asSource)
-{
-	afAmount = ohpl_gs1_damage_amount(afAmount, alStrength, mVars.GetVarInt("Toughness", 0));
-	SetHealth(mpCore->mfHealth - afAmount);
-	Call("void GiveDamage(float, int, const tString&in, const tString&in)", [&](asIScriptContext *c) {
-		c->SetArgFloat(0, afAmount);
-		c->SetArgDWord(1, alStrength);
-		c->SetArgObject(2, (void *)&asType);
-		c->SetArgObject(3, (void *)&asSource);
-	});
-}
-
-// Deferred like cLuxMap::DestroyEntity: runs after the entity update loop
-void cSomaLuxEntity::Break()
-{
-	cSomaLuxMap *pMap = mpMap ? mpMap : cSomaLuxMap::GetCurrent();
-	if (mpCore->mbBroken || pMap == NULL)
-		return;
-	mpCore->mbBroken = true;
-	pMap->mvPendingBreaks.push_back(this);
-}
-
 // cLuxProp_Object::BeforePropDestruction
 void cSomaLuxEntity::DoBreak()
 {
@@ -1158,7 +1134,7 @@ void cSomaLuxEntity::cBreakBodyCallback::OnBodyCollide(iPhysicsBody *apBody, iPh
 	float fV1 = apBody->GetVelocityAtPosition(apContactData->mvContactPosition).Length();
 	float fV2 = apCollideBody->GetVelocityAtPosition(apContactData->mvContactPosition).Length();
 	if (ohpl_gs1_break_energy_exceeds(fSpeed, apBody->GetMass(), apCollideBody->GetMass(), fV1, fV2, mpEntity->mVars.GetVarFloat("BreakMinEnergy", 1000)))
-		mpEntity->Break();
+		gpSeBreak(mpEntity);
 }
 
 // iLuxEntity::ChangeConnectionState: the map callback, then every connected entity's script
@@ -2650,10 +2626,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 	SOMA_METHOD(e, "cLuxLiquidArea", "iPhysicsBody@ GetAreaBody()", +[](cSomaLuxEntity *p) { return p->GetMainBody(); });
 	for (const char *pType : vTypes)
 		if (e->GetTypeInfoByName(pType))
-			SOMA_METHOD(e, pType, "void GiveDamage(float afAmount, int alStrength, const tString&in asType, const tString&in asSource)",
-						+[](cSomaLuxEntity *p, float a, int l, const tString &t, const tString &s) { p->GiveDamage(a, l, t, s); });
-	for (const char *pType : vTypes)
-		if (e->GetTypeInfoByName(pType))
 		{
 			SOMA_METHOD(e, pType, "bool CollidesWithPlayer()", +[](cSomaLuxEntity *p) { return p->CollidesWithPlayer(); });
 			SOMA_METHOD(e, pType, "bool CheckCharacterCollision(iCharacterBody @apBody, cLuxMap @apMap)", +[](cSomaLuxEntity *p, iCharacterBody *b, void *) {
@@ -2721,10 +2693,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 					}
 				});
 	ohpl_se_register_props(e, offsetof(cSomaLuxEntity, mpCore), &gSeHost);
-	SOMA_METHOD(e, "cLuxProp", "void SetHealth(float afX)", +[](cSomaLuxEntity *p, float x) { p->SetHealth(x); });
-	SOMA_METHOD(e, "cLuxProp", "void Break()", +[](cSomaLuxEntity *p) { p->Break(); });
-	SOMA_FUNC(e, "void Prop_SetHealth(const tString &in asPropName, float afHealth)", +[](const tString &n, float x) { ForMatching(n, [x](cSomaLuxEntity *p) { p->SetHealth(x); }); });
-	SOMA_FUNC(e, "void Prop_AddHealth(const tString &in asPropName, float afHealth)", +[](const tString &n, float x) { ForMatching(n, [x](cSomaLuxEntity *p) { p->SetHealth(p->mpCore->mfHealth + x); }); });
 	SOMA_FUNC(e, "float Prop_GetHealth(const tString &in asPropName)", +[](const tString &n) { cSomaLuxEntity *p = Find(n); return p ? p->mpCore->mfHealth : 0.0f; });
 	if (e->GetTypeInfoByName("cLuxArea"))
 	{

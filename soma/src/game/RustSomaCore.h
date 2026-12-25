@@ -157,6 +157,10 @@ struct OhplSeHost
 	void (*anim_reset)(void *);
 	void (*for_matching)(const unsigned char *, size_t, void (*)(void *, void *), void *);
 	void (*call_entity)(void *, OhplSeText decl, const OhplSeArg *, size_t, bool *ret);
+	size_t (*map_or_current)(void *);
+	const void *(*vars)(void *, bool instance);
+	void (*do_break)(void *);
+	void (*set_break)(void (*)(void *));
 };
 
 extern "C"

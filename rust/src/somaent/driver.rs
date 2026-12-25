@@ -101,6 +101,10 @@ pub struct Host {
         *mut c_void,
     ),
     pub call_entity: unsafe extern "C" fn(*mut c_void, Text, *const Arg, usize, *mut bool),
+    pub map_or_current: unsafe extern "C" fn(*mut c_void) -> usize,
+    pub vars: unsafe extern "C" fn(*mut c_void, bool) -> *const u8,
+    pub do_break: unsafe extern "C" fn(*mut c_void),
+    pub set_break: unsafe extern "C" fn(unsafe extern "C" fn(*mut c_void)),
 }
 
 pub(super) struct Ent<'a> {
@@ -304,7 +308,7 @@ pub unsafe extern "C" fn ohpl_se_update_move(
 pub(crate) mod tests {
     use super::*;
     use crate::math::IDENTITY;
-    use crate::somaent::fake::call_entity;
+    use crate::somaent::fake::{call_entity, do_break, map_or_current, set_break, vars};
     use std::cell::RefCell;
 
     thread_local! {
@@ -379,6 +383,10 @@ pub(crate) mod tests {
         anim_reset,
         for_matching,
         call_entity,
+        map_or_current,
+        vars,
+        do_break,
+        set_break,
     };
 
     pub fn take() -> Vec<String> {

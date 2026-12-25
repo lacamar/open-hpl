@@ -1094,6 +1094,7 @@ pub unsafe extern "C" fn ohpl_s9_register_natives(engine: *mut c_void) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ohpl_s9_map_free(map: usize) {
+    crate::somaent::actions::forget_map(map);
     MAPS.with(|m| m.borrow_mut().remove(&map));
 }
 

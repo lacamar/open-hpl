@@ -110,8 +110,6 @@ extern "C" {
 	void ohpl_gs1_proc_track(const OhplGs1Proc *, bool rotate, bool reverse, const hpl::cVector3f *axes, float min, float max, int cycles,
 							 const unsigned char *easing, size_t easing_len, hpl::cMatrixf *out);
 
-	float ohpl_gs1_damage_amount(float amount, int strength, int toughness);
-	bool ohpl_gs1_health_breaks(float health, bool disable_breakable);
 	bool ohpl_gs1_break_gate(bool breakable, bool broken, bool active, float speed, bool has_map, double time, double start);
 	bool ohpl_gs1_break_energy_exceeds(float speed, float mass, float other_mass, float v1, float v2, float min_energy);
 	int ohpl_gs1_anim_update_action(bool has_mesh, int current, bool playing, bool queued, bool has_callback);

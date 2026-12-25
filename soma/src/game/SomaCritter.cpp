@@ -288,6 +288,5 @@ void SomaRegisterCritterNatives(asIScriptEngine *e)
 	SOMA_METHOD(e, T, "bool GetCanRunOnWalls()", +[](E *p) { return State(p).mRust.can_run_on_walls; });
 	SOMA_METHOD(e, T, "void SetUseRayCollision(bool abX)", +[](E *p, bool b) { State(p).mRust.use_ray_collision = b; });
 	SOMA_METHOD(e, T, "bool GetUseRayCollision()", +[](E *p) { return State(p).mRust.use_ray_collision; });
-	SOMA_METHOD(e, T, "void SetHealth(float afX)", +[](E *p, float x) { p->SetHealth(x); });
 	SOMA_METHOD(e, T, "float GetHealth()", +[](E *p) { return p->mpCore->mfHealth; });
 }

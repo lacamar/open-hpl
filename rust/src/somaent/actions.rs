@@ -1,8 +1,20 @@
 use super::driver::{Arg, Text};
 use super::logic;
 use super::natives::{core_at, ent_at, host};
+use crate::resources::vars::{Vars, vars};
 use crate::somalux::s5c_game::ohpl_s5c_game_interact_distance;
 use std::ffi::c_void;
+use std::sync::{Mutex, PoisonError};
+
+static BREAKS: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
+
+fn breaks<R>(f: impl FnOnce(&mut Vec<(usize, usize)>) -> R) -> R {
+    f(&mut BREAKS.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+fn vars_of<'a>(ent: *mut c_void, instance: bool) -> &'a Vars {
+    unsafe { vars((host().vars)(ent, instance)) }
+}
 
 fn script_call(ent: *mut c_void, decl: &str, args: &[Arg], ret: *mut bool) {
     let decl = Text::new(decl.as_bytes());
@@ -44,6 +56,70 @@ pub unsafe extern "C" fn ohpl_se_can_interact(
     can_interact(ent, kind, body)
 }
 
+pub(super) fn set_health(ent: *mut c_void, health: f32) {
+    core_at(ent).mfHealth = health;
+    script_call(ent, "void OnHealthChange()", &[], std::ptr::null_mut());
+    let disabled = vars_of(ent, true).get_bool(b"DisableBreakable", false);
+    if logic::health_breaks(core_at(ent).mfHealth, disabled) {
+        break_entity(ent);
+    }
+}
+
+pub(super) fn give_damage(
+    ent: *mut c_void,
+    amount: f32,
+    strength: i32,
+    kind: &[u8],
+    source: &[u8],
+) {
+    let toughness = vars_of(ent, false).get_int(b"Toughness", 0);
+    let amount = logic::damage_amount(amount, strength, toughness);
+    set_health(ent, core_at(ent).mfHealth - amount);
+    script_call(
+        ent,
+        "void GiveDamage(float, int, const tString&in, const tString&in)",
+        &[
+            Arg::float(amount),
+            Arg::int(strength),
+            Arg::string(kind),
+            Arg::string(source),
+        ],
+        std::ptr::null_mut(),
+    );
+}
+
+pub(super) fn break_entity(ent: *mut c_void) {
+    let map = unsafe { (host().map_or_current)(ent) };
+    let c = core_at(ent);
+    if c.mbBroken || map == 0 {
+        return;
+    }
+    c.mbBroken = true;
+    breaks(|b| b.push((map, ent as usize)));
+}
+
+pub(super) unsafe extern "C" fn break_from_contact(ent: *mut c_void) {
+    break_entity(ent);
+}
+
+fn take_breaks(map: usize) -> Vec<usize> {
+    breaks(|b| {
+        b.extract_if(.., |(m, _)| *m == map)
+            .map(|(_, ent)| ent)
+            .collect()
+    })
+}
+
+pub(crate) fn flush_breaks(map: usize) {
+    for ent in take_breaks(map) {
+        unsafe { (host().do_break)(ent as *mut c_void) };
+    }
+}
+
+pub(crate) fn forget_map(map: usize) {
+    take_breaks(map);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,5 +152,56 @@ mod tests {
         assert_eq!(max_interact_distance(e.ptr()), 1.25);
         e.core.mfMaxInteractDistance = 0.0;
         assert_eq!(max_interact_distance(e.ptr()), 2.0);
+    }
+
+    #[test]
+    fn health_at_zero_breaks_once_and_only_on_its_own_map() {
+        let (mut e, mut other) = (FakeEnt::on_map(101), FakeEnt::on_map(102));
+        set_health(e.ptr(), 0.0);
+        set_health(e.ptr(), -1.0);
+        set_health(other.ptr(), 5.0);
+        assert!(e.core.mbBroken && !other.core.mbBroken);
+        assert_eq!(take(), ["call void OnHealthChange()"; 3]);
+        flush_breaks(102);
+        assert!(take().is_empty());
+        flush_breaks(101);
+        flush_breaks(101);
+        assert_eq!(take(), ["break 101"]);
+    }
+
+    #[test]
+    fn disabled_breakable_survives_zero_health() {
+        let mut e = FakeEnt::on_map(103);
+        e.instance.set(b"DisableBreakable", b"true");
+        set_health(e.ptr(), 0.0);
+        assert!(!e.core.mbBroken);
+    }
+
+    #[test]
+    fn damage_is_scaled_by_toughness_and_reported_to_the_script() {
+        let mut e = FakeEnt::on_map(104);
+        e.core.mfHealth = 100.0;
+        e.vars.set(b"Toughness", b"2");
+        give_damage(e.ptr(), 10.0, 1, b"Slash", b"Knife");
+        assert_eq!(e.core.mfHealth, 95.0);
+        let want = "call void GiveDamage(float, int, const tString&in, const tString&in) 5 1 'Slash' 'Knife'";
+        assert_eq!(take(), ["call void OnHealthChange()", want]);
+    }
+
+    #[test]
+    fn entity_without_a_map_does_not_break() {
+        let mut e = FakeEnt::new();
+        break_entity(e.ptr());
+        assert!(!e.core.mbBroken);
+    }
+
+    #[test]
+    fn a_freed_map_drops_its_breaks() {
+        let mut e = FakeEnt::on_map(105);
+        unsafe { break_from_contact(e.ptr()) };
+        assert!(e.core.mbBroken);
+        crate::somalux::s9_map::ohpl_s9_map_free(105);
+        flush_breaks(105);
+        assert!(take().is_empty());
     }
 }
