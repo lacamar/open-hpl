@@ -5,6 +5,7 @@
 use super::a4_replay_gen::{CTX_SIZES, ENTRY_NAMES, OUT_BYTES, RETIRED, Reader, dispatch};
 use super::a4_state::{Base, Io, Table};
 use super::ctx::Ctx;
+use super::engine::OP_GAME;
 use super::machine::{Msg, Queue};
 use std::ffi::c_void;
 
@@ -13,6 +14,7 @@ const BASE_BYTES: usize = std::mem::size_of::<Base>();
 const IO_BYTES: usize = std::mem::size_of::<Io>();
 const MSG_BYTES: usize = std::mem::size_of::<Msg>();
 const GA3_IO: usize = 84;
+const RECORDED_SET_ACTIVE_SPECIFIC: u32 = 80;
 /// Only reached from `ohpl_a4_on_update`, whose vectors cover them.
 const INSIDE_ON_UPDATE: &[&str] = &[
     "ohpl_a4_update_sound_state",
@@ -203,6 +205,9 @@ impl Mem {
 unsafe extern "C" fn host_call(ctx: *mut c_void, op: u32, io: *mut Io) -> i32 {
     // SAFETY: `ctx` is the `Replay` the test passed; `io` is the caller's register file.
     let (rp, io) = unsafe { (&mut *ctx.cast::<Replay>(), &mut *io) };
+    if op == OP_GAME {
+        return 0;
+    }
     let Some(ev) = rp.events.get(rp.pos) else {
         rp.fail
             .get_or_insert_with(|| format!("extra host call op {op}"));
@@ -291,6 +296,7 @@ fn replay_one(rec: &[u8]) -> Result<(), String> {
     while r.u32() == 1 {
         events.push(rd_event(&mut r));
     }
+    events.retain(|e| e.op != RECORDED_SET_ACTIVE_SPECIFIC);
     let ret = r.u32();
     let outs = r
         .bytes(OUT_BYTES.get(id as usize).copied().unwrap_or(0))
@@ -304,10 +310,7 @@ fn replay_one(rec: &[u8]) -> Result<(), String> {
         mem: std::ptr::from_mut(&mut mem),
         fail: None,
     };
-    let table = Table {
-        ctx: std::ptr::from_mut(&mut rp).cast(),
-        call: host_call,
-    };
+    let table = Table::to_host(std::ptr::from_mut(&mut rp).cast(), host_call);
     let mut got_outs = Vec::new();
     let b = std::ptr::from_mut(&mut *mem.base);
     // SAFETY: `b` and `table` outlive the call; `Reader` yields the recorded arguments.

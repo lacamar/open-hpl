@@ -1,6 +1,7 @@
 use std::ffi::c_void;
 
 use super::a4_state::Base;
+use super::en1::{self, Pod};
 use super::loader::{AeBody, AeCfg, SLOT_AMBIENT, SLOT_ATTACK, load_base};
 use crate::math::{matrix_rotate, v3};
 use crate::physics::char_conn::CharExt;
@@ -14,6 +15,7 @@ pub const OP_CREATE_BODY: u32 = 3;
 pub const OP_PLACE_BODY: u32 = 4;
 pub const OP_ATTACK: u32 = 5;
 pub const OP_ATTACK_SHAPE: u32 = 6;
+pub const OP_PRELOAD_PS: u32 = 7;
 
 const CHAR_STATE_OFFSET: usize = 8;
 const CHAR_EXT_OFFSET: usize = 16;
@@ -86,9 +88,10 @@ fn setup_body(s: &mut CharState, e: &mut CharExt, b: &AeBody, entity: usize, ene
     e.user_data = enemy;
 }
 
-pub(super) unsafe fn after_load(h: &mut Call<'_>, vars: &Vars, hard_mode: bool, objs: [usize; 4]) {
-    let [enemy, cfg, a4, entity] = objs;
+pub(super) unsafe fn after_load(h: &mut Call<'_>, vars: &Vars, hard_mode: bool, objs: [usize; 5]) {
+    let [enemy, cfg, a4, entity, en] = objs;
     let (cfg, a4) = unsafe { (&mut *(cfg as *mut AeCfg), &mut *(a4 as *mut Base)) };
+    let en = unsafe { &mut *(en as *mut Pod) };
     let mut strs = Strs::default();
     unsafe { load_base(vars, hard_mode, cfg, collect, (&raw mut strs).cast()) };
     for (slot, s) in strs.iter().enumerate().take(SLOT_ATTACK as usize + 3) {
@@ -134,6 +137,14 @@ pub(super) unsafe fn after_load(h: &mut Call<'_>, vars: &Vars, hard_mode: bool, 
 
     let ambient = strs.iter().skip(SLOT_AMBIENT as usize).take(3);
     ambient.for_each(|s| _ = call(h, OP_PRELOAD_SOUND, 0, F0, I0, s));
+
+    unsafe { en1::load(en, a4.kind, vars, cfg) };
+    let (sounds, systems) = en.preloads(a4.kind);
+    for (op, names) in [(OP_PRELOAD_SOUND, sounds), (OP_PRELOAD_PS, systems)] {
+        names
+            .into_iter()
+            .for_each(|s| _ = call(h, op, 0, F0, I0, s));
+    }
 }
 
 #[allow(clippy::missing_safety_doc)]
@@ -143,7 +154,7 @@ pub unsafe extern "C" fn ohpl_ae_after_load(
     ctx: *mut c_void,
     vars: *const Vars,
     hard_mode: bool,
-    objs: *const [usize; 4],
+    objs: *const [usize; 5],
 ) {
     let mut call = |op, io: &mut LoadIo| unsafe { host(ctx, op, io) };
     unsafe { after_load(&mut call, &*vars, hard_mode, *objs) };
@@ -159,7 +170,7 @@ mod tests {
         let set = "Toughness=3;Body_Mass=40;Body_MaxStepSize=0.5;Body_MaxNoSlideSlopeAngle=60;\
             Body_OffsetTrans=1 2 3;NormalDamageType=Claws;BreakDoorDamageType=fire;\
             NormalAttackStrength=4;NormalAttackHitSound=hit.snt;AmbientSound_Alert=alert.snt;\
-            AmbientMinTime_Hunt=5";
+            AmbientMinTime_Hunt=5;SplashSound_Run=run.snt;SplashPS_Walk=walk.ps";
         for (k, x) in set.split(';').filter_map(|kv| kv.split_once('=')) {
             v.set(k.as_bytes(), x.as_bytes());
         }
@@ -177,8 +188,16 @@ mod tests {
                 io.p[0] = body.as_ptr() as usize;
             }
         };
-        let objs = [7, &raw mut cfg as usize, &raw mut a4 as usize, 9];
-        unsafe { after_load(&mut host, &v, false, objs) };
+        let null = std::ptr::null_mut();
+        let mut c = unsafe { std::mem::zeroed() };
+        a4.kind = en1::KIND_LURKER;
+        let en = unsafe { en1::new(a4.kind, &raw mut c, null, null.cast(), null) };
+        let (cfg_at, a4_at) = (&raw mut cfg as usize, &raw mut a4 as usize);
+        let objs = [7, cfg_at, a4_at, 9, en as usize];
+        unsafe {
+            after_load(&mut host, &v, false, objs);
+            en1::free(en);
+        }
 
         assert_eq!(ops.iter().filter(|o| o.0 == OP_STR).count(), 16);
         assert_eq!((a4.toughness, a4.ambient_min[3]), (3, 5.0));
@@ -193,7 +212,19 @@ mod tests {
         let errors: Vec<_> = of(OP_ERROR).map(|o| o.2.clone()).collect();
         assert_eq!(errors, [b"Damage type 'fire' does not exist!\n"]);
         let sounds: Vec<_> = of(OP_PRELOAD_SOUND).map(|o| o.2.clone()).collect();
-        let want: [&[u8]; 5] = [b"hit.snt", b"", b"", b"alert.snt", b""];
+        let want: [&[u8]; 9] = [
+            b"hit.snt",
+            b"",
+            b"",
+            b"alert.snt",
+            b"",
+            b"",
+            b"run.snt",
+            b"",
+            b"",
+        ];
         assert_eq!(sounds, want);
+        let systems: Vec<_> = of(OP_PRELOAD_PS).map(|o| o.2.clone()).collect();
+        assert_eq!(systems, [&b"walk.ps"[..], b"", b"", b""]);
     }
 }

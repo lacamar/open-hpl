@@ -1,6 +1,8 @@
 //! A4 POD embedded in the C++ enemy (`OhplA4Base`) and the host call table for engine objects.
 
 use super::ctx::Ctx;
+use super::en1::Pod;
+use super::engine;
 use super::host::{Host, Io as Ga3Io};
 use crate::math::{Vector3f, v3};
 use std::ffi::c_void;
@@ -50,7 +52,6 @@ pub const OP_ON_DAMAGE: u32 = 72;
 pub const OP_CALLBACK_DEATH: u32 = 73;
 pub const OP_ATTACK_SHAPE: u32 = 74;
 pub const OP_ATTACK_HIT_SOUND: u32 = 75;
-pub const OP_ON_SET_ACTIVE_SPECIFIC: u32 = 80;
 pub const OP_BODY_EXISTS: u32 = 81;
 pub const OP_MESH_EXISTS: u32 = 82;
 pub const OP_MESH_SET_ACTIVE: u32 = 83;
@@ -138,6 +139,26 @@ impl Io {
 pub struct Table {
     pub ctx: *mut c_void,
     pub call: unsafe extern "C" fn(*mut c_void, u32, *mut Io) -> i32,
+    pub nav: u64,
+    pub base: *mut Base,
+    pub en: *mut Pod,
+}
+
+#[cfg(test)]
+impl Table {
+    pub fn to_host(
+        ctx: *mut c_void,
+        call: unsafe extern "C" fn(*mut c_void, u32, *mut Io) -> i32,
+    ) -> Self {
+        let (base, en) = (std::ptr::null_mut(), std::ptr::null_mut());
+        Self {
+            ctx,
+            call,
+            nav: 0,
+            base,
+            en,
+        }
+    }
 }
 
 pub struct H<'a>(pub &'a Table);
@@ -205,14 +226,10 @@ impl H<'_> {
     }
 }
 
-/// Routes the T0 enemy kernels' host ops through the A4 table.
 pub struct Ga3Via<'a>(pub &'a H<'a>);
 
 impl Host for Ga3Via<'_> {
     fn call(&mut self, op: u32, io: &mut Ga3Io) -> i32 {
-        let mut a = Io::new();
-        a.p[0] = std::ptr::from_mut(io).cast();
-        a.i[0] = i32::try_from(op).unwrap_or(0);
-        self.0.call(OP_GA3, &mut a)
+        engine::call(self.0, op, io)
     }
 }

@@ -402,8 +402,8 @@ public:
 
 	//////////////////////
 	// Rust enemy core (rust/src/luxenemy)
-	OhplGa3Host Ga3Host(){ return {this, &iLuxEnemy::Ga3Call, mNav};}
-	static int Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo);
+	virtual int Ga3bCall(unsigned alOp, OhplGa3Io *apIo)=0;
+	void FillGame(OhplAeGame &aGame);
 	OhplA4Host A4Host();
 	uint64_t Life(uint32_t alOp, const OhplA4Io &aIo = OhplA4Io());
 	void SaveOp(uint32_t alOp, iLuxEntity_SaveData *apData);
@@ -422,7 +422,6 @@ public:
 						bool abDependsOnSpeed, float afSpeedMul,
 						bool abSyncWithPrevFrame,
 						bool abUseMoveAnimWhenCurrentIsOver);
-	bool FadeOutCurrentAnimImpl(float afFadeTime);
     
 	cSoundEntity* PlaySound(const tString &asName);
 
@@ -430,14 +429,6 @@ public:
 	void ResetProperties();
 
 	void FadeToSmoke(bool abPlaySound);
-
-	//////////////////////
-	// Movement animation names
-
-	virtual const tString & GetBackwardAnimationName() { return msBackwardAnimationName[eLuxEnemyMoveType_Normal][mCurrentPose]; }
-	virtual const tString & GetIdleAnimationName() { return msIdleAnimationName[eLuxEnemyMoveType_Normal][mCurrentPose]; }
-	virtual const tString & GetWalkAnimationName() { return msWalkAnimationName[eLuxEnemyMoveType_Normal][mCurrentPose]; }
-	virtual const tString & GetRunAnimationName() { return msRunAnimationName[eLuxEnemyMoveType_Normal][mCurrentPose]; }
 
 	//////////////////////
 	//Patrol nodes
@@ -541,17 +532,10 @@ protected:
 
 	tString GetCurrentPoseSuffix();
 
-	virtual bool StateEventImplement(int alState, eLuxEnemyStateEvent aEvent, cLuxStateMessage *apMessage)=0;
-	virtual const tString* Ga3SoundName(int alKind){ return NULL;}
-
-	void ChangeSoundState(eLuxEnemySoundState aState);
-
 	void UpdateAnimation(float afTimeStep);
 
 	//////////////////////////////
 	// Callbacks
-	virtual bool PlayerIsDetected()=0;
-	virtual void OnSetActiveEnemySpecific(bool abX){}
 	virtual void OnResetProperties(){}
 	virtual void OnDisableTriggers(){}
 
@@ -574,15 +558,13 @@ protected:
 	
 	virtual float GetDamageMul(float afAmount, int alStrength)=0;
 	virtual void OnDamage(float afAmount, int alStrength){}
-	virtual void OnSetupAfterLoad(cWorld *apWorld)=0;
-	virtual void OnAfterWorldLoad()=0;
-	virtual void UpdateEnemySpecific(float afTimeStep)=0;
 	virtual void OnRenderSolidImplemented(cRendererCallbackFunctions* apFunctions)=0;
 
 	//////////////
 	//Variables
 	OhplA4Base mA4 = {};
 	OhplAeCfg mCfg = {};
+	OhplEn1 *mpEn = NULL;
 	bool mbDisabled;
 
 	bool mbDisableTriggers;
@@ -623,7 +605,6 @@ protected:
 
 
 	OhplGa3Ctx mGa3Ctx;
-	std::vector<std::pair<iLuxProp*, iPhysicsBody*> > mvGa3Doors;
 	std::vector<iLuxEntity*> mvA4Entities;
 
 	cVector3f mvStartPosition;
@@ -737,7 +718,6 @@ protected:
 	std::vector<cBeam*> mvBeams;
 	
 	uint64_t mNav;
-	std::vector<cAINode*> mvNavScratch;
 	cRendererCallbackFunctions *mpNavDraw;
 
 	std::vector<iCollideShape*> mvAttackShapes;
@@ -745,11 +725,6 @@ protected:
 	cMatrixf m_mtxCharMeshOffset;
 
 	string msPolledEnemyStateName;
-
-	tString msIdleAnimationName[eLuxEnemyMoveType_LastEnum][eLuxEnemyPoseType_LastEnum];
-	tString msWalkAnimationName[eLuxEnemyMoveType_LastEnum][eLuxEnemyPoseType_LastEnum];
-	tString msRunAnimationName[eLuxEnemyMoveType_LastEnum][eLuxEnemyPoseType_LastEnum];
-	tString msBackwardAnimationName[eLuxEnemyMoveType_LastEnum][eLuxEnemyPoseType_LastEnum];
 
 	//////////////
 	//Save specific
@@ -766,18 +741,16 @@ private:
 class iLuxEnemyLoader : public cEntityLoader_Object
 {
 public:
-	iLuxEnemyLoader(const tString& asName) : cEntityLoader_Object(asName){}
+	iLuxEnemyLoader(const tString& asName, eLuxEnemyType aType) : cEntityLoader_Object(asName), mType(aType){}
 	virtual ~iLuxEnemyLoader(){}
 
 	void BeforeLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTransform,cWorld *apWorld, cResourceVarsObject *apInstanceVars){}
 	void AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTransform,cWorld *apWorld, cResourceVarsObject *apInstanceVars);
 	
-	virtual iLuxEnemy *CreateEnemy(const tString& asName, int alID, cLuxMap *apMap)=0;
-	virtual void LoadVariables(iLuxEnemy *apEnemy, cXmlElement *apRootElem)=0;
-	virtual void LoadInstanceVariables(iLuxEnemy *apEnemy, cResourceVarsObject *apInstanceVars)=0;
-
 private:
 	static void LoadHost(void *apCall, uint32_t alOp, OhplAeLoadIo *apIo);
+
+	eLuxEnemyType mType;
 };
 
 //----------------------------------------------
@@ -829,29 +802,15 @@ public:
 	bool mbSkipVisibilityRangeHandicaps;
 };
 
-enum eWaterLurkerSplash
-{
-	eWaterLurkerSplash_Walk,
-	eWaterLurkerSplash_Run,
-	eWaterLurkerSplash_Eat,
-	eWaterLurkerSplash_Attack,
-};
-
 //----------------------------------------------
 
 class cLuxEnemyRs : public iLuxEnemy
 {
-friend class cLuxEnemyLoaderRs;
 public:
-	cLuxEnemyRs(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyType aType);
-	virtual ~cLuxEnemyRs();
+	cLuxEnemyRs(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyType aType) : iLuxEnemy(asName, alID, apMap, aType){}
+	virtual ~cLuxEnemyRs(){ Life(kOhplAeLife_End);}
 
-	void OnSetupAfterLoad(cWorld *apWorld) override;
-	void OnAfterWorldLoad() override;
-	void UpdateEnemySpecific(float afTimeStep) override;
-
-	bool StateEventImplement(int alState, eLuxEnemyStateEvent aEvent, cLuxStateMessage *apMessage) override;
-	const tString* Ga3SoundName(int alKind) override;
+	int Ga3bCall(unsigned alOp, OhplGa3Io *apIo) override;
 	bool InRangeOfFood(iPhysicsBody *apFoodBody) override;
 	void OnRenderSolidImplemented(cRendererCallbackFunctions* apFunctions) override;
 
@@ -866,47 +825,16 @@ public:
 	void SetTeslaEasyEscapeDisabled(bool abX);
 	void ForceTeslaSighting();
 
-	const tString &GetBackwardAnimationName() override;
-	const tString &GetIdleAnimationName() override;
-	const tString &GetWalkAnimationName() override;
-	const tString &GetRunAnimationName() override;
-
 private:
 	bool IsLurker(){ return GetEnemyType() == eLuxEnemyType_WaterLurker;}
 	bool IsManPig(){ return GetEnemyType() == eLuxEnemyType_ManPig;}
-	tString Str(size_t alSlot);
-	OhplGa3Host Ga3RsHost();
-	static int Ga3RsCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo);
 	int TeslaCall(OhplGa3Io *apIo);
-	void SplashWater(eWaterLurkerSplash aType);
-	void PlayHuntSound();
 	bool InsidePlayerView();
-	bool PlayerIsDetected();
-	void OnSetActiveEnemySpecific(bool abX) override;
 	void OnDisableTriggers();
 	float GetDamageMul(float afAmount, int alStrength) override;
 
-	OhplEn1 *mpEn;
-	tString msSoundScratch;
-	cSoundEntity *mpHuntSound;
-	int mlHuntSoundId;
-	cSoundEntry *mpMindFuckSound;
-	int mlMindFuckSoundId;
+	cSoundEntry *mpMindFuckSound = NULL;
+	int mlMindFuckSoundId = -1;
 };
-
-class cLuxEnemyLoaderRs : public iLuxEnemyLoader
-{
-public:
-	cLuxEnemyLoaderRs(const tString& asName, eLuxEnemyType aType) : iLuxEnemyLoader(asName), mType(aType){}
-
-	iLuxEnemy *CreateEnemy(const tString& asName, int alID, cLuxMap *apMap) override;
-	void LoadVariables(iLuxEnemy *apEnemy, cXmlElement *apRootElem) override;
-	void LoadInstanceVariables(iLuxEnemy *apEnemy, cResourceVarsObject *apInstanceVars) override;
-
-private:
-	eLuxEnemyType mType;
-};
-
-//----------------------------------------------
 
 #endif // LUX_Enemy_H

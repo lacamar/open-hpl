@@ -1,25 +1,27 @@
 //! Data of the Grunt and WaterLurker shell `cLuxEnemyRs`: loader variables, the pointers the
 //! Rust handlers read, and the save data state fix-up. The shell keeps a pointer to a [`Pod`].
 
+use super::a4_state::{Ga3Via, H, Table};
 use super::ctx::{Ctx, Env, P};
-use super::ffi::{CHost, OhplGa3Host};
+use super::engine::Door;
+use super::host::Host;
 use super::loader::{AeCfg, AePig, ohpl_ae_load_pig};
 use super::manpig::PigCtx;
 use super::tesla::Tesla;
 use super::waterlurker::WlCtx;
-use crate::ffi::slice;
 use crate::resources::vars::Vars;
+use std::ffi::c_void;
 use std::ptr::null_mut;
 
-const KIND_LURKER: i32 = 1;
-const KIND_PIG: i32 = 2;
+pub(super) const KIND_LURKER: i32 = 1;
+pub(super) const KIND_PIG: i32 = 2;
 
 const STATE_PIG_START: i32 = 17;
 const STATE_LAST: i32 = 21;
 const SPLASH: [&str; 4] = ["Walk", "Run", "Eat", "Attack"];
 
 #[derive(Default)]
-struct PigVars {
+pub(super) struct PigVars {
     last_short_miss: bool,
     force_charge: bool,
     flee_invisible_count: f32,
@@ -29,7 +31,7 @@ struct PigVars {
     idle_behavior: i32,
     patrol_move_speed: i32,
     allow_zero_wait: bool,
-    damage_mul: f32,
+    pub(super) damage_mul: f32,
     run_speed_mul: f32,
     play_activate_sound: bool,
     hunt_pause_time_mul: f32,
@@ -57,48 +59,27 @@ pub struct PigSave {
     current_move_type: i32,
 }
 
-#[repr(C)]
-pub struct PigInstance {
-    threaten_on_alert: bool,
-    flee_from_player: bool,
-    auto_disable_after_flee: bool,
-    allow_zero_wait: bool,
-    play_activate_sound: bool,
-    damage_mul: f32,
-    run_speed_mul: f32,
-    lantern_sensitivity: f32,
-    hunt_pause_time_mul: f32,
-    idle_behavior: *const u8,
-    idle_behavior_len: usize,
-    patrol_move_speed: *const u8,
-    patrol_move_speed_len: usize,
-}
-
 pub struct Pod {
-    pv: PigVars,
-    pig_ctx: PigCtx,
+    pub(super) pv: PigVars,
+    pub(super) pig_ctx: PigCtx,
     tesla: Tesla,
-    move_type: i32,
-    extra: [Vec<u8>; 2],
+    pub(super) move_type: i32,
+    pub(super) extra: [Vec<u8>; 2],
     wait_time: f32,
     alert_run_towards_count: f32,
     pig: AePig,
-    wl: WlCtx,
-    height: f32,
-    eat_damage: f32,
+    pub(super) wl: WlCtx,
+    pub(super) height: f32,
+    pub(super) eat_damage: f32,
     after_attack: f32,
-    /// Slots 0-2 (Grunt): notice, give up, enabled sound.
-    grunt: [Vec<u8>; 3],
-    /// Slots 3-6 (WaterLurker): splash particle systems.
-    ps: [Vec<u8>; 4],
-    /// Slots 7-10 (WaterLurker): splash sounds.
-    snd: [Vec<u8>; 4],
+    pub(super) grunt: [Vec<u8>; 3],
+    pub(super) ps: [Vec<u8>; 4],
+    pub(super) snd: [Vec<u8>; 4],
+    pub(super) hunt: (*mut c_void, i32),
+    pub(super) doors: Vec<Door>,
 }
 
-/// # Safety
-/// `ctx` is the live `OhplGa3Ctx` of the enemy; `sanity` points at its sanity flag.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_new(
+pub(super) unsafe fn new(
     kind: i32,
     ctx: *mut Ctx,
     sanity: P<bool>,
@@ -150,8 +131,9 @@ pub unsafe extern "C" fn ohpl_en1_new(
         grunt: Default::default(),
         ps: Default::default(),
         snd: Default::default(),
+        hunt: (null_mut(), -1),
+        doors: Vec::new(),
     });
-    // SAFETY: caller contract; the box is never moved, so the pointers stay valid until `ohpl_en1_free`.
     let c = unsafe { &mut *ctx };
     if wl {
         p.wl.player_detection_height = &mut p.height;
@@ -208,24 +190,14 @@ pub unsafe extern "C" fn ohpl_en1_new(
     Box::into_raw(p)
 }
 
-/// # Safety
-/// `p` came from `ohpl_en1_new` and is not used afterwards.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_free(p: *mut Pod) {
+pub(super) unsafe fn free(p: *mut Pod) {
     if !p.is_null() {
         // SAFETY: caller contract.
         drop(unsafe { Box::from_raw(p) });
     }
 }
 
-/// `LoadVariables` of the Grunt or the WaterLurker.
-///
-/// # Safety
-/// `p`, `v` and `cfg` are live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_load(p: *mut Pod, kind: i32, v: *const Vars, cfg: *mut AeCfg) {
-    // SAFETY: caller contract.
-    let (p, v) = unsafe { (&mut *p, &*v) };
+pub(super) unsafe fn load(p: &mut Pod, kind: i32, v: &Vars, cfg: *mut AeCfg) {
     let s = |n: &str| v.get(n.as_bytes()).unwrap_or_default().to_vec();
     if kind != KIND_LURKER {
         for (d, n) in p
@@ -254,58 +226,6 @@ pub unsafe extern "C" fn ohpl_en1_load(p: *mut Pod, kind: i32, v: *const Vars, c
     }
 }
 
-/// The string in a slot (grunt, then splash particle systems, then splash sounds); the bytes stay valid until the next load.
-///
-/// # Safety
-/// `p` live, `len` writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_str(p: *const Pod, slot: usize, len: *mut usize) -> *const u8 {
-    // SAFETY: caller contract.
-    let (p, len) = unsafe { (&*p, &mut *len) };
-    let s = p
-        .grunt
-        .iter()
-        .chain(&p.ps)
-        .chain(&p.snd)
-        .chain(&p.extra)
-        .nth(slot)
-        .map_or(&[][..], Vec::as_slice);
-    *len = s.len();
-    s.as_ptr()
-}
-
-/// # Safety
-/// `p` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_wl_ctx(p: *const Pod) -> *const WlCtx {
-    // SAFETY: caller contract.
-    unsafe { &(*p).wl }
-}
-
-/// # Safety
-/// `p` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_height(p: *const Pod) -> f32 {
-    // SAFETY: caller contract.
-    unsafe { (*p).height }
-}
-
-/// # Safety
-/// `p` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_set_height(p: *mut Pod, h: f32) {
-    // SAFETY: caller contract.
-    unsafe { (*p).height = h }
-}
-
-/// # Safety
-/// `p` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_eat_damage(p: *const Pod) -> f32 {
-    // SAFETY: caller contract.
-    unsafe { (*p).eat_damage }
-}
-
 /// `InRangeOfFood`: the food is within the detection height of the feet.
 ///
 /// # Safety
@@ -331,49 +251,105 @@ pub unsafe extern "C" fn ohpl_en1_fix_states(cur: *mut i32, next: *mut i32, prev
     }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_pig_ctx(p: *const Pod) -> *const PigCtx {
-    unsafe { &(*p).pig_ctx }
+impl Pod {
+    pub(super) fn preloads(&self, kind: i32) -> (Vec<&[u8]>, Vec<&[u8]>) {
+        let [notice, _, enabled] = &self.grunt;
+        let [chase, _] = &self.extra;
+        let (sounds, systems): (Vec<_>, &[_]) = match kind {
+            KIND_LURKER => (self.snd.iter().collect(), &self.ps),
+            KIND_PIG => (vec![notice, enabled, chase], &[]),
+            _ => (vec![notice, enabled], &[]),
+        };
+        (
+            sounds.into_iter().map(Vec::as_slice).collect(),
+            systems.iter().map(Vec::as_slice).collect(),
+        )
+    }
+
+    pub(super) fn load_instance(&mut self, kind: i32, v: &Vars) -> Vec<Vec<u8>> {
+        match kind {
+            KIND_PIG => self.load_pig_instance(v),
+            KIND_LURKER => {
+                let height = v.get_float(b"PlayerDetectionHeight", 0.0);
+                if height > 0.0 {
+                    self.height = height;
+                }
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn load_pig_instance(&mut self, v: &Vars) -> Vec<Vec<u8>> {
+        let mut errors = Vec::new();
+        let p = &mut self.pv;
+        p.threaten_on_alert = v.get_bool(b"ThreatenOnAlert", false);
+        p.flee_from_player = v.get_bool(b"FleeFromPlayer", false);
+        p.auto_disable_after_flee = v.get_bool(b"AutoDisableAfterFlee", false);
+        p.allow_zero_wait = v.get_bool(b"AllowZeroNodeWaitTimes", false);
+        p.play_activate_sound = v.get_bool(b"PlayActivateSound", true);
+        p.damage_mul = v.get_float(b"DamageMul", 1.0);
+        p.run_speed_mul = v.get_float(b"RunSpeedMul", 1.0);
+        p.lantern_sensitivity = v.get_float(b"LanternSensitivity", 1.0);
+        p.hunt_pause_time_mul = v.get_float(b"HuntPauseTimeMul", 1.0);
+        p.idle_behavior = match v.get(b"IdleBehavior").unwrap_or(b"None") {
+            b"None" => 0,
+            b"Stalk" => 1,
+            b"Track" => 2,
+            other => {
+                errors.push(
+                    [
+                        b"eLuxIdleBehavior behavior '",
+                        other,
+                        b"' does not exist!\n",
+                    ]
+                    .concat(),
+                );
+                0
+            }
+        };
+        p.patrol_move_speed = match v.get(b"PatrolMoveSpeed").unwrap_or(b"Walk") {
+            b"Walk" => 0,
+            b"Run" => 1,
+            other => {
+                let end = b"' does not exist, falling back to walk!\n";
+                errors.push([b"eLuxEnemyMoveSpeed '", other, end].concat());
+                0
+            }
+        };
+        errors
+    }
+
+    pub(super) fn is_tesla(&self) -> bool {
+        self.pig.is_tesla
+    }
+
+    pub(super) fn store_light_colors(&mut self, h: &mut dyn Host) {
+        self.tesla.after_world_load(h);
+    }
+
+    pub(super) fn reset_tesla(&mut self, h: &mut dyn Host) {
+        if self.is_tesla() {
+            self.tesla.reset_effects(h);
+        }
+    }
 }
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_pig_instance(p: *mut Pod, i: *const PigInstance) -> i32 {
-    let (p, i) = unsafe { (&mut *p, &*i) };
-    let v = &mut p.pv;
-    v.threaten_on_alert = i.threaten_on_alert;
-    v.flee_from_player = i.flee_from_player;
-    v.auto_disable_after_flee = i.auto_disable_after_flee;
-    v.allow_zero_wait = i.allow_zero_wait;
-    v.damage_mul = i.damage_mul;
-    v.run_speed_mul = i.run_speed_mul;
-    v.play_activate_sound = i.play_activate_sound;
-    v.lantern_sensitivity = i.lantern_sensitivity;
-    v.hunt_pause_time_mul = i.hunt_pause_time_mul;
-    let (idle, speed) = unsafe {
-        (
-            slice(i.idle_behavior, i.idle_behavior_len),
-            slice(i.patrol_move_speed, i.patrol_move_speed_len),
-        )
-    };
-    let mut bad = 0;
-    v.idle_behavior = match idle {
-        b"None" => 0,
-        b"Stalk" => 1,
-        b"Track" => 2,
-        _ => {
-            bad |= 1;
-            0
+pub(super) unsafe fn set_tesla_active(p: *mut Pod, h: &mut dyn Host, on: bool) {
+    unsafe {
+        if (*p).pig.is_tesla {
+            (*p).tesla.set_active(h, on, &raw mut (*p).pv.tesla_notice);
         }
-    };
-    v.patrol_move_speed = match speed {
-        b"Run" => 1,
-        b"Walk" => 0,
-        _ => {
-            bad |= 2;
-            0
+    }
+}
+
+pub(super) unsafe fn update_tesla(p: *mut Pod, e: &mut Env, dt: f32) {
+    unsafe {
+        if (*p).pig.is_tesla {
+            let (n, w) = (&raw mut (*p).pv.tesla_notice, &raw mut (*p).wait_time);
+            (*p).tesla.update(e, n, w, dt);
         }
-    };
-    bad
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -431,79 +407,16 @@ pub unsafe extern "C" fn ohpl_en1_set_move_type(p: *mut Pod, t: i32) {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_is_tesla(p: *const Pod) -> bool {
-    unsafe { (*p).pig.is_tesla }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_tesla_light_colors(p: *mut Pod, h: *const OhplGa3Host) {
-    let mut h = unsafe { CHost(&*h) };
-    unsafe { (*p).tesla.after_world_load(&mut h) };
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_tesla_update(
-    p: *mut Pod,
-    c: *const Ctx,
-    h: *const OhplGa3Host,
-    dt: f32,
-) {
-    unsafe {
-        if !(*p).pig.is_tesla {
-            return;
-        }
-        let mut h = CHost(&*h);
-        let mut e = Env::new(&*c, &mut h);
-        let (n, w) = (&raw mut (*p).pv.tesla_notice, &raw mut (*p).wait_time);
-        (*p).tesla.update(&mut e, n, w, dt);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_tesla_set_active(p: *mut Pod, h: *const OhplGa3Host, on: bool) {
+pub unsafe extern "C" fn ohpl_en1_tesla_force_sighting(p: *mut Pod, h: *const Table) {
     unsafe {
         if (*p).pig.is_tesla {
-            let mut h = CHost(&*h);
-            (*p).tesla
-                .set_active(&mut h, on, &raw mut (*p).pv.tesla_notice);
+            (*p).tesla.force_sighting(&mut Ga3Via(&H(&*h)));
         }
     }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_tesla_hide(p: *const Pod, h: *const OhplGa3Host) {
-    unsafe {
-        if (*p).pig.is_tesla {
-            super::tesla::hide(&mut CHost(&*h));
-        }
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_tesla_reset(p: *mut Pod, h: *const OhplGa3Host) {
-    unsafe {
-        if (*p).pig.is_tesla {
-            (*p).tesla.reset_effects(&mut CHost(&*h));
-        }
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_tesla_force_sighting(p: *mut Pod, h: *const OhplGa3Host) {
-    unsafe {
-        if (*p).pig.is_tesla {
-            (*p).tesla.force_sighting(&mut CHost(&*h));
-        }
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_tesla_set(
-    p: *mut Pod,
-    h: *const OhplGa3Host,
-    which: i32,
-    on: bool,
-) {
+pub unsafe extern "C" fn ohpl_en1_tesla_set(p: *mut Pod, h: *const Table, which: i32, on: bool) {
     unsafe {
         let t = &mut (*p).tesla;
         match which {
@@ -511,7 +424,7 @@ pub unsafe extern "C" fn ohpl_en1_tesla_set(
             1 => {
                 t.sound_disabled = on;
                 if on {
-                    Tesla::fade_out_sound(&mut CHost(&*h));
+                    Tesla::fade_out_sound(&mut Ga3Via(&H(&*h)));
                 }
             }
             _ => t.easy_escape_disabled = on,
@@ -529,45 +442,127 @@ mod tests {
         unsafe { MaybeUninit::<Ctx>::zeroed().assume_init() }
     }
 
-    #[test]
-    fn grunt_ctx_points_into_pod_and_loads() {
+    fn vars(pairs: &[(&str, &str)]) -> Vars {
         let mut v = Vars::default();
-        v.set(b"NoticeSound", b"n.snt");
-        v.set(b"GroggyDamageCount", b"2.5");
-        let (mut c, mut cfg, mut sanity) = (ctx(), AeCfg::default(), true);
-        // SAFETY: live locals, pod freed once.
-        unsafe {
-            let p = ohpl_en1_new(0, &mut c, &mut sanity, null_mut(), null_mut());
-            ohpl_en1_load(p, 0, &v, &mut cfg);
-            assert_eq!(*c.groggy_damage_count, 2.5);
-            assert_eq!(*c.idle_extra_num, 3);
-            let mut n = 0;
-            let s = ohpl_en1_str(p, 0, &mut n);
-            assert_eq!(std::slice::from_raw_parts(s, n), b"n.snt");
-            ohpl_en1_free(p);
+        for (name, value) in pairs {
+            v.set(name.as_bytes(), value.as_bytes());
         }
+        v
+    }
+
+    fn pod(kind: i32, c: &mut Ctx) -> &'static mut Pod {
+        unsafe { &mut *new(kind, c, null_mut(), null_mut(), null_mut()) }
     }
 
     #[test]
-    fn lurker_loads_and_checks_food_range() {
-        let mut v = Vars::default();
-        v.set(b"SplashSound_Eat", b"eat.snt");
-        let (mut c, mut cfg, mut sanity) = (ctx(), AeCfg::default(), true);
-        // SAFETY: live locals, pod freed once.
-        unsafe {
-            let p = ohpl_en1_new(1, &mut c, &mut sanity, null_mut(), null_mut());
-            ohpl_en1_load(p, 1, &v, &mut cfg);
-            assert_eq!(ohpl_en1_height(p), 0.6);
-            assert!(ohpl_en1_in_range_of_food(p, -0.6));
-            assert!(!ohpl_en1_in_range_of_food(p, 0.61));
-            let w = &*ohpl_en1_wl_ctx(p);
-            ohpl_en1_set_height(p, 1.5);
-            assert_eq!(*w.player_detection_height, 1.5);
-            let mut n = 0;
-            let s = ohpl_en1_str(p, 9, &mut n);
-            assert_eq!(std::slice::from_raw_parts(s, n), b"eat.snt");
-            ohpl_en1_free(p);
+    fn grunt_ctx_points_into_pod_and_loads() {
+        let v = vars(&[
+            ("NoticeSound", "n.snt"),
+            ("GiveUpNoticeSound", "g.snt"),
+            ("EnabledSound", "e.snt"),
+            ("GroggyDamageCount", "2.5"),
+        ]);
+        let (mut c, mut cfg) = (ctx(), AeCfg::default());
+        let p = pod(0, &mut c);
+        unsafe { load(p, 0, &v, &mut cfg) };
+        assert_eq!(
+            unsafe { (*c.groggy_damage_count, *c.idle_extra_num) },
+            (2.5, 3)
+        );
+        let sounds: [&[u8]; 2] = [b"n.snt", b"e.snt"];
+        assert_eq!(p.preloads(0), (sounds.to_vec(), Vec::new()));
+        unsafe { free(p) };
+    }
+
+    #[test]
+    fn pig_also_preloads_its_chase_sound() {
+        let v = vars(&[("ChaseSound", "c.snt"), ("TeslaSoundLoop", "loop.snt")]);
+        let (mut c, mut cfg) = (ctx(), AeCfg::default());
+        let p = pod(KIND_PIG, &mut c);
+        unsafe { load(p, KIND_PIG, &v, &mut cfg) };
+        let sounds: [&[u8]; 3] = [b"", b"", b"c.snt"];
+        assert_eq!(p.preloads(KIND_PIG), (sounds.to_vec(), Vec::new()));
+        unsafe { free(p) };
+    }
+
+    #[test]
+    fn lurker_loads_preloads_splashes_and_checks_food_range() {
+        let v = vars(&[
+            ("SplashSound_Eat", "eat.snt"),
+            ("SplashPS_Attack", "attack.ps"),
+        ]);
+        let (mut c, mut cfg) = (ctx(), AeCfg::default());
+        let p = pod(KIND_LURKER, &mut c);
+        unsafe { load(p, KIND_LURKER, &v, &mut cfg) };
+        assert_eq!(p.height, 0.6);
+        assert!(unsafe { ohpl_en1_in_range_of_food(p, -0.6) });
+        assert!(!unsafe { ohpl_en1_in_range_of_food(p, 0.61) });
+        let sounds: [&[u8]; 4] = [b"", b"", b"eat.snt", b""];
+        let systems: [&[u8]; 4] = [b"", b"", b"", b"attack.ps"];
+        assert_eq!(p.preloads(KIND_LURKER), (sounds.to_vec(), systems.to_vec()));
+        unsafe { free(p) };
+    }
+
+    #[test]
+    fn lurker_instance_height_only_replaces_a_positive_value() {
+        let mut c = ctx();
+        let p = pod(KIND_LURKER, &mut c);
+        p.height = 0.6;
+        for (value, expected) in [("0", 0.6), ("-1", 0.6), ("1.5", 1.5)] {
+            p.load_instance(KIND_LURKER, &vars(&[("PlayerDetectionHeight", value)]));
+            assert_eq!(unsafe { *p.wl.player_detection_height }, expected);
         }
+        unsafe { free(p) };
+    }
+
+    #[test]
+    fn pig_instance_reads_its_variables_and_reports_unknown_names() {
+        let mut c = ctx();
+        let p = pod(KIND_PIG, &mut c);
+        let set = [
+            ("ThreatenOnAlert", "true"),
+            ("FleeFromPlayer", "true"),
+            ("AutoDisableAfterFlee", "true"),
+            ("AllowZeroNodeWaitTimes", "true"),
+            ("PlayActivateSound", "false"),
+            ("DamageMul", "2"),
+            ("RunSpeedMul", "3"),
+            ("LanternSensitivity", "4"),
+            ("HuntPauseTimeMul", "5"),
+            ("IdleBehavior", "Track"),
+            ("PatrolMoveSpeed", "Run"),
+        ];
+        assert!(p.load_instance(KIND_PIG, &vars(&set)).is_empty());
+        let v = &p.pv;
+        let flags = [
+            v.threaten_on_alert,
+            v.flee_from_player,
+            v.auto_disable_after_flee,
+            v.allow_zero_wait,
+        ];
+        assert_eq!((flags, v.play_activate_sound), ([true; 4], false));
+        let muls = [
+            v.damage_mul,
+            v.run_speed_mul,
+            v.lantern_sensitivity,
+            v.hunt_pause_time_mul,
+        ];
+        assert_eq!(muls, [2.0, 3.0, 4.0, 5.0]);
+        assert_eq!((v.idle_behavior, v.patrol_move_speed), (2, 1));
+
+        let wrong = [("IdleBehavior", "Sleep"), ("PatrolMoveSpeed", "Fly")];
+        let errors = p.load_instance(KIND_PIG, &vars(&wrong));
+        assert_eq!(
+            errors,
+            [
+                &b"eLuxIdleBehavior behavior 'Sleep' does not exist!\n"[..],
+                b"eLuxEnemyMoveSpeed 'Fly' does not exist, falling back to walk!\n",
+            ]
+        );
+        assert_eq!((p.pv.idle_behavior, p.pv.patrol_move_speed), (0, 0));
+        assert!(p.load_instance(KIND_PIG, &vars(&[])).is_empty());
+        assert!(p.pv.play_activate_sound && !p.pv.threaten_on_alert);
+        unsafe { free(p) };
     }
 
     #[test]

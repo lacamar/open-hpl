@@ -23,10 +23,15 @@ struct OhplA4Io
 	float f[12];
 };
 
+struct OhplA4Base;
+
 struct OhplA4Host
 {
 	void *ctx;
 	int32_t (*call)(void *ctx, uint32_t op, OhplA4Io *io);
+	uint64_t nav;
+	OhplA4Base *base;
+	OhplEn1 *en;
 };
 
 enum OhplA4Kind : int32_t
@@ -83,7 +88,6 @@ enum OhplA4Op : uint32_t
 	kOhplA4Op_CALLBACK_DEATH = 73,
 	kOhplA4Op_ATTACK_SHAPE = 74,
 	kOhplA4Op_ATTACK_HIT_SOUND = 75,
-	kOhplA4Op_ON_SET_ACTIVE_SPECIFIC = 80,
 	kOhplA4Op_BODY_EXISTS = 81,
 	kOhplA4Op_MESH_EXISTS = 82,
 	kOhplA4Op_MESH_SET_ACTIVE = 83,
@@ -100,9 +104,6 @@ enum OhplA4Op : uint32_t
 	kOhplA4Op_PATROL_COUNT = 120,
 	kOhplA4Op_NODE_CONTAINER = 130,
 	kOhplA4Op_NO_NODE_CONTAINER = 131,
-	kOhplA4Op_ASTAR_NEW = 132,
-	kOhplA4Op_STATE_EVENT = 133,
-	kOhplA4Op_PLAYER_IS_DETECTED = 134,
 	kOhplA4Op_PATROL_NODE = 136,
 	kOhplA4Op_ANIM_NAME = 137,
 	kOhplA4Op_PS_EXISTS = 138,
@@ -121,6 +122,20 @@ enum OhplA4Op : uint32_t
 	kOhplA4Op_ANIM_EVENT = 151,
 	kOhplA4Op_WATER_SPLASH = 152,
 	kOhplA4Op_NO_PATROL_NODE = 153,
+	kOhplA4Op_GAME = 154,
+	kOhplA4Op_BODY_BV = 155,
+	kOhplA4Op_CHAR_SET_ACTIVE = 156,
+	kOhplA4Op_TERROR = 157,
+	kOhplA4Op_ATTACH_ENTITY = 158,
+	kOhplA4Op_SWING_DOOR = 159,
+	kOhplA4Op_MESSAGE = 160,
+	kOhplA4Op_SOUND_PLAY = 161,
+	kOhplA4Op_ACTIVATE_SOUND_MADE = 162,
+	kOhplA4Op_DEACTIVATE = 163,
+	kOhplA4Op_DRAW = 164,
+	kOhplA4Op_FOOD_BODY = 165,
+	kOhplA4Op_BODY_IMPULSE = 166,
+	kOhplA4Op_FOOD_DAMAGE = 167,
 };
 
 enum OhplAePart : int32_t
@@ -135,6 +150,41 @@ enum OhplAeSplash : int32_t
 	kOhplAeSplash_PS,
 };
 
+enum OhplAeTerror : int32_t
+{
+	kOhplAeTerror_Set,
+	kOhplAeTerror_AddEnemy,
+	kOhplAeTerror_RemoveEnemy,
+};
+
+enum OhplAeMessage : int32_t
+{
+	kOhplAeMessage_Debug,
+	kOhplAeMessage_Progress,
+	kOhplAeMessage_Fatal,
+	kOhplAeMessage_Error,
+};
+
+enum OhplAeDraw : int32_t
+{
+	kOhplAeDraw_Sphere,
+	kOhplAeDraw_Line,
+};
+
+struct OhplAeGame
+{
+	void *map;
+	void *body, *playerBody;
+	void *attackSize, *normalDamage, *doorDamage;
+	const unsigned char *name;
+	size_t nameLen;
+	uint64_t music;
+	float terror, lightLevel, avgSpeed;
+	bool playerDead, lantern, crouching, triggersDisabled, activateSoundAllowed;
+};
+
+static_assert(sizeof(OhplAeGame) == 96, "A4 layout");
+
 enum OhplAeLife : uint32_t
 {
 	kOhplAeLife_New, kOhplAeLife_Free, kOhplAeLife_SetupAfterLoad, kOhplAeLife_AfterWorldLoad, kOhplAeLife_MapEnter,
@@ -142,6 +192,7 @@ enum OhplAeLife : uint32_t
 	kOhplAeLife_Save, kOhplAeLife_Load, kOhplAeLife_SetupSave, kOhplAeLife_MoveAnim, kOhplAeLife_NavState, kOhplAeLife_NodeContainer,
 	kOhplAeLife_SetActive, kOhplAeLife_DistToPlayer, kOhplAeLife_PlayerTowardAmount, kOhplAeLife_SeenByPlayer,
 	kOhplAeLife_InFovAtFeet, kOhplAeLife_VisibleAtFeet, kOhplAeLife_ClosestFood, kOhplAeLife_DamageShapeMatrix,
+	kOhplAeLife_End, kOhplAeLife_InstanceVars,
 };
 
 struct OhplAeSave
@@ -198,7 +249,7 @@ template<class T> struct OhplA4Holder
 };
 
 extern "C" {
-uint64_t ohpl_ae_life(OhplA4Base *b, const OhplA4Host *a4, const OhplGa3Host *ga3, uint32_t op, const OhplA4Io *io);
+uint64_t ohpl_ae_life(OhplA4Base *b, const OhplA4Host *a4, uint32_t op, const OhplA4Io *io);
 void ohpl_a4_on_update(OhplA4Base *b, const OhplA4Host *h, float dt);
 void ohpl_a4_give_damage(OhplA4Base *b, const OhplA4Host *h, float amount, int32_t strength);
 void ohpl_a4_alert_of_player_presence(OhplA4Base *b, const OhplA4Host *h);
@@ -207,9 +258,7 @@ void ohpl_a4_change_state(OhplA4Base *b, int32_t state);
 bool ohpl_a4_play_anim(OhplA4Base *b, const OhplA4Host *h, const char *name, bool loop, float fade, bool dependsOnSpeed, float speedMul, bool sync, bool overideMove, bool useMoveWhenOver);
 bool ohpl_a4_play_anim_impl(OhplA4Base *b, const OhplA4Host *h, const char *name, bool loop, float fade, bool dependsOnSpeed, float speedMul, bool sync, bool useMoveWhenOver);
 void ohpl_a4_fade_out_current_anim(OhplA4Base *b, const OhplA4Host *h, float fade);
-bool ohpl_a4_fade_out_current_anim_impl(OhplA4Base *b, const OhplA4Host *h, float fade);
 void ohpl_a4_reset_properties(OhplA4Base *b, const OhplA4Host *h);
-void ohpl_a4_change_sound_state(OhplA4Base *b, const OhplA4Host *h, int32_t state);
 void ohpl_a4_update_animation(OhplA4Base *b, const OhplA4Host *h, float dt);
 bool ohpl_a4_attack(OhplA4Base *b, const OhplA4Host *h, const void *size, const void *damage, float mul);
 void ohpl_a4_set_move_speed(OhplA4Base *b, int32_t speed);

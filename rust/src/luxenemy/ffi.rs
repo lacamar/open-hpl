@@ -1,15 +1,14 @@
 //! C ABI of the enemy core, mirrored in `amnesia/src/game/RustLuxEnemy.h`.
 #![allow(unused_unsafe)]
 
+use super::a4_state::{Ga3Via, H, Table};
 use super::ctx::{Ctx, Env};
-use super::grunt::{self, GruntHandler};
-use super::host::{Host, Io, v_of};
+use super::grunt;
+use super::host::{Io, v_of};
 use super::machine::Msg;
 use super::mover::{MoverParams, MoverState};
-use super::nav;
-use super::pathfinder::{self, PfWin};
+use super::pathfinder::PfWin;
 use crate::math::Vector3f;
-use std::ffi::c_void;
 
 const _: () = {
     use std::mem::{offset_of, size_of};
@@ -19,42 +18,18 @@ const _: () = {
     assert!(size_of::<PfWin>() == 612);
 };
 
-#[repr(C)]
-pub struct OhplGa3Host {
-    pub ctx: *mut c_void,
-    pub call: unsafe extern "C" fn(*mut c_void, u32, *mut Io) -> i32,
-    pub nav: u64,
-}
-
-pub(super) struct CHost<'a>(pub(super) &'a OhplGa3Host);
-
-impl Host for CHost<'_> {
-    fn call(&mut self, op: u32, io: &mut Io) -> i32 {
-        let h = self.0;
-        // SAFETY: the caller of the entry point guarantees the table accepts its `ctx`.
-        let mut inner = |op: u32, io: &mut Io| unsafe { (h.call)(h.ctx, op, io) };
-        let nav = nav::ptr(h.nav);
-        if !nav.is_null() {
-            // SAFETY: `nav` is live (resolved just now) and the engine ops cannot destroy it.
-            if let Some(r) = unsafe { nav::intercept(nav, &mut inner, op, io) } {
-                return r;
-            }
-        }
-        inner(op, io)
-    }
-}
-
 macro_rules! host {
     ($h:expr) => {
         // SAFETY: the pointer is a live table for the call.
-        &mut CHost(unsafe { &*$h })
+        &mut Ga3Via(&H(unsafe { &*$h }))
     };
 }
 
 macro_rules! env {
     ($e:ident, $c:expr, $h:expr) => {
         // SAFETY: both pointers are live for the call.
-        let mut __ch = CHost(unsafe { &*$h });
+        let __h = H(unsafe { &*$h });
+        let mut __ch = Ga3Via(&__h);
         let $e = &mut Env::new(unsafe { &*$c }, &mut __ch);
     };
 }
@@ -69,7 +44,7 @@ unsafe fn v3p(p: *const f32) -> Vector3f {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_ga3_send_message(
     c: *const Ctx,
-    h: *const OhplGa3Host,
+    h: *const Table,
     ty: i32,
     time: f32,
     local: bool,
@@ -83,36 +58,6 @@ pub unsafe extern "C" fn ohpl_ga3_send_message(
     e.send(ty, time, local, v, f, i);
 }
 
-/// # Safety
-/// `c`, `h` are live; `m` is null or readable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_grunt_event(
-    c: *const Ctx,
-    h: *const OhplGa3Host,
-    state: i32,
-    ev: i32,
-    m: *const Msg,
-) -> bool {
-    use super::machine::Handler;
-    env!(e, c, h);
-    // SAFETY: caller contract.
-    let m = unsafe { m.as_ref() };
-    GruntHandler { e }.event(state, ev, m)
-}
-
-/// # Safety
-/// `c`, `h` are live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_grunt_player_is_detected(
-    c: *const Ctx,
-    h: *const OhplGa3Host,
-) -> bool {
-    {
-        env!(e, c, h);
-        grunt::player_is_detected(e)
-    }
-}
-
 #[unsafe(no_mangle)]
 pub extern "C" fn ohpl_ga3_grunt_damage_mul(cur: i32) -> f32 {
     grunt::damage_mul(cur)
@@ -120,7 +65,7 @@ pub extern "C" fn ohpl_ga3_grunt_damage_mul(cur: i32) -> f32 {
 
 #[allow(clippy::missing_safety_doc)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_mover_speed_mul(c: *const Ctx, h: *const OhplGa3Host) -> f32 {
+pub unsafe extern "C" fn ohpl_ga3_mover_speed_mul(c: *const Ctx, h: *const Table) -> f32 {
     let c = unsafe { &*c };
     let mover = unsafe { c.mover.as_ref() };
     mover.map_or(1.0, |m| {
@@ -131,23 +76,15 @@ pub unsafe extern "C" fn ohpl_ga3_mover_speed_mul(c: *const Ctx, h: *const OhplG
 /// # Safety
 /// `h` is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_mover_move_speed(h: *const OhplGa3Host) -> f32 {
+pub unsafe extern "C" fn ohpl_ga3_mover_move_speed(h: *const Table) -> f32 {
     MoverState::move_speed(host!(h))
 }
 
 /// # Safety
 /// `h` is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_mover_wanted_speed_amount(h: *const OhplGa3Host) -> f32 {
+pub unsafe extern "C" fn ohpl_ga3_mover_wanted_speed_amount(h: *const Table) -> f32 {
     MoverState::wanted_speed_amount(host!(h))
-}
-
-/// # Safety
-/// `c`, `h`, `p` are live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_update_moving(c: *const Ctx, h: *const OhplGa3Host) {
-    env!(e, c, h);
-    pathfinder::update_moving(e);
 }
 
 /// Index of the picked node in the host's last iteration, or -1.
@@ -157,7 +94,7 @@ pub unsafe extern "C" fn ohpl_ga3_update_moving(c: *const Ctx, h: *const OhplGa3
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_ga3_search_for_player_node(
     c: *const Ctx,
-    h: *const OhplGa3Host,
+    h: *const Table,
     iters: i32,
     a: f32,
     b: f32,
@@ -175,7 +112,7 @@ pub unsafe extern "C" fn ohpl_ga3_search_for_player_node(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_ga3_patrol_around_player_node(
     c: *const Ctx,
-    h: *const OhplGa3Host,
+    h: *const Table,
     iters: i32,
     a: f32,
     b: f32,
@@ -194,7 +131,7 @@ pub unsafe extern "C" fn ohpl_ga3_patrol_around_player_node(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_ga3_line_of_sight(
     c: *const Ctx,
-    h: *const OhplGa3Host,
+    h: *const Table,
     pos: *const f32,
     size: *const f32,
     check_fov: bool,

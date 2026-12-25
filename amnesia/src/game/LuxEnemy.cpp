@@ -121,6 +121,9 @@ void iLuxEnemyLoader::LoadHost(void *apCall, uint32_t alOp, OhplAeLoadIo *apIo)
 	case kOhplAeLoad_PreloadSound:
 		gpBase->PreloadSound(sBytes);
 		break;
+	case kOhplAeLoad_PreloadPS:
+		gpBase->PreloadParticleSystem(sBytes);
+		break;
 	case kOhplAeLoad_Error:
 		Error("%s", sBytes.c_str());
 		break;
@@ -164,7 +167,7 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 	cLuxMap *pMap = gpBase->mpCurrentMapLoading;
 	if(pMap==NULL) return;
 	
-	iLuxEnemy *pEnemy = CreateEnemy(mpEntity->GetName(), mlID,pMap);
+	iLuxEnemy *pEnemy = hplNew(cLuxEnemyRs, (mpEntity->GetName(), mlID, pMap, mType));
 
 	//////////////////////////////
 	// Setup mesh entity
@@ -186,12 +189,8 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 	pEnemy->mvBeams = mvBeams;
 	
 	cLuxEnemyLoadCall call = {this, apWorld, pEnemy};
-	void *vObjs[4] = {pEnemy, &pEnemy->mCfg, &pEnemy->mA4, static_cast<iEntity3D*>(mpEntity)};
+	void *vObjs[5] = {pEnemy, &pEnemy->mCfg, &pEnemy->mA4, static_cast<iEntity3D*>(mpEntity), pEnemy->mpEn};
 	ohpl_ae_after_load(LoadHost, &call, mpVarsRs, gpBase->mbHardMode, vObjs);
-
-	//////////////////////////////
-	// Load type specific Properties
-	LoadVariables(pEnemy, apRootElem);
 
 	//////////////////////////////
 	// Extra setup
@@ -216,7 +215,7 @@ void iLuxEnemyLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf &a_mtxTr
 
 		pEnemy->mCurrentPose = ToPoseType(apInstanceVars->GetVarString("Pose", "biped"));
 
-		LoadInstanceVariables(pEnemy, apInstanceVars);
+		pEnemy->Life(kOhplAeLife_InstanceVars, {{apInstanceVars->*(&iLuxEnemyLoader::mpVarsRs)}});
 	}
 }
 
@@ -292,23 +291,16 @@ iLuxEnemy::iLuxEnemy(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyT
 	mGa3Ctx.cfg = &mCfg;
 	OhplA4Io io = {};
 	io.p[0] = &mGa3Ctx;
+	io.p[1] = &mfInLanternLightCount;
+	io.p[2] = &mbDisableTriggers;
 	io.i[0] = aEnemyType;
 	io.f[0] = gpBase->mpGameCfg->GetFloat("Enemy", "EnemyDarknessGlowMaxDistance",0);
-	Life(kOhplAeLife_New, io);
+	mpEn = reinterpret_cast<OhplEn1*>(Life(kOhplAeLife_New, io));
 
 	mlMaxGroundCheckDists = 3;
 	mbInWater = false;
 	mfWaterSurfaceY = 0;
 	mpWaterSurfaceData = NULL;
-
-	for(int i=0; i<eLuxEnemyPoseType_LastEnum; ++i)
-	for(int j=0; j<eLuxEnemyMoveType_LastEnum; ++j)
-	{
-		msBackwardAnimationName[j][i] = "Backward";
-		msIdleAnimationName[j][i] = "Idle";
-		msWalkAnimationName[j][i] = "Walk";
-		msRunAnimationName[j][i] = "Run";
-	}
 }
 
 //-----------------------------------------------------------------------
@@ -355,10 +347,7 @@ iLuxEnemy::~iLuxEnemy()
 		pPhysicsWorld->DestroyCharacterBody(mpCharBody);
 	}
 
-	if(uintptr_t lAStar = Life(kOhplAeLife_Free))
-	{
-		pWorld->DestroyAStarHandler((cAStarHandler*)lAStar);
-	}
+	Life(kOhplAeLife_Free);
 }
 
 //-----------------------------------------------------------------------
@@ -372,7 +361,6 @@ iLuxEnemy::~iLuxEnemy()
 void iLuxEnemy::SetupAfterLoad(cWorld *apWorld)
 {
 	mNav = Life(kOhplAeLife_SetupAfterLoad);
-	OnSetupAfterLoad(apWorld);
 	SetMoveSpeed(eLuxEnemyMoveSpeed_Walk);
 }
 
@@ -381,7 +369,6 @@ void iLuxEnemy::SetupAfterLoad(cWorld *apWorld)
 void iLuxEnemy::AfterWorldLoad()
 {
 	Life(kOhplAeLife_AfterWorldLoad);
-	OnAfterWorldLoad();
 }
 
 //-----------------------------------------------------------------------
@@ -409,7 +396,7 @@ void iLuxEnemy::OnRenderSolid(cRendererCallbackFunctions* apFunctions)
 
 	//pPhysicsWorld->RenderShapeDebugGeometry(mpCharBody->GetCurrentShape(), mpCharBody->GetMoveMatrix(), apFunctions->GetLowLevelGfx(),cColor(1,1));
 
-	OhplGa3Host host = Ga3Host();
+	OhplA4Host host = A4Host();
 	mpNavDraw = apFunctions;
 	cVector3f vBodyPos = mpCharBody->GetPosition();
 	ohpl_a4b_nav_render(mNav, &host, &vBodyPos.x);
@@ -516,7 +503,7 @@ void iLuxEnemy::ChangeState(eLuxEnemyState aState)
 
 void iLuxEnemy::SendMessage(eLuxEnemyMessage aType, float afTime, bool abLocalScope, const cVector3f& avX,float afX, int alX)
 {
-	OhplGa3Host host = Ga3Host();
+	OhplA4Host host = A4Host();
 	ohpl_ga3_send_message(&mGa3Ctx, &host, aType, afTime, abLocalScope, &avX.x, afX, alX);
 }
 
@@ -551,12 +538,6 @@ bool iLuxEnemy::PlayAnimImpl(	const tString &asName, bool abLoop, float afFadeTi
 }
 
 //-----------------------------------------------------------------------
-
-bool iLuxEnemy::FadeOutCurrentAnimImpl(float afFadeTime)
-{
-	OhplA4Host h = A4Host();
-	return ohpl_a4_fade_out_current_anim_impl(&mA4,&h,afFadeTime);
-}
 
 void iLuxEnemy::FadeOutCurrentAnim(float afFadeTime)
 {
@@ -699,7 +680,7 @@ float iLuxEnemy::DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY)
 {
 	if(mbDisabled) return afStartY;
 
-	OhplGa3Host host = Ga3Host();
+	OhplA4Host host = A4Host();
 	float fTowardAmount = 0;
 	Life(kOhplAeLife_PlayerTowardAmount, {{&fTowardAmount}});
 
@@ -753,16 +734,6 @@ tString iLuxEnemy::GetCurrentPoseSuffix()
 
 //-----------------------------------------------------------------------
 
-void iLuxEnemy::ChangeSoundState(eLuxEnemySoundState aState)
-{
-	OhplA4Host h = A4Host();
-	ohpl_a4_change_sound_state(&mA4,&h,(int)aState);
-}
-
-//-----------------------------------------------------------------------
-
-//-----------------------------------------------------------------------
-
 void iLuxEnemy::UpdateAnimation(float afTimeStep)
 {
 	OhplA4Host h = A4Host();
@@ -795,7 +766,7 @@ void iLuxEnemy::SetMoveSpeed(eLuxEnemyMoveSpeed aType)
 
 cAINode *iLuxEnemy::GetSearchForPlayerNode(int alMaxIterations, float afMaxAngleMul, float afMinDistMul, float afMaxDistMul)
 {
-	OhplGa3Host host = Ga3Host();
+	OhplA4Host host = A4Host();
 	const float vParams[4] = {mfPlayerSearchMaxAngle, mfPlayerSearchMinDistMul, mfPlayerSearchMaxDistMul, 0};
 	int lIdx = ohpl_ga3_search_for_player_node(&mGa3Ctx, &host, alMaxIterations, afMaxAngleMul, afMinDistMul, afMaxDistMul, &vParams);
 	return lIdx < 0 ? NULL : (cAINode*)ohpl_a4b_nav_cand(mNav, lIdx);
@@ -805,7 +776,7 @@ cAINode *iLuxEnemy::GetSearchForPlayerNode(int alMaxIterations, float afMaxAngle
 
 cAINode *iLuxEnemy::GetPatrolAroundPlayerNode(int alMaxIterations, float afMaxAngleMul, float afMinDistMul, float afMaxDistMul)
 {
-	OhplGa3Host host = Ga3Host();
+	OhplA4Host host = A4Host();
 	const float vParams[3] = {mfPlayerPatrolMaxAngle, mfPlayerPatrolMinDist, mfPlayerPatrolMaxDist};
 	int lIdx = ohpl_ga3_patrol_around_player_node(&mGa3Ctx, &host, alMaxIterations, afMaxAngleMul, afMinDistMul, afMaxDistMul, &vParams, &mvStartPosition.x);
 	return lIdx < 0 ? NULL : (cAINode*)ohpl_a4b_nav_cand(mNav, lIdx);
@@ -826,13 +797,13 @@ static const cVector2f gvPosAdds[] = {cVector2f(0,0),
 
 bool iLuxEnemy::LineOfSight(const cVector3f &avPos, const cVector3f &avSize, bool abCheckFOV)
 {
-	OhplGa3Host host = Ga3Host();
+	OhplA4Host host = A4Host();
 	return ohpl_ga3_line_of_sight(&mGa3Ctx, &host, &avPos.x, &avSize.x, abCheckFOV, NULL);
 }
 
 bool iLuxEnemy::LineOfSight(const cVector3f &avPos, const cVector3f &avSize, bool abCheckFOV, const cVector3f& avSourcePos)
 {
-	OhplGa3Host host = Ga3Host();
+	OhplA4Host host = A4Host();
 	return ohpl_ga3_line_of_sight(&mGa3Ctx, &host, &avPos.x, &avSize.x, abCheckFOV, &avSourcePos.x);
 }
 
@@ -905,415 +876,9 @@ void iLuxEnemy::SetupSaveData(iLuxEntity_SaveData *apSaveData)
 
 //-----------------------------------------------------------------------
 
-//////////////////////////////////////////////////////////////////////////
-// RUST ENEMY CORE HOST
-//////////////////////////////////////////////////////////////////////////
-
-//-----------------------------------------------------------------------
-
-int iLuxEnemy::Ga3Call(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
+int cLuxEnemyRs::Ga3bCall(unsigned alOp, OhplGa3Io *apIo)
 {
-	iLuxEnemy *pEnemy = static_cast<iLuxEnemy*>(apEnemy);
-	iCharacterBody *pBody = pEnemy->mpCharBody;
-	cLuxPlayer *pPlayer = gpBase->mpPlayer;
-	iCharacterBody *pPlayerBody = pPlayer->GetCharacterBody();
-
-	switch(alOp)
-	{
-	case eOhplGa3Op_StepSize:		apIo->f[0] = gpBase->mpEngine->GetStepSize(); return 0;
-	case eOhplGa3Op_BodyPos:		apIo->v[0] = pBody->GetPosition(); return 0;
-	case eOhplGa3Op_BodyLastPos:	apIo->v[0] = pBody->GetLastPosition(); return 0;
-	case eOhplGa3Op_BodyFeet:		apIo->v[0] = pBody->GetFeetPosition(); return 0;
-	case eOhplGa3Op_BodySize:		apIo->v[0] = pBody->GetSize(); return 0;
-	case eOhplGa3Op_BodyForward:	apIo->v[0] = pBody->GetForward(); return 0;
-	case eOhplGa3Op_BodyYaw:		apIo->f[0] = pBody->GetYaw(); return 0;
-	case eOhplGa3Op_BodyMoveSpeedFwd:	apIo->f[0] = pBody->GetMoveSpeed(eCharDir_Forward); return 0;
-	case eOhplGa3Op_BodyMoveDelay:	apIo->f[0] = pBody->GetMoveDelay(); return 0;
-	case eOhplGa3Op_BodyVelocity:	apIo->v[0] = pBody->GetVelocity(apIo->f[0]); return 0;
-	case eOhplGa3Op_BodyMoveFwd:	pBody->Move(eCharDir_Forward, 1.0f); return 0;
-	case eOhplGa3Op_BodyAddYaw:		pBody->AddYaw(apIo->f[0]); return 0;
-	case eOhplGa3Op_BodySetSpeeds:
-		pBody->SetMaxPositiveMoveSpeed(eCharDir_Forward, apIo->f[0]);
-		pBody->SetMaxNegativeMoveSpeed(eCharDir_Forward, apIo->f[1]);
-		pBody->SetMoveAcc(eCharDir_Forward, apIo->f[2]);
-		pBody->SetMoveDeacc(eCharDir_Forward, apIo->f[3]);
-		return 0;
-	case eOhplGa3Op_BodyBvRadius:	apIo->f[0] = pBody->GetCurrentBody()->GetBoundingVolume()->GetRadius(); return 0;
-	case eOhplGa3Op_BodySetActive:	pBody->SetActive(apIo->i[0] != 0); return 0;
-	case eOhplGa3Op_PlayAnim:
-	{
-		int lN = apIo->i[1];
-		tString sName;
-		switch(apIo->i[0])
-		{
-		case eOhplGa3Anim_Backward:		sName = pEnemy->GetBackwardAnimationName(); break;
-		case eOhplGa3Anim_Idle:			sName = pEnemy->GetIdleAnimationName(); break;
-		case eOhplGa3Anim_Walk:			sName = pEnemy->GetWalkAnimationName(); break;
-		case eOhplGa3Anim_Run:			sName = pEnemy->GetRunAnimationName(); break;
-		case eOhplGa3Anim_IdleExtra:	sName = "IdleExtra"+cString::ToString(lN); break;
-		case eOhplGa3Anim_Notice:		sName = "Notice"+cString::ToString(lN); break;
-		case eOhplGa3Anim_BreakDoor:	sName = "BreakDoor"; break;
-		case eOhplGa3Anim_SwingClaws:	sName = "SwingClaws0"+cString::ToString(lN); break;
-		case eOhplGa3Anim_SwingLaunch:	sName = "SwingLaunch"; break;
-		case eOhplGa3Anim_Flinch:		sName = "Flinch"; break;
-		case eOhplGa3Anim_Dead:			sName = "Dead"; break;
-		}
-		return pEnemy->PlayAnimImpl(sName, apIo->i[2] != 0, apIo->f[0], apIo->i[3] != 0, apIo->f[1], apIo->i[4] != 0, apIo->i[6] != 0) ? 1 : 0;
-	}
-	case eOhplGa3Op_AnimExists:		return pEnemy->mA4.curAnim ? 1 : 0;
-	case eOhplGa3Op_AnimSetSpeed:	pEnemy->mA4.curAnim->SetSpeed(apIo->f[0]); return 0;
-	case eOhplGa3Op_FadeOutAnim:	return pEnemy->FadeOutCurrentAnimImpl(apIo->f[0]) ? 1 : 0;
-
-	case eOhplGa3Op_PlayerDead:		return pPlayer->IsDead() ? 1 : 0;
-	case eOhplGa3Op_PlayerFeet:		apIo->v[0] = pPlayerBody->GetFeetPosition(); return 0;
-	case eOhplGa3Op_PlayerPos:		apIo->v[0] = pPlayerBody->GetPosition(); return 0;
-	case eOhplGa3Op_PlayerSize:		apIo->v[0] = pPlayerBody->GetSize(); return 0;
-	case eOhplGa3Op_PlayerCamPos:	apIo->v[0] = pPlayer->GetCamera()->GetPosition(); return 0;
-	case eOhplGa3Op_PlayerBvRadius:	apIo->f[0] = pPlayerBody->GetCurrentBody()->GetBoundingVolume()->GetRadius(); return 0;
-	case eOhplGa3Op_PlayerLantern:	return pPlayer->GetHelperLantern()->IsActive() ? 1 : 0;
-	case eOhplGa3Op_PlayerCrouch:
-		if(pPlayer->GetCurrentMoveState() == eLuxMoveState_Normal)
-		{
-			cLuxMoveStateRs *pNormalMove = pPlayer->GetCurrentMoveStateData();
-			if(pNormalMove->IsCrouching()) return 1;
-		}
-		return 0;
-	case eOhplGa3Op_PlayerLightLevel:	apIo->f[0] = pPlayer->GetHelperLightLevel()->GetNormalLightLevel(); return 0;
-	case eOhplGa3Op_PlayerAvgSpeed:		apIo->f[0] = pPlayer->GetAvgSpeed(); return 0;
-	case eOhplGa3Op_PlayerVelocity:		apIo->v[0] = pPlayerBody->GetVelocity(apIo->f[0]); return 0;
-	case eOhplGa3Op_PlayerTerror:		apIo->f[0] = pPlayer->GetTerror(); return 0;
-	case eOhplGa3Op_PlayerSetTerror:	pPlayer->SetTerror(apIo->f[0]); return 0;
-	case eOhplGa3Op_PlayerAddTerrorEnemy:		pPlayer->AddTerrorEnemy(pEnemy); return 0;
-	case eOhplGa3Op_PlayerRemoveTerrorEnemy:	pPlayer->RemoveTerrorEnemy(pEnemy); return 0;
-	case eOhplGa3Op_TriggersDisabled:	return pEnemy->TriggersDisabled() ? 1 : 0;
-	case eOhplGa3Op_Music:
-		if(apIo->i[0]) gpBase->mpMusicHandler->AddEnemy((eLuxEnemyMusic)apIo->i[1], pEnemy);
-		else			gpBase->mpMusicHandler->RemoveEnemy((eLuxEnemyMusic)apIo->i[1], pEnemy);
-		return 0;
-	case eOhplGa3Op_LosRay:
-		return gpBase->mpMapHelper->CheckLineOfSight(apIo->v[0], apIo->v[1], false) ? 1 : 0;
-	case eOhplGa3Op_EntityAttachPos:
-	{
-		iLuxEntity *pEnt = pEnemy->GetMap()->GetEntityByID(apIo->i[0]);
-		if(pEnt==NULL){ apIo->v[0] = cVector3f(0); return 0;}
-		apIo->v[0] = pEnt->GetAttachEntity()->GetWorldPosition();
-		return 0;
-	}
-	case eOhplGa3Op_DoorBroken:		return pEnemy->GetMap()->DoorIsBroken(apIo->i[0]) ? 1 : 0;
-	case eOhplGa3Op_DebugMsg:
-		switch(apIo->i[0])
-		{
-		case 1:		gpBase->mpDebugHandler->AddMessage(_W("Enemy ") + cString::To16Char(pEnemy->GetName())+_W(" enabled!"), false ); break;
-		case 2:		gpBase->mpDebugHandler->AddMessage(_W("Sound Heard! Vol: ")+cString::ToStringW(apIo->f[0]),false); break;
-		case 3:		gpBase->mpDebugHandler->AddMessage(_W("Could not find node near sound!"),false); break;
-		case 100:	gpBase->mpProgressLogHandler->AddLog(eLuxProgressLogLevel_Low, "Enemy '"+pEnemy->GetName()+"'  is in range"); break;
-		}
-		return 0;
-	case eOhplGa3Op_PlaySound:
-	{
-		const tString *psName = pEnemy->Ga3SoundName(apIo->i[0]);
-		if(psName) pEnemy->PlaySound(*psName);
-		return 0;
-	}
-	case eOhplGa3Op_ChangeSoundState:	pEnemy->ChangeSoundState((eLuxEnemySoundState)apIo->i[0]); return 0;
-	case eOhplGa3Op_ActivateSoundAllowed:	return gpBase->mpGlobalDataHandler->GetEnemyActivateSoundAllowed() ? 1 : 0;
-	case eOhplGa3Op_SetActivateSoundMade:	gpBase->mpGlobalDataHandler->SetEnemyActivateSoundMade(); return 0;
-
-	case eOhplGa3Op_AStarPath:
-	{
-		pEnemy->mvNavScratch.clear();
-		tAINodeList lstNodes;
-		bool bRet = static_cast<cAStarHandler*>(apIo->p[0])->GetPath(apIo->v[0], apIo->v[1], &lstNodes);
-		pEnemy->mvNavScratch.assign(lstNodes.begin(), lstNodes.end());
-		apIo->i[2] = (int)pEnemy->mvNavScratch.size();
-		return bRet ? 1 : 0;
-	}
-	case eOhplGa3Op_ScratchAt:		apIo->p[0] = pEnemy->mvNavScratch[apIo->i[0]]; return 0;
-	case eOhplGa3Op_NodePos:		apIo->v[0] = static_cast<cAINode*>(apIo->p[0])->GetPosition(); return 0;
-	case eOhplGa3Op_NcAtCenter:		return static_cast<cAINodeContainer*>(apIo->p[0])->GetNodeIsAtCenter() ? 1 : 0;
-	case eOhplGa3Op_NcNodeCount:	return static_cast<cAINodeContainer*>(apIo->p[0])->GetNodeNum();
-	case eOhplGa3Op_NcNodeAt:		apIo->p[0] = static_cast<cAINodeContainer*>(apIo->p[0])->GetNode(apIo->i[2]); return 0;
-	case eOhplGa3Op_NcCollideY:		apIo->f[0] = static_cast<cAINodeContainer*>(apIo->p[0])->GetCollideSize().y; return 0;
-	case eOhplGa3Op_NodeEdgeNum:	return static_cast<cAINode*>(apIo->p[0])->GetEdgeNum();
-	case eOhplGa3Op_NodeEdgeNode:	apIo->p[0] = static_cast<cAINode*>(apIo->p[0])->GetEdge(apIo->i[2])->mpNode; return 0;
-	case eOhplGa3Op_NcIter:
-	{
-		pEnemy->mvNavScratch.clear();
-		cAINodeIterator it = static_cast<cAINodeContainer*>(apIo->p[0])->GetNodeIterator(apIo->v[0], apIo->f[0]);
-		while(it.HasNext()) pEnemy->mvNavScratch.push_back(it.Next());
-		return (int)pEnemy->mvNavScratch.size();
-	}
-	case eOhplGa3Op_NodeUsedAsGoal:	return pEnemy->GetMap()->AINodeIsUsedAsGoal(static_cast<cAINode*>(apIo->p[0])) ? 1 : 0;
-	case eOhplGa3Op_NcFreePathAt:
-		return static_cast<cAINodeContainer*>(apIo->p[1])->FreePath(apIo->v[0], apIo->v[1], apIo->i[0], apIo->i[1]) ? 1 : 0;
-	case eOhplGa3Op_Draw:
-	{
-		static const cColor cGrey(0.4f,1), cGreyLine(0.4f,0.4f,0.4f,1), cMagenta(1,0,1);
-		iLowLevelGraphics *pGfx = pEnemy->mpNavDraw->GetLowLevelGfx();
-		switch(apIo->i[0])
-		{
-		case 0:		pGfx->DrawSphere(apIo->v[0], apIo->f[0], cGrey); break;
-		case 1:		pGfx->DrawLine(apIo->v[0], apIo->v[1], cGreyLine); break;
-		case 2:		pGfx->DrawSphere(apIo->v[0], apIo->f[0], cMagenta); break;
-		case 3:		pGfx->DrawLine(apIo->v[0], apIo->v[1], cMagenta); break;
-		}
-		return 0;
-	}
-	case eOhplGa3Op_BvContains:
-	{
-		cBoundingVolume tempBV;
-		tempBV.SetSize(apIo->v[1]);
-		tempBV.SetPosition(apIo->v[2]);
-		return cMath::CheckPointInBVIntersection(apIo->v[0], tempBV) ? 1 : 0;
-	}
-	case eOhplGa3Op_DoorCount:
-	{
-		pEnemy->mvGa3Doors.clear();
-		cBoundingVolume *pBV = pBody->GetCurrentBody()->GetBoundingVolume();
-		cLuxEntityIterator entIt = pEnemy->GetMap()->GetEntityIterator();
-		while(entIt.HasNext())
-		{
-			iLuxEntity *pEntity = entIt.Next();
-			if(pEntity->GetEntityType() != eLuxEntityType_Prop) continue;
-			if(pEntity->GetDestroyMe()) continue;
-			iLuxProp *pProp = static_cast<iLuxProp*>(pEntity);
-			if(pProp->GetPropType() != eLuxPropType_SwingDoor) continue;
-			for(int i=0; i<pProp->GetBodyNum(); ++i)
-			{
-				iPhysicsBody *pDoorBody = pProp->GetBody(i);
-				if(pDoorBody->GetMass()==0) continue;
-				if(cMath::CheckBVIntersection(*pBV, *pDoorBody->GetBoundingVolume())==false) continue;
-				pEnemy->mvGa3Doors.push_back(std::make_pair(pProp, pDoorBody));
-			}
-		}
-		return (int)pEnemy->mvGa3Doors.size();
-	}
-	case eOhplGa3Op_DoorAt:
-	{
-		iLuxProp *pProp = pEnemy->mvGa3Doors[apIo->i[0]].first;
-		iPhysicsBody *pDoorBody = pEnemy->mvGa3Doors[apIo->i[0]].second;
-		apIo->v[0] = pDoorBody->GetLocalPosition();
-		apIo->v[1] = pProp->GetMainBody()->GetWorldPosition();
-		return pProp->GetID();
-	}
-	case eOhplGa3Op_EnemyStateFatal:	FatalError("Tried calling undefined state %d!\n", apIo->i[0]); return 0;
-	case eOhplGa3Op_PatrolCount:		return (int)pEnemy->mvPatrolNodes.size();
-	case eOhplGa3Op_PatrolNodePos:
-	{
-		cLuxEnemyPatrolNode *pNode = pEnemy->Ga3PatrolNode(apIo->i[0]);
-		if(pNode==NULL) return 0;
-		apIo->v[0] = pNode->mpNode->GetPosition();
-		return 1;
-	}
-	case eOhplGa3Op_PatrolWait:
-	{
-		cLuxEnemyPatrolNode *pNode = pEnemy->Ga3PatrolNode(apIo->i[0]);
-		if(pNode==NULL) return 0;
-		apIo->f[0] = pNode->mfWaitTime;
-		return 1;
-	}
-	case eOhplGa3Op_SetActiveFalse:		pEnemy->SetActive(false); return 0;
-	case eOhplGa3Op_RunCallback:		pEnemy->RunCallbackFunc("OnAutoDisabled"); return 0;
-	case eOhplGa3Op_BroadcastHelp:
-		pEnemy->GetMap()->BroadcastEnemyMessage(eLuxEnemyMessage_HelpMe, true, apIo->v[0], apIo->f[0], 0, false, apIo->v[1]);
-		return 0;
-	case eOhplGa3Op_Attack:
-		if(apIo->i[0] == 0)	pEnemy->Attack(pEnemy->mNormalAttackSize, pEnemy->mNormalAttackDamage);
-		else				pEnemy->Attack(pEnemy->mNormalAttackSize, pEnemy->mBreakDoorAttackDamage);
-		return 0;
-	}
-	return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////
-// Rust-backed shell: Grunt and WaterLurker (state machines in rust/src/luxenemy)
-//////////////////////////////////////////////////////////////////////////
-
-static int EnKind(eLuxEnemyType aType)
-{
-	if(aType == eLuxEnemyType_WaterLurker) return eOhplEn1Kind_WaterLurker;
-	if(aType == eLuxEnemyType_ManPig) return eOhplEn1Kind_ManPig;
-	return eOhplEn1Kind_Grunt;
-}
-
-iLuxEnemy *cLuxEnemyLoaderRs::CreateEnemy(const tString& asName, int alID, cLuxMap *apMap)
-{
-	return hplNew(cLuxEnemyRs, (asName, alID, apMap, mType));
-}
-
-void cLuxEnemyLoaderRs::LoadVariables(iLuxEnemy *apEnemy, cXmlElement *apRootElem)
-{
-	cLuxEnemyRs *pEnemy = static_cast<cLuxEnemyRs*>(apEnemy);
-
-	ohpl_en1_load(pEnemy->mpEn, EnKind(mType), mpVarsRs, &pEnemy->mCfg);
-
-	if(mType != eLuxEnemyType_WaterLurker)
-	{
-		gpBase->PreloadSound(pEnemy->Str(0));
-		gpBase->PreloadSound(pEnemy->Str(2));
-		if(mType == eLuxEnemyType_ManPig) gpBase->PreloadSound(pEnemy->Str(11));
-		return;
-	}
-	for(size_t i=7; i<11; ++i) gpBase->PreloadSound(pEnemy->Str(i));
-	for(size_t i=3; i<7; ++i) gpBase->PreloadParticleSystem(pEnemy->Str(i));
-}
-
-void cLuxEnemyLoaderRs::LoadInstanceVariables(iLuxEnemy *apEnemy, cResourceVarsObject *apInstanceVars)
-{
-	cLuxEnemyRs *pEnemy = static_cast<cLuxEnemyRs*>(apEnemy);
-
-	if(mType == eLuxEnemyType_ManPig)
-	{
-		tString sIdle = apInstanceVars->GetVarString("IdleBehavior", "None");
-		tString sSpeed = apInstanceVars->GetVarString("PatrolMoveSpeed", "Walk");
-		OhplEn1PigInstance inst;
-		inst.threatenOnAlert = apInstanceVars->GetVarBool("ThreatenOnAlert", false);
-		inst.fleeFromPlayer = apInstanceVars->GetVarBool("FleeFromPlayer", false);
-		inst.autoDisableAfterFlee = apInstanceVars->GetVarBool("AutoDisableAfterFlee", false);
-		inst.allowZeroWait = apInstanceVars->GetVarBool("AllowZeroNodeWaitTimes", false);
-		inst.playActivateSound = apInstanceVars->GetVarBool("PlayActivateSound", true);
-		inst.damageMul = apInstanceVars->GetVarFloat("DamageMul", 1.0f);
-		inst.runSpeedMul = apInstanceVars->GetVarFloat("RunSpeedMul", 1.0f);
-		inst.lanternSensitivity = apInstanceVars->GetVarFloat("LanternSensitivity", 1.0f);
-		inst.huntPauseTimeMul = apInstanceVars->GetVarFloat("HuntPauseTimeMul", 1.0f);
-		inst.idleBehavior = sIdle.c_str();
-		inst.idleBehaviorLen = sIdle.size();
-		inst.patrolMoveSpeed = sSpeed.c_str();
-		inst.patrolMoveSpeedLen = sSpeed.size();
-		int lBad = ohpl_en1_pig_instance(pEnemy->mpEn, &inst);
-		if(lBad & 1) Error("eLuxIdleBehavior behavior '%s' does not exist!\n", sIdle.c_str());
-		if(lBad & 2) Error("eLuxEnemyMoveSpeed '%s' does not exist, falling back to walk!\n", sSpeed.c_str());
-		return;
-	}
-	if(mType != eLuxEnemyType_WaterLurker) return;
-
-	float fHeight = apInstanceVars->GetVarFloat("PlayerDetectionHeight", 0);
-	if(fHeight >0) ohpl_en1_set_height(pEnemy->mpEn, fHeight);
-}
-
-cLuxEnemyRs::cLuxEnemyRs(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyType aType) : iLuxEnemy(asName,alID,apMap, aType)
-{
-	mpHuntSound = NULL;
-	mlHuntSoundId = -1;
-	mpMindFuckSound = NULL;
-	mlMindFuckSoundId = -1;
-
-	if(IsLurker())
-	{
-		mbUseAnimations = false;
-		mbCausesSanityDecrease = false;
-		mbCausesSanityDecreaseAsDefault = false;
-	}
-	else mbAlignEntityWithGroundRay = true;
-
-	if(IsManPig())
-	{
-		for(int i=0; i<eLuxEnemyMoveType_LastEnum; ++i)
-		{
-			const char *sFlee = i==eLuxEnemyMoveType_Normal ? "Run" : "Flee";
-			msIdleAnimationName[i][eLuxEnemyPoseType_Biped] = "IdleBiped";
-			msWalkAnimationName[i][eLuxEnemyPoseType_Biped] = "WalkBiped";
-			msRunAnimationName[i][eLuxEnemyPoseType_Biped] = tString(sFlee) + "Biped";
-			msIdleAnimationName[i][eLuxEnemyPoseType_Quadruped] = "IdleQuadruped";
-			msWalkAnimationName[i][eLuxEnemyPoseType_Quadruped] = "WalkQuadruped";
-			msRunAnimationName[i][eLuxEnemyPoseType_Quadruped] = tString(sFlee) + "Quadruped";
-		}
-	}
-
-	mpEn = ohpl_en1_new(EnKind(aType), &mGa3Ctx, &mbCausesSanityDecrease, &mfInLanternLightCount, &mbDisableTriggers);
-}
-
-cLuxEnemyRs::~cLuxEnemyRs()
-{
-	if(IsManPig())
-	{
-		OhplGa3Host host = Ga3RsHost();
-		ohpl_en1_tesla_reset(mpEn, &host);
-	}
-	ohpl_en1_free(mpEn);
-}
-
-tString cLuxEnemyRs::Str(size_t alSlot)
-{
-	size_t lLen = 0;
-	const unsigned char *pStr = ohpl_en1_str(mpEn, alSlot, &lLen);
-	return tString((const char*)pStr, lLen);
-}
-
-void cLuxEnemyRs::OnSetupAfterLoad(cWorld *apWorld)
-{
-	if(IsManPig())
-	{
-		OhplGa3Host host = Ga3RsHost();
-		ohpl_en1_tesla_hide(mpEn, &host);
-		return;
-	}
-	OnSetActiveEnemySpecific(true);
-}
-
-void cLuxEnemyRs::OnAfterWorldLoad()
-{
-	if(IsManPig() == false) return;
-
-	OhplGa3Host host = Ga3RsHost();
-	ohpl_en1_tesla_light_colors(mpEn, &host);
-}
-
-void cLuxEnemyRs::UpdateEnemySpecific(float afTimeStep)
-{
-	if(IsManPig() == false) return;
-
-	OhplGa3Host host = Ga3RsHost();
-	ohpl_en1_tesla_update(mpEn, &mGa3Ctx, &host, afTimeStep);
-	ohpl_ga3b_pig_update_lantern(&mGa3Ctx, ohpl_en1_pig_ctx(mpEn), &host, afTimeStep);
-}
-
-void cLuxEnemyRs::OnSetActiveEnemySpecific(bool abX)
-{
-	if(IsManPig())
-	{
-		OhplGa3Host host = Ga3RsHost();
-		ohpl_en1_tesla_set_active(mpEn, &host, abX);
-		return;
-	}
-	if(IsLurker() == false) return;
-
-	mpMeshEntity->SetActive(false);
-	mpMeshEntity->SetVisible(false);
-}
-
-bool cLuxEnemyRs::StateEventImplement(int alState, eLuxEnemyStateEvent aEvent, cLuxStateMessage *apMessage)
-{
-	if(IsLurker() == false && IsManPig() == false)
-	{
-		OhplGa3Host host = Ga3Host();
-		return ohpl_ga3_grunt_event(&mGa3Ctx, &host, alState, aEvent, (const OhplGa3Msg*)apMessage);
-	}
-	OhplGa3Host host = Ga3RsHost();
-	if(IsManPig()) return ohpl_ga3b_pig_event(&mGa3Ctx, ohpl_en1_pig_ctx(mpEn), &host, alState, aEvent, (const OhplGa3Msg*)apMessage);
-	return ohpl_ga3b_wl_event(&mGa3Ctx, ohpl_en1_wl_ctx(mpEn), &host, alState, aEvent, (const OhplGa3Msg*)apMessage);
-}
-
-const tString* cLuxEnemyRs::Ga3SoundName(int alKind)
-{
-	if(IsLurker()) return NULL;
-
-	msSoundScratch = Str(alKind < 2 ? alKind : 2);
-	return &msSoundScratch;
-}
-
-OhplGa3Host cLuxEnemyRs::Ga3RsHost()
-{
-	OhplGa3Host host;
-	host.ctx = this;
-	host.call = &cLuxEnemyRs::Ga3RsCall;
-	host.nav = mNav;
-	return host;
-}
-
-int cLuxEnemyRs::Ga3RsCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
-{
-	cLuxEnemyRs *pEnemy = static_cast<cLuxEnemyRs*>(apEnemy);
+	cLuxEnemyRs *pEnemy = this;
 	cVector3f vPos = apIo->v[0];
 	switch(alOp)
 	{
@@ -1322,7 +887,6 @@ int cLuxEnemyRs::Ga3RsCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 	case eOhplGa3bOp_VisibleAtFeet:		return (int)pEnemy->Life(kOhplAeLife_VisibleAtFeet, {{&vPos}});
 	case eOhplGa3bOp_TeleportFeet:		pEnemy->mpCharBody->SetFeetPosition(vPos); return 0;
 	case eOhplGa3bOp_BodySetMoveDelay:	pEnemy->mpCharBody->SetMoveDelay(apIo->f[0]); return 0;
-	case eOhplGa3bOp_PlayHuntSound:		pEnemy->PlayHuntSound(); return 0;
 	case eOhplGa3bOp_InsidePlayerView:	return pEnemy->InsidePlayerView() ? 1 : 0;
 	case eOhplGa3bOp_ForceTesla:		pEnemy->ForceTeslaSighting(); return 0;
 	case eOhplGa3bOp_PlayerYaw:			apIo->f[0] = gpBase->mpPlayer->GetCharacterBody()->GetYaw(); return 0;
@@ -1335,16 +899,9 @@ int cLuxEnemyRs::Ga3RsCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 		if(pNode->msAnimation == "") return 1;
 		return pNode->mbLoopAnimation ? 3 : 2;
 	}
-	case eOhplGa3bOp_AttackEx:
-	{
-		if(apIo->i[0] == 2) return pEnemy->Attack(pEnemy->mNormalAttackSize, pEnemy->mBreakDoorAttackDamage, 20.0f) ? 1 : 0;
-		float fDamageMul = *ohpl_en1_pig_ctx(pEnemy->mpEn)->damageMul;
-		return pEnemy->Attack(pEnemy->mNormalAttackSize, pEnemy->mNormalAttackDamage, fDamageMul) ? 1 : 0;
-	}
 	case eOhplGa3Op_PlayAnim:
 	{
 		int lKind = apIo->i[0];
-		if(lKind < eOhplGa3bAnim_IdleExtraPose) break;
 		int lN = apIo->i[1];
 		tString sSuffix = pEnemy->GetCurrentPoseSuffix();
 		tString sName;
@@ -1367,9 +924,6 @@ int cLuxEnemyRs::Ga3RsCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 		}
 		return pEnemy->PlayAnimImpl(sName, apIo->i[2] != 0, apIo->f[0], apIo->i[3] != 0, apIo->f[1], apIo->i[4] != 0, apIo->i[6] != 0) ? 1 : 0;
 	}
-	case eOhplGa3bOp_WlSplash:
-		pEnemy->SplashWater((eWaterLurkerSplash)apIo->i[0]);
-		return 0;
 	case eOhplGa3bOp_WlDebug:
 		switch(apIo->i[0])
 		{
@@ -1378,27 +932,8 @@ int cLuxEnemyRs::Ga3RsCall(void *apEnemy, unsigned alOp, OhplGa3Io *apIo)
 		case 2:	gpBase->mpDebugHandler->AddMessage(_W("to eat state!\n"),false); break;
 		}
 		return 0;
-	case eOhplGa3bOp_WlFoodBite:
-	{
-		cLuxProp_Object *pFood = (cLuxProp_Object*)pEnemy->Life(kOhplAeLife_ClosestFood, {{}, {}, {3.5f, apIo->f[0]}});
-		if(pFood == NULL)
-		{
-			gpBase->mpDebugHandler->AddMessage(_W("No more food!!"),false);
-			return 0;
-		}
-		iPhysicsBody *pFoodBody = pFood->GetBody(0);
-		cVector3f vToFeet(pEnemy->mpCharBody->GetFeetPosition() - pFoodBody->GetLocalPosition());
-		vToFeet.Normalize();
-		pFoodBody->AddImpulse(vToFeet*2.5f);
-		pEnemy->SplashWater(eWaterLurkerSplash_Eat);
-		pFood->GiveDamage(ohpl_en1_eat_damage(pEnemy->mpEn), 10);
-		gpBase->mpDebugHandler->AddMessage(_W("took bite!!"),false);
-		gpBase->mpDebugHandler->AddMessage(_W("Health: ")+cString::ToStringW(pFood->GetHealth()),false);
-		apIo->v[0] = pFood->GetBody(0)->GetLocalPosition();
-		return 1;
 	}
-	}
-	return iLuxEnemy::Ga3Call(apEnemy, alOp, apIo);
+	return 0;
 }
 
 int cLuxEnemyRs::TeslaCall(OhplGa3Io *apIo)
@@ -1435,7 +970,7 @@ int cLuxEnemyRs::TeslaCall(OhplGa3Io *apIo)
 		cSoundHandler *pSoundHandler = gpBase->mpEngine->GetSound()->GetSoundHandler();
 		if(mpMindFuckSound==NULL || pSoundHandler->IsValid(mpMindFuckSound, mlMindFuckSoundId)==false)
 		{
-			mpMindFuckSound = pSoundHandler->PlayGui(Str(12), true, 1.0f);
+			mpMindFuckSound = pSoundHandler->PlayGui(static_cast<const char*>(apIo->p[2]), true, 1.0f);
 			if(mpMindFuckSound) mlMindFuckSoundId = mpMindFuckSound->GetId();
 		}
 		else mpMindFuckSound->FadeVolumeMulTo(f[0], 10.0f);
@@ -1482,39 +1017,26 @@ void cLuxEnemyRs::ChangeMoveType(eLuxEnemyMoveType aMoveType)
 
 void cLuxEnemyRs::SetTeslaFadeDisabled(bool abX)
 {
-	OhplGa3Host host = Ga3RsHost();
+	OhplA4Host host = A4Host();
 	ohpl_en1_tesla_set(mpEn, &host, 0, abX);
 }
 
 void cLuxEnemyRs::SetTeslaSoundDisabled(bool abX)
 {
-	OhplGa3Host host = Ga3RsHost();
+	OhplA4Host host = A4Host();
 	ohpl_en1_tesla_set(mpEn, &host, 1, abX);
 }
 
 void cLuxEnemyRs::SetTeslaEasyEscapeDisabled(bool abX)
 {
-	OhplGa3Host host = Ga3RsHost();
+	OhplA4Host host = A4Host();
 	ohpl_en1_tesla_set(mpEn, &host, 2, abX);
 }
 
 void cLuxEnemyRs::ForceTeslaSighting()
 {
-	OhplGa3Host host = Ga3RsHost();
+	OhplA4Host host = A4Host();
 	ohpl_en1_tesla_force_sighting(mpEn, &host);
-}
-
-const tString &cLuxEnemyRs::GetBackwardAnimationName() { return msBackwardAnimationName[ohpl_en1_move_type(mpEn)][mCurrentPose]; }
-const tString &cLuxEnemyRs::GetIdleAnimationName() { return msIdleAnimationName[ohpl_en1_move_type(mpEn)][mCurrentPose]; }
-const tString &cLuxEnemyRs::GetWalkAnimationName() { return msWalkAnimationName[ohpl_en1_move_type(mpEn)][mCurrentPose]; }
-const tString &cLuxEnemyRs::GetRunAnimationName() { return msRunAnimationName[ohpl_en1_move_type(mpEn)][mCurrentPose]; }
-
-void cLuxEnemyRs::PlayHuntSound()
-{
-	if(mpHuntSound && mpWorld->SoundEntityExists(mpHuntSound, mlHuntSoundId)) return;
-
-	mpHuntSound = PlaySound(Str(11));
-	if(mpHuntSound) mlHuntSoundId = mpHuntSound->GetCreationID();
 }
 
 bool cLuxEnemyRs::InsidePlayerView()
@@ -1569,30 +1091,6 @@ void cLuxEnemyRs::OnRenderSolidImplemented(cRendererCallbackFunctions* apFunctio
 	}
 }
 
-void cLuxEnemyRs::SplashWater(eWaterLurkerSplash aType)
-{
-	tString sPS = Str(3 + aType);
-	if(sPS!="")
-	{
-		cParticleSystem *pPS = GetMap()->GetWorld()->CreateParticleSystem("LurkerSplash", sPS,1);
-		if(pPS) pPS->SetPosition(mpCharBody->GetFeetPosition() + cVector3f(0, 0.7f, 0));
-	}
-
-	PlaySound(Str(7 + aType));
-}
-
-bool cLuxEnemyRs::PlayerIsDetected()
-{
-	if(IsLurker() == false && IsManPig() == false)
-	{
-		OhplGa3Host host = Ga3Host();
-		return ohpl_ga3_grunt_player_is_detected(&mGa3Ctx, &host);
-	}
-	OhplGa3Host host = Ga3RsHost();
-	if(IsManPig()) return ohpl_ga3_grunt_player_is_detected(&mGa3Ctx, &host);
-	return ohpl_ga3b_wl_player_is_detected(&mGa3Ctx, ohpl_en1_wl_ctx(mpEn), &host);
-}
-
 void cLuxEnemyRs::OnDisableTriggers()
 {
 	if(IsLurker() || mCurrentState == eLuxEnemyState_Idle) return;
@@ -1619,8 +1117,6 @@ iLuxEntity_SaveData* cLuxEnemyRs::CreateSaveData()
 void cLuxEnemyRs::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 {
 	iLuxEnemy::SaveToSaveData(apSaveData);
-
-	if(IsLurker()) static_cast<cLuxEnemy_WaterLurker_SaveData*>(apSaveData)->mfPlayerDetectionHeight = ohpl_en1_height(mpEn);
 
 	if(IsManPig() == false) return;
 
@@ -1650,8 +1146,6 @@ void cLuxEnemyRs::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 void cLuxEnemyRs::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 {
 	iLuxEnemy::LoadFromSaveData(apSaveData);
-
-	if(IsLurker()) ohpl_en1_set_height(mpEn, static_cast<cLuxEnemy_WaterLurker_SaveData*>(apSaveData)->mfPlayerDetectionHeight);
 
 	if(IsManPig())
 	{

@@ -924,7 +924,7 @@ bool cLuxBase::InitGame()
 			cResources *pRes = mpEngine->GetResources();
 #define LUX_ENTITY_LOADER(aClass) { OhplA13bLog("loader entity %s %s", #aClass, sKey.c_str()); pRes->AddEntityLoader(hplNew(aClass, (sKey))); }
 #define LUX_PROP_LOADER_RS(aType, aName) { OhplA13bLog("loader entity %s %s", aName, sKey.c_str()); pRes->AddEntityLoader(hplNew(cLuxPropLoaderRs, (sKey, aType))); }
-#define LUX_ENEMY_LOADER_RS(aName, aType) { OhplA13bLog("loader entity %s %s", #aName, sKey.c_str()); pRes->AddEntityLoader(hplNew(cLuxEnemyLoaderRs, (sKey, aType))); }
+#define LUX_ENEMY_LOADER_RS(aName, aType) { OhplA13bLog("loader entity %s %s", #aName, sKey.c_str()); pRes->AddEntityLoader(hplNew(iLuxEnemyLoader, (sKey, aType))); }
 #define LUX_AREA_LOADER_RS(aType, aName) { OhplA13bLog("loader area %s %s", aName, sKey.c_str()); pRes->AddAreaLoader(hplNew(cLuxAreaLoaderRs, (sKey, aType))); }
 #define LUX_AREA_LOADER(aClass) { OhplA13bLog("loader area %s %s", #aClass, sKey.c_str()); pRes->AddAreaLoader(hplNew(aClass, (sKey))); }
 			if(a[0].i == 0)

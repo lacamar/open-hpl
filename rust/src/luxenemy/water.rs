@@ -39,6 +39,7 @@ pub fn splash_on_step(a4: &H, ga3: &mut dyn Host) {
         let name = CString::new(name.as_slice()).unwrap_or_default();
         let mut io = Io::new();
         (io.p[0], io.i[0]) = (name.as_ptr().cast_mut().cast(), kind);
+        io.p[1] = c"Splash".as_ptr().cast_mut().cast();
         io.f[..3].copy_from_slice(&[pos.x, water.f[0] + 0.01, pos.z]);
         a4.call(OP_WATER_SPLASH, &mut io);
     }

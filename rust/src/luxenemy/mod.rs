@@ -15,6 +15,7 @@ mod a4_tests;
 mod after_load;
 mod ctx;
 mod en1;
+mod engine;
 mod ffi;
 mod grunt;
 mod host;

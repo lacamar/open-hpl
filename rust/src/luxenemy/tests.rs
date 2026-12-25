@@ -592,7 +592,8 @@ fn senses_in_range_edges_and_regen() {
 }
 
 mod life_tests {
-    use super::super::a4_state::{Base, H, Io as A4Io, Table};
+    use super::super::a4_state::{Base, H, Io as A4Io, OP_MESH_SET_ACTIVE, Table};
+    use super::super::en1::{KIND_LURKER, KIND_PIG, Pod};
     use super::super::life::*;
     use super::super::nav;
     use super::*;
@@ -602,29 +603,32 @@ mod life_tests {
         let (r, io) = unsafe { (&mut *ctx.cast::<(Vec<u32>, usize)>(), &mut *io) };
         r.0.push(op);
         io.p[0] = r.1 as *mut c_void;
-        io.p[1] = (r.1 + 1) as *mut c_void;
+        io.p[1] = if r.1 == 0 { 0 } else { r.1 + 1 } as *mut c_void;
         0
     }
 
-    fn run(b: &mut Base, nc: usize, nav_bits: u64, op: u32, io: &A4Io) -> (u64, Vec<u32>) {
+    fn run(
+        b: &mut Base,
+        nc: usize,
+        (nav_bits, en): (u64, *mut Pod),
+        op: u32,
+        io: &A4Io,
+    ) -> (u64, Vec<u32>) {
         let mut rec = (Vec::new(), nc);
-        let t = Table {
-            ctx: (&raw mut rec).cast(),
-            call: a4_call,
-        };
-        let r = life(b, &H(&t), &mut Fake::new(), nav_bits, op, io);
+        let mut t = Table::to_host((&raw mut rec).cast(), a4_call);
+        (t.nav, t.en) = (nav_bits, en);
+        let r = life(b, &H(&t), &mut Fake::new(), op, io);
         (r, rec.0)
     }
 
     #[test]
     #[rustfmt::skip]
-    fn lifecycle_sets_defaults_owns_queue_and_nav_and_hands_back_the_astar() {
+    fn lifecycle_sets_defaults_and_owns_queue_nav_and_pod() {
         let none: *const A4Io = std::ptr::null();
-        let r = unsafe { ohpl_ae_life(std::ptr::null_mut(), none.cast(), none.cast(), LIFE_FREE, none) };
-        assert_eq!(r, 0);
-        for (nc, ops, astar) in [
-            (0x40, [OP_NODE_CONTAINER, OP_ASTAR_NEW], 0x41),
-            (0, [OP_NODE_CONTAINER, OP_NO_NODE_CONTAINER], 0),
+        assert_eq!(unsafe { ohpl_ae_life(std::ptr::null_mut(), none.cast(), LIFE_FREE, none) }, 0);
+        for (nc, graph, ops) in [
+            (0x40, 0x41, &[OP_NODE_CONTAINER][..]),
+            (0, 0, &[OP_NODE_CONTAINER, OP_NO_NODE_CONTAINER]),
         ] {
             let mut f = Fix::new();
             (f.fov_mul, f.can_see, f.pose) = (7.0, true, 2);
@@ -633,33 +637,56 @@ mod life_tests {
             (b.sound_state, b.ambient_count, b.glow_alpha) = (3, 4.0, 0.5);
             (b.glow_update_count, b.ground_ray_count) = (2.0, 6.0);
             (b.cur_anim, b.cur_sound) = (8 as *mut _, 9 as *mut _);
-            (b.align_ground_ray, b.anim_speed_dependant, b.hallucination) = (true, true, true);
+            (b.anim_speed_dependant, b.hallucination) = (true, true);
             let mut io = A4Io::new();
-            (io.p[0], io.i[0], io.f[0]) = ((&raw mut c).cast(), 2, 9.5);
-            run(&mut b, 0, 0, LIFE_NEW, &io);
+            (io.p[0], io.i[0], io.f[0]) = ((&raw mut c).cast(), KIND_PIG, 9.5);
+            let en = run(&mut b, 0, (0, std::ptr::null_mut()), LIFE_NEW, &io).0 as *mut Pod;
             assert!(!c.queue.is_null() && b.cur_anim.is_null() && b.cur_sound.is_null());
             assert_eq!([f.next, f.cur, f.prev, f.pose], [0, STATE_LAST, STATE_LAST, 0]);
             assert_eq!([f.fov_mul, f.forward_speed, f.in_darkness_light_level], [1.0, 1.0, 0.35]);
             assert_eq!([f.crouch_visible_range_mul, b.glow_max_dist, b.hallucination_end_dist], [0.5, 9.5, 3.0]);
             assert_eq!([b.ambient_count, b.glow_alpha, b.glow_update_count, b.ground_ray_count], [0.0; 4]);
             assert_eq!((b.kind, b.sound_state), (2, 0));
-            assert_eq!([b.use_animations, b.causes_sanity, b.use_move_anim_when_over], [true; 3]);
-            assert_eq!([b.align_ground_ray, b.anim_speed_dependant, b.hallucination, f.can_see], [false; 4]);
-            let bits = run(&mut b, 0, 0, LIFE_SETUP_AFTER_LOAD, &A4Io::new()).0;
+            assert_eq!([b.use_animations, b.causes_sanity, b.use_move_anim_when_over, b.align_ground_ray], [true; 4]);
+            assert_eq!([b.anim_speed_dependant, b.hallucination, f.can_see], [false; 3]);
+            let bits = run(&mut b, 0, (0, en), LIFE_SETUP_AFTER_LOAD, &A4Io::new()).0;
+            let own = (bits, en);
             assert!(!nav::ptr(bits).is_null() && !c.mover.is_null());
-            assert_eq!(run(&mut b, nc, bits, LIFE_AFTER_WORLD_LOAD, &A4Io::new()).1, ops);
-            run(&mut b, 0, bits, LIFE_MAP_ENTER, &A4Io::new());
+            assert_eq!(run(&mut b, nc, own, LIFE_AFTER_WORLD_LOAD, &A4Io::new()).1, ops);
+            let n = unsafe { &*nav::ptr(bits) };
+            assert_eq!((n.nc, n.graph), (nc, graph));
+            run(&mut b, 0, own, LIFE_MAP_ENTER, &A4Io::new());
             assert_eq!(f.start_position, [0.0, 0.1, 0.0]);
-            assert_eq!(run(&mut b, 0, bits, LIFE_FREE, &A4Io::new()).0, astar);
+            run(&mut b, 0, own, LIFE_FREE, &A4Io::new());
             assert!(nav::ptr(bits).is_null() && c.queue.is_null());
         }
+    }
+
+    #[test]
+    fn lurker_is_invisible_and_causes_no_sanity_loss() {
+        let mut f = Fix::new();
+        let mut c = f.ctx();
+        let mut b: Base = unsafe { std::mem::zeroed() };
+        let mut io = A4Io::new();
+        (io.p[0], io.i[0]) = ((&raw mut c).cast(), KIND_LURKER);
+        let en = run(&mut b, 0, (0, std::ptr::null_mut()), LIFE_NEW, &io).0 as *mut Pod;
+        let flags = [
+            b.use_animations,
+            b.causes_sanity,
+            b.causes_sanity_default,
+            b.align_ground_ray,
+        ];
+        assert_eq!(flags, [false; 4]);
+        let (bits, ops) = run(&mut b, 0, (0, en), LIFE_SETUP_AFTER_LOAD, &A4Io::new());
+        assert_eq!(ops, [OP_MESH_SET_ACTIVE]);
+        run(&mut b, 0, (bits, en), LIFE_FREE, &A4Io::new());
     }
 }
 
 mod step_tests {
     use super::super::a4_enemy as e;
     use super::super::a4_state::{Base, H, Io as A4Io, Table};
-    use super::super::ffi::{CHost, OhplGa3Host, ohpl_ga3_grunt_event};
+    use super::super::en1::{self, KIND_LURKER, KIND_PIG, Pod};
     use super::super::life::*;
     use super::super::water::OP_WATER;
     use super::*;
@@ -667,52 +694,24 @@ mod step_tests {
 
     type Update = fn(&mut Env);
 
-    const EVENT_REFUSED: i32 = 0;
     const DT: f32 = 1.0 / 60.0;
 
     struct Enemy {
         fix: Box<Fix>,
         fake: Fake,
         ctx: Ctx,
-        grunt: bool,
-        a4_log: Vec<(u32, i32, i32, i32)>,
+        kind: i32,
+        en: *mut Pod,
+        a4_log: Vec<u32>,
     }
 
-    unsafe extern "C" fn ga3_call(ctx: *mut c_void, op: u32, io: *mut Io) -> i32 {
-        unsafe { (&mut *ctx.cast::<Fake>()).call(op, &mut *io) }
-    }
-
-    fn ga3_host(fake: *mut Fake) -> OhplGa3Host {
-        OhplGa3Host {
-            ctx: fake.cast(),
-            call: ga3_call,
-            nav: 0,
-        }
-    }
-
-    unsafe extern "C" fn a4_call(ctx: *mut c_void, op: u32, io: *mut A4Io) -> i32 {
-        let (x, io) = unsafe { (ctx.cast::<Enemy>(), &mut *io) };
-        let msg = io.p[0].cast::<Msg>();
-        let msg_type = if op == OP_STATE_EVENT {
-            unsafe { msg.as_ref() }.map_or(-1, |m| m.ty)
-        } else {
-            -1
-        };
-        let log = unsafe { &mut (*x).a4_log };
-        log.push((op, io.i[0], io.i[1], msg_type));
-        match op {
-            OP_STATE_EVENT if unsafe { (*x).grunt } => {
-                let host = ga3_host(unsafe { &raw mut (*x).fake });
-                let c = unsafe { &raw const (*x).ctx };
-                i32::from(unsafe { ohpl_ga3_grunt_event(c, &host, io.i[0], io.i[1], msg) })
-            }
-            OP_PLAYER_IS_DETECTED => 1,
-            _ => EVENT_REFUSED,
-        }
+    unsafe extern "C" fn a4_call(ctx: *mut c_void, op: u32, _: *mut A4Io) -> i32 {
+        unsafe { (*ctx.cast::<Vec<u32>>()).push(op) };
+        0
     }
 
     impl Enemy {
-        fn new(grunt: bool) -> Box<Self> {
+        fn new(kind: i32) -> Box<Self> {
             let mut fix = Fix::new();
             (fix.activation_distance, fix.fov_mul) = (12.0, 1.0);
             (fix.max_regen_health, fix.regen_health_speed) = (120.0, 60.0);
@@ -722,12 +721,16 @@ mod step_tests {
             (fix.can_see, fix.los_count) = (true, 3);
             (fix.cfg, fix.mover.turning) = (mover_cfg(), true);
             fix.mover.turn_goal_angle = 1.0;
-            let ctx = fix.ctx();
+            let mut ctx = fix.ctx();
+            let (sanity, lantern, triggers) = Box::leak(Box::new((true, 0.0, false)));
+            let en = unsafe { en1::new(kind, &raw mut ctx, sanity, lantern, triggers) };
+            ctx = fix.ctx();
             Box::new(Self {
                 fix,
                 fake: Fake::new(),
                 ctx,
-                grunt,
+                kind,
+                en,
                 a4_log: Vec::new(),
             })
         }
@@ -737,17 +740,13 @@ mod step_tests {
         }
 
         fn life(&mut self, op: u32, which: i32) {
-            let x = std::ptr::from_mut(self);
             let mut b: Base = unsafe { std::mem::zeroed() };
-            b.c = unsafe { &raw mut (*x).ctx };
-            let table = Table {
-                ctx: x.cast(),
-                call: a4_call,
-            };
-            let host = ga3_host(unsafe { &raw mut (*x).fake });
+            (b.c, b.kind) = (&raw mut self.ctx, self.kind);
+            let mut table = Table::to_host((&raw mut self.a4_log).cast(), a4_call);
+            table.en = self.en;
             let mut io = A4Io::new();
             (io.i[0], io.f[0]) = (which, DT);
-            let r = life(&mut b, &H(&table), &mut CHost(&host), 0, op, &io);
+            let r = life(&mut b, &H(&table), &mut self.fake, op, &io);
             assert_eq!(r, 0);
         }
 
@@ -796,30 +795,30 @@ mod step_tests {
                 unsafe { &mut *x.c.mover }.on_update(&params(), DT, x.h);
             }),
             (e::STEP_CAN_SEE, |x| x.update_can_see_player(DT)),
-            (e::STEP_DETECTED, |x| x.update_player_detected(|_| true)),
+            (e::STEP_DETECTED, |x| {
+                x.update_player_detected(grunt::player_is_detected);
+            }),
             (e::STEP_IN_RANGE, |x| x.update_player_in_range()),
             (e::STEP_STUCK_DOOR, |x| x.update_check_stuck_at_door(DT)),
             (e::STEP_LAST_POS, |x| x.update_check_last_player_pos(DT)),
             (e::STEP_CHAR_BODY, |x| x.update_char_body(&params())),
             (e::STEP_REGEN, |x| x.update_regen_health(DT)),
         ];
-        let untouched = Enemy::new(false).seen();
+        let untouched = Enemy::new(0).seen();
         for (which, update) in updates {
-            let (mut stepped, mut direct) = (Enemy::new(false), Enemy::new(false));
+            let (mut stepped, mut direct) = (Enemy::new(0), Enemy::new(0));
             stepped.step(which);
             direct.direct(update);
             assert_eq!(stepped.seen(), direct.seen(), "step {which}");
             assert_ne!(stepped.seen(), untouched, "step {which}");
-            let host_ops: Vec<u32> = stepped.a4_log.iter().map(|l| l.0).collect();
             let expected: &[u32] = match which {
-                e::STEP_DETECTED => &[OP_PLAYER_IS_DETECTED],
                 e::STEP_MOVER => &[OP_WATER],
                 _ => &[],
             };
-            assert_eq!(host_ops, expected, "step {which}");
+            assert_eq!(stepped.a4_log, expected, "step {which}");
         }
-        for foreign in [-1, 0, 8, 11] {
-            let mut stepped = Enemy::new(false);
+        for foreign in [-1, e::STEP_SPECIFIC, 11] {
+            let mut stepped = Enemy::new(0);
             stepped.step(foreign);
             assert_eq!(stepped.seen(), untouched, "step {foreign}");
             assert!(stepped.a4_log.is_empty(), "step {foreign}");
@@ -828,7 +827,7 @@ mod step_tests {
 
     #[test]
     fn move_animation_op_only_updates_the_move_state() {
-        let mut enemy = Enemy::new(false);
+        let mut enemy = Enemy::new(0);
         let mover = enemy.fix.mover;
         enemy.life(LIFE_MOVE_ANIM, 0);
         let expected = MoverState {
@@ -840,32 +839,57 @@ mod step_tests {
     }
 
     #[test]
-    fn dead_player_is_never_asked_for_detection() {
-        let mut enemy = Enemy::new(false);
+    fn moving_step_follows_the_path() {
+        let mut enemy = Enemy::new(0);
+        enemy.fake.path = vec![v3(5.0, 0.0, 0.0), v3(0.1, 0.0, 0.0)];
+        (enemy.fix.pf_moving, enemy.fake.bv_hit) = (true, true);
+        enemy.step(e::STEP_PF);
+        assert_eq!(enemy.fake.path, [v3(5.0, 0.0, 0.0)]);
+    }
+
+    #[test]
+    fn lurker_detects_by_height_and_others_by_sight() {
+        for (kind, height, can_see, expected) in [
+            (KIND_LURKER, 2.0, false, true),
+            (KIND_LURKER, 0.5, true, false),
+            (KIND_PIG, 2.0, false, false),
+            (0, 2.0, false, false),
+        ] {
+            let mut enemy = Enemy::new(kind);
+            unsafe { (*enemy.en).height = height };
+            (enemy.fix.can_see, enemy.fix.detected) = (can_see, false);
+            enemy.step(e::STEP_DETECTED);
+            let case = format!("kind {kind} height {height}");
+            assert_eq!(enemy.fix.detected, expected, "{case}");
+        }
+    }
+
+    #[test]
+    fn dead_player_is_never_detected() {
+        let mut enemy = Enemy::new(KIND_LURKER);
+        unsafe { (*enemy.en).height = f32::MAX };
         enemy.fake.dead = true;
         enemy.step(e::STEP_DETECTED);
-        assert!(enemy.a4_log.is_empty() && !enemy.fix.detected);
+        assert!(!enemy.fix.detected);
     }
 
     #[test]
-    fn refused_state_events_fall_back_to_the_default_section() {
-        let mut enemy = Enemy::new(false);
-        enemy.push(MSG_TAKE_HIT, 1.0);
-        enemy.step(e::STEP_STATE_MACHINE);
-        let expected = [
-            (OP_STATE_EVENT, 0, EV_ENTER, -1),
-            (OP_STATE_EVENT, -1, EV_ENTER, -1),
-            (OP_STATE_EVENT, 0, EV_UPDATE, -1),
-            (OP_STATE_EVENT, -1, EV_UPDATE, -1),
-            (OP_STATE_EVENT, 0, EV_MESSAGE, MSG_TAKE_HIT),
-            (OP_STATE_EVENT, -1, EV_MESSAGE, MSG_TAKE_HIT),
-        ];
-        assert_eq!(enemy.a4_log, expected);
-        assert!(enemy.fix.queue.msgs.is_empty());
+    fn state_events_reach_the_handler_of_the_enemy_kind() {
+        let after_detection = |kind| {
+            let mut enemy = Enemy::new(kind);
+            (enemy.fix.cur, enemy.fix.next, enemy.fix.prev) = (2, 2, 2);
+            enemy.push(MSG_PLAYER_DETECTED, 0.0);
+            enemy.step(e::STEP_STATE_MACHINE);
+            (enemy.fix.cur, enemy.fix.next, enemy.fake.log.clone())
+        };
+        let [grunt, lurker, pig] = [0, KIND_LURKER, KIND_PIG].map(after_detection);
+        assert_ne!(grunt, lurker);
+        assert_ne!(lurker, pig);
+        assert_ne!(grunt, pig);
     }
 
     #[test]
-    fn grunt_events_through_the_host_match_the_direct_handler() {
+    fn stepped_grunt_events_match_the_direct_handler() {
         let script = [
             (MSG_PLAYER_IN_RANGE, 0.0),
             (MSG_SOUND_HEARD, 0.5),
@@ -876,7 +900,7 @@ mod step_tests {
             (MSG_PLAYER_UNDETECTED, 0.0),
             (MSG_RESET, 0.0),
         ];
-        let (mut hosted, mut direct) = (Enemy::new(true), Enemy::new(true));
+        let (mut hosted, mut direct) = (Enemy::new(0), Enemy::new(0));
         let mut states = Vec::new();
         for (seed, (ty, amount)) in (1u32..).zip(script) {
             for enemy in [&mut hosted, &mut direct] {
@@ -899,5 +923,6 @@ mod step_tests {
     }
 }
 
+mod engine_tests;
 mod save_tests;
 mod water_tests;

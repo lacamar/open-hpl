@@ -35,13 +35,7 @@ struct OhplGa3Io
 
 static_assert(sizeof(OhplGa3Io) == 88, "Ga3Io layout");
 
-struct OhplGa3Host
-{
-	void *ctx;
-	int (*call)(void *ctx, unsigned op, OhplGa3Io *io);
-	uint64_t nav;
-};
-
+struct OhplA4Host;
 struct OhplAeCfg;
 
 struct OhplGa3Ctx
@@ -118,120 +112,21 @@ struct OhplGa3Ctx
 
 enum
 {
-	eOhplGa3Op_StepSize = 1,
-	eOhplGa3Op_BodyPos = 2,
-	eOhplGa3Op_BodyLastPos = 3,
-	eOhplGa3Op_BodyFeet = 4,
-	eOhplGa3Op_BodySize = 5,
-	eOhplGa3Op_BodyForward = 6,
-	eOhplGa3Op_BodyYaw = 7,
-	eOhplGa3Op_BodyMoveSpeedFwd = 8,
-	eOhplGa3Op_BodyMoveDelay = 9,
-	eOhplGa3Op_BodyVelocity = 10,
-	eOhplGa3Op_BodyMoveFwd = 11,
-	eOhplGa3Op_BodyAddYaw = 12,
-	eOhplGa3Op_BodySetSpeeds = 13,
-	eOhplGa3Op_BodyBvRadius = 14,
 	eOhplGa3Op_PlayAnim = 15,
-	eOhplGa3Op_AnimExists = 16,
-	eOhplGa3Op_AnimSetSpeed = 17,
-	eOhplGa3Op_FadeOutAnim = 18,
-	eOhplGa3Op_PlayerDead = 19,
-	eOhplGa3Op_PlayerFeet = 20,
-	eOhplGa3Op_PlayerPos = 21,
-	eOhplGa3Op_PlayerSize = 22,
-	eOhplGa3Op_PlayerBvRadius = 23,
-	eOhplGa3Op_PlayerLantern = 24,
-	eOhplGa3Op_PlayerCrouch = 25,
-	eOhplGa3Op_PlayerLightLevel = 26,
-	eOhplGa3Op_PlayerAvgSpeed = 27,
-	eOhplGa3Op_PlayerVelocity = 28,
-	eOhplGa3Op_PlayerTerror = 29,
-	eOhplGa3Op_PlayerSetTerror = 30,
-	eOhplGa3Op_PlayerAddTerrorEnemy = 31,
-	eOhplGa3Op_PlayerRemoveTerrorEnemy = 32,
-	eOhplGa3Op_TriggersDisabled = 33,
-	eOhplGa3Op_Music = 34,
-	eOhplGa3Op_LosRay = 35,
-	eOhplGa3Op_EntityAttachPos = 36,
-	eOhplGa3Op_DoorBroken = 37,
-	eOhplGa3Op_DebugMsg = 38,
-	eOhplGa3Op_PlaySound = 39,
-	eOhplGa3Op_ChangeSoundState = 40,
-	eOhplGa3Op_ActivateSoundAllowed = 41,
-	eOhplGa3Op_SetActivateSoundMade = 42,
-	eOhplGa3Op_PfMoveTo = 43,
-	eOhplGa3Op_PfStop = 44,
-	eOhplGa3Op_PfPathLen = 45,
-	eOhplGa3Op_PfPathBack = 46,
-	eOhplGa3Op_PfPathPop = 47,
-	eOhplGa3Op_PfPathClear = 48,
-	eOhplGa3Op_NcPresent = 49,
-	eOhplGa3Op_NcCount = 50,
-	eOhplGa3Op_NcIterBegin = 51,
-	eOhplGa3Op_NcIterNode = 52,
-	eOhplGa3Op_NcFreePath = 53,
-	eOhplGa3Op_NcCommitLast = 54,
-	eOhplGa3Op_BvContains = 55,
-	eOhplGa3Op_DoorCount = 56,
-	eOhplGa3Op_DoorAt = 57,
-	eOhplGa3Op_EnemyStateFatal = 60,
-	eOhplGa3Op_BodySetActive = 62,
-	eOhplGa3Op_PlayerCamPos = 63,
-	eOhplGa3Op_PatrolNodePos = 64,
-	eOhplGa3Op_PatrolWait = 65,
-	eOhplGa3Op_PatrolCount = 67,
-	eOhplGa3Op_SetActiveFalse = 100,
-	eOhplGa3Op_RunCallback = 101,
-	eOhplGa3Op_BroadcastHelp = 102,
-	eOhplGa3Op_Attack = 103,
-	eOhplGa3Op_AStarPath = 110,
-	eOhplGa3Op_ScratchAt = 111,
-	eOhplGa3Op_NodePos = 112,
-	eOhplGa3Op_NcAtCenter = 113,
-	eOhplGa3Op_NcIter = 114,
-	eOhplGa3Op_NodeUsedAsGoal = 115,
-	eOhplGa3Op_NcFreePathAt = 116,
-	eOhplGa3Op_NcNodeCount = 117,
-	eOhplGa3Op_NcNodeAt = 120,
-	eOhplGa3Op_NodeEdgeNum = 121,
-	eOhplGa3Op_NodeEdgeNode = 122,
-	eOhplGa3Op_NcCollideY = 123,
-	eOhplGa3Op_Draw = 124,
-};
-
-// Animation kinds in OhplGa3Io for eOhplGa3Op_PlayAnim.
-enum
-{
-	eOhplGa3Anim_Backward = 0,
-	eOhplGa3Anim_Idle = 1,
-	eOhplGa3Anim_Walk = 2,
-	eOhplGa3Anim_Run = 3,
-	eOhplGa3Anim_IdleExtra = 10,
-	eOhplGa3Anim_Notice = 11,
-	eOhplGa3Anim_BreakDoor = 12,
-	eOhplGa3Anim_SwingClaws = 13,
-	eOhplGa3Anim_SwingLaunch = 14,
-	eOhplGa3Anim_Flinch = 15,
-	eOhplGa3Anim_Dead = 16,
 };
 
 extern "C" {
-void ohpl_ga3_send_message(const OhplGa3Ctx *c, const OhplGa3Host *h, int ty, float time, bool local, const float *v, float f, int i);
-bool ohpl_ga3_grunt_event(const OhplGa3Ctx *c, const OhplGa3Host *h, int state, int ev, const OhplGa3Msg *m);
-bool ohpl_ga3_grunt_player_is_detected(const OhplGa3Ctx *c, const OhplGa3Host *h);
+void ohpl_ga3_send_message(const OhplGa3Ctx *c, const OhplA4Host *h, int ty, float time, bool local, const float *v, float f, int i);
 float ohpl_ga3_grunt_damage_mul(int cur);
 
-float ohpl_ga3_mover_speed_mul(const OhplGa3Ctx *c, const OhplGa3Host *h);
-float ohpl_ga3_mover_move_speed(const OhplGa3Host *h);
-float ohpl_ga3_mover_wanted_speed_amount(const OhplGa3Host *h);
+float ohpl_ga3_mover_speed_mul(const OhplGa3Ctx *c, const OhplA4Host *h);
+float ohpl_ga3_mover_move_speed(const OhplA4Host *h);
+float ohpl_ga3_mover_wanted_speed_amount(const OhplA4Host *h);
 
-void ohpl_ga3_update_moving(const OhplGa3Ctx *c, const OhplGa3Host *h);
-
-int ohpl_ga3_search_for_player_node(const OhplGa3Ctx *c, const OhplGa3Host *h, int iters, float a, float b, float d, const float (*p)[4]);
-int ohpl_ga3_patrol_around_player_node(const OhplGa3Ctx *c, const OhplGa3Host *h, int iters, float a, float b, float d, const float (*p)[3],
+int ohpl_ga3_search_for_player_node(const OhplGa3Ctx *c, const OhplA4Host *h, int iters, float a, float b, float d, const float (*p)[4]);
+int ohpl_ga3_patrol_around_player_node(const OhplGa3Ctx *c, const OhplA4Host *h, int iters, float a, float b, float d, const float (*p)[3],
 									   const float *start);
-bool ohpl_ga3_line_of_sight(const OhplGa3Ctx *c, const OhplGa3Host *h, const float *pos, const float *size, bool checkFov, const float *src);
+bool ohpl_ga3_line_of_sight(const OhplGa3Ctx *c, const OhplA4Host *h, const float *pos, const float *size, bool checkFov, const float *src);
 }
 
 // Mover and pathfinder state per enemy (rust/src/luxenemy/nav.rs): handle bits, 0 = none.
@@ -242,39 +137,8 @@ void ohpl_a4b_nav_stop(uint64_t nav);
 int ohpl_a4b_nav_win_len(uint64_t nav);
 void ohpl_a4b_mover_set_move_state(uint64_t nav, int s);
 float ohpl_a4b_mover_stuck(uint64_t nav);
-void ohpl_a4b_nav_render(uint64_t nav, const OhplGa3Host *h, const float *bodyPos);
+void ohpl_a4b_nav_render(uint64_t nav, const OhplA4Host *h, const float *bodyPos);
 }
-
-// GA3b: ManPig and WaterLurker handlers (rust/src/luxenemy/manpig.rs, waterlurker.rs).
-struct OhplGa3bPigCtx
-{
-	bool *lastShortMiss;
-	bool *forceCharge;
-	float *fleeInvisibleCount;
-	bool *threatenOnAlert;
-	bool *fleeFromPlayer;
-	bool *autoDisableAfterFlee;
-	int *idleBehavior;
-	int *patrolMoveSpeed;
-	bool *allowZeroWait;
-	float *damageMul;
-	float *runSpeedMul;
-	bool *playActivateSound;
-	float *huntPauseTimeMul;
-	bool *isTesla;
-	float *teslaNotice;
-	float *inLanternCount;
-	float *checkFlashLight;
-	float *lanternSensitivity;
-	bool *disableTriggers;
-};
-
-struct OhplGa3bWlCtx
-{
-	float *playerDetectionHeight;
-	float *afterAttackPause;
-	bool *causesSanityDecrease;
-};
 
 enum
 {
@@ -283,15 +147,11 @@ enum
 	eOhplGa3bOp_VisibleAtFeet = 202,
 	eOhplGa3bOp_TeleportFeet = 203,
 	eOhplGa3bOp_BodySetMoveDelay = 204,
-	eOhplGa3bOp_PlayHuntSound = 205,
 	eOhplGa3bOp_InsidePlayerView = 206,
 	eOhplGa3bOp_PatrolNodeInfo = 207,
-	eOhplGa3bOp_AttackEx = 208,
 	eOhplGa3bOp_ForceTesla = 209,
 	eOhplGa3bOp_PlayerYaw = 210,
 	eOhplGa3bOp_Tesla = 230,
-	eOhplGa3bOp_WlSplash = 220,
-	eOhplGa3bOp_WlFoodBite = 221,
 	eOhplGa3bOp_WlDebug = 222,
 };
 
@@ -308,13 +168,6 @@ enum
 	eOhplGa3bAnim_DeadPlain = 107,
 	eOhplGa3bAnim_PatrolNode = 108,
 };
-
-extern "C" {
-bool ohpl_ga3b_pig_event(const OhplGa3Ctx *c, const OhplGa3bPigCtx *p, const OhplGa3Host *h, int state, int ev, const OhplGa3Msg *m);
-void ohpl_ga3b_pig_update_lantern(const OhplGa3Ctx *c, const OhplGa3bPigCtx *p, const OhplGa3Host *h, float dt);
-bool ohpl_ga3b_wl_event(const OhplGa3Ctx *c, const OhplGa3bWlCtx *w, const OhplGa3Host *h, int state, int ev, const OhplGa3Msg *m);
-bool ohpl_ga3b_wl_player_is_detected(const OhplGa3Ctx *c, const OhplGa3bWlCtx *w, const OhplGa3Host *h);
-}
 
 struct OhplAeAttack
 {
@@ -372,25 +225,7 @@ struct OhplEn1PigSave
 	int32_t currentMoveType;
 };
 
-struct OhplEn1PigInstance
-{
-	bool threatenOnAlert, fleeFromPlayer, autoDisableAfterFlee, allowZeroWait, playActivateSound;
-	float damageMul, runSpeedMul, lanternSensitivity, huntPauseTimeMul;
-	const char *idleBehavior;
-	size_t idleBehaviorLen;
-	const char *patrolMoveSpeed;
-	size_t patrolMoveSpeedLen;
-};
-
 static_assert(sizeof(OhplEn1PigSave) == 36, "PigSave layout");
-static_assert(sizeof(OhplEn1PigInstance) == 56, "PigInstance layout");
-
-enum
-{
-	eOhplEn1Kind_Grunt = 0,
-	eOhplEn1Kind_WaterLurker = 1,
-	eOhplEn1Kind_ManPig = 2,
-};
 
 enum
 {
@@ -408,28 +243,12 @@ enum
 	eOhplTesla_SndFadeOut,
 };
 
-extern "C" OhplEn1 *ohpl_en1_new(int alKind, OhplGa3Ctx *apCtx, bool *apSanity, float *apInLantern, bool *apDisableTriggers);
-extern "C" void ohpl_en1_free(OhplEn1 *apPod);
-extern "C" void ohpl_en1_load(OhplEn1 *apPod, int alKind, const void *apVars, OhplAeCfg *apCfg);
-extern "C" const OhplGa3bPigCtx *ohpl_en1_pig_ctx(const OhplEn1 *apPod);
-extern "C" int ohpl_en1_pig_instance(OhplEn1 *apPod, const OhplEn1PigInstance *apInst);
 extern "C" void ohpl_en1_pig_save(const OhplEn1 *apPod, OhplEn1PigSave *apOut);
 extern "C" void ohpl_en1_pig_load(OhplEn1 *apPod, const OhplEn1PigSave *apIn);
 extern "C" int ohpl_en1_move_type(const OhplEn1 *apPod);
 extern "C" void ohpl_en1_set_move_type(OhplEn1 *apPod, int alType);
-extern "C" bool ohpl_en1_is_tesla(const OhplEn1 *apPod);
-extern "C" void ohpl_en1_tesla_light_colors(OhplEn1 *apPod, const OhplGa3Host *apHost);
-extern "C" void ohpl_en1_tesla_update(OhplEn1 *apPod, const OhplGa3Ctx *apCtx, const OhplGa3Host *apHost, float afTimeStep);
-extern "C" void ohpl_en1_tesla_set_active(OhplEn1 *apPod, const OhplGa3Host *apHost, bool abOn);
-extern "C" void ohpl_en1_tesla_hide(const OhplEn1 *apPod, const OhplGa3Host *apHost);
-extern "C" void ohpl_en1_tesla_reset(OhplEn1 *apPod, const OhplGa3Host *apHost);
-extern "C" void ohpl_en1_tesla_force_sighting(OhplEn1 *apPod, const OhplGa3Host *apHost);
-extern "C" void ohpl_en1_tesla_set(OhplEn1 *apPod, const OhplGa3Host *apHost, int alWhich, bool abOn);
-extern "C" const unsigned char *ohpl_en1_str(const OhplEn1 *apPod, size_t alSlot, size_t *apLen);
-extern "C" const OhplGa3bWlCtx *ohpl_en1_wl_ctx(const OhplEn1 *apPod);
-extern "C" float ohpl_en1_height(const OhplEn1 *apPod);
-extern "C" void ohpl_en1_set_height(OhplEn1 *apPod, float afHeight);
-extern "C" float ohpl_en1_eat_damage(const OhplEn1 *apPod);
+extern "C" void ohpl_en1_tesla_force_sighting(OhplEn1 *apPod, const OhplA4Host *apHost);
+extern "C" void ohpl_en1_tesla_set(OhplEn1 *apPod, const OhplA4Host *apHost, int alWhich, bool abOn);
 extern "C" bool ohpl_en1_in_range_of_food(const OhplEn1 *apPod, float afYDist);
 extern "C" void ohpl_en1_fix_states(int *apCur, int *apNext, int *apPrev);
 
@@ -454,8 +273,9 @@ enum
 	kOhplAeLoad_PlaceBody,
 	kOhplAeLoad_Attack,
 	kOhplAeLoad_AttackShape,
+	kOhplAeLoad_PreloadPS,
 };
 
-extern "C" void ohpl_ae_after_load(void (*host)(void *, uint32_t, OhplAeLoadIo *), void *ctx, const void *vars, bool hardMode, void *const objs[4]);
+extern "C" void ohpl_ae_after_load(void (*host)(void *, uint32_t, OhplAeLoadIo *), void *ctx, const void *vars, bool hardMode, void *const objs[5]);
 
 #endif

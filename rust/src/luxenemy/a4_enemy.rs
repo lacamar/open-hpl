@@ -10,9 +10,9 @@ use super::a4_state::{
     OP_CAM_POS, OP_DAMAGE_MUL, OP_DEBUG_DAMAGE, OP_FADE_TO_SMOKE, OP_FOOD_BEGIN, OP_FOOD_IS_FOOD,
     OP_FOOD_IS_OBJECT, OP_FOOD_LOWEST_Y, OP_FOOD_POS, OP_FRUSTUM_BODY, OP_FRUSTUM_BODY_AT,
     OP_GROUND_RAY, OP_LIGHT_LEVEL_AT, OP_MESH_EXISTS, OP_MESH_SET_ACTIVE, OP_MESH_VISIBLE,
-    OP_ON_DAMAGE, OP_ON_RESET_PROPERTIES, OP_ON_SET_ACTIVE_SPECIFIC, OP_PLAYER_SANITY,
-    OP_RAND_RECT, OP_SET_ENTITY_OFFSET, OP_SOUND_CREATE, OP_SOUND_EXISTS, OP_SOUND_FADE_OUT,
-    OP_SOUND_ID, OP_STEP_SIZE, OP_SUBMESH_NUM, OP_UPDATE_STEP, OP_WARN_NO_ANIM,
+    OP_ON_DAMAGE, OP_ON_RESET_PROPERTIES, OP_PLAYER_SANITY, OP_RAND_RECT, OP_SET_ENTITY_OFFSET,
+    OP_SOUND_CREATE, OP_SOUND_EXISTS, OP_SOUND_FADE_OUT, OP_SOUND_ID, OP_STEP_SIZE, OP_SUBMESH_NUM,
+    OP_UPDATE_STEP, OP_WARN_NO_ANIM,
 };
 use super::ctx::{Ctx, Env, g, gv, s, sv};
 use super::machine::{MSG_ANIMATION_OVER, MSG_ANIMATION_SPECIAL_EVENT, MSG_TAKE_HIT};
@@ -29,7 +29,7 @@ const MUSIC_SEARCH: i32 = 0;
 const MUSIC_ATTACK: i32 = 1;
 const MOVE_SPEED_WALK: i32 = 0;
 
-const STEP_PF: i32 = 0;
+pub(super) const STEP_PF: i32 = 0;
 pub(super) const STEP_MOVER: i32 = 1;
 pub(super) const STEP_CAN_SEE: i32 = 2;
 pub(super) const STEP_DETECTED: i32 = 3;
@@ -37,7 +37,7 @@ pub(super) const STEP_IN_RANGE: i32 = 4;
 pub(super) const STEP_STUCK_DOOR: i32 = 5;
 pub(super) const STEP_LAST_POS: i32 = 6;
 pub(super) const STEP_STATE_MACHINE: i32 = 7;
-const STEP_SPECIFIC: i32 = 8;
+pub(super) const STEP_SPECIFIC: i32 = 8;
 pub(super) const STEP_CHAR_BODY: i32 = 9;
 pub(super) const STEP_REGEN: i32 = 10;
 
@@ -673,7 +673,6 @@ pub fn on_set_active(b: &mut Base, h: &H, active: bool) {
         host.player_remove_terror_enemy();
         change_state(b, STATE_IDLE);
     }
-    h.qi(OP_ON_SET_ACTIVE_SPECIFIC, i32::from(active));
 }
 
 pub fn init(b: &mut Base, c: *mut Ctx, kind: i32) {

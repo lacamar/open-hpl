@@ -1,7 +1,9 @@
 use super::super::a4_state::{
-    Base, H, Io as A4Io, OP_ANIM_FIND, OP_BODY_EXISTS, OP_GA3, OP_MESH_EXISTS,
-    OP_ON_SET_ACTIVE_SPECIFIC, OP_RAND_RECT, Table,
+    Base, H, Io as A4Io, OP_ANIM_FIND, OP_BODY_EXISTS, OP_GA3, OP_MESH_EXISTS, OP_MESH_SET_ACTIVE,
+    OP_RAND_RECT, Table,
 };
+use super::super::en1::{self, KIND_LURKER, Pod};
+use super::super::engine::OP_GAME;
 use super::super::life::*;
 use super::super::nav::{self, Nav};
 use super::super::save::*;
@@ -50,6 +52,7 @@ struct Rig {
     present: bool,
     systems: Vec<&'static CStr>,
     saved_systems: (usize, usize),
+    en: *mut Pod,
 }
 
 const FOUND_ANIM: usize = 0x90;
@@ -69,6 +72,7 @@ unsafe extern "C" fn a4_call(ctx: *mut c_void, op: u32, io: *mut A4Io) -> i32 {
             (io.i[1], io.i[2], io.f[0]) = (70 + i[0], i[0], 1.5);
             io.p[1] = c"Sit".as_ptr().cast_mut().cast();
         }
+        OP_GAME => return 0,
         OP_ANIM_NAME => io.p[1] = c"Walk".as_ptr().cast_mut().cast(),
         OP_PS_EXISTS => return i32::from(i[0] != 1),
         OP_NODE_ID => return io.p[0] as usize as i32 + 1000,
@@ -131,17 +135,16 @@ impl Rig {
             present,
             systems: Vec::new(),
             saved_systems: (0, 1),
+            en: std::ptr::null_mut(),
         }
     }
 
     fn run(&mut self, b: &mut Base, nav: u64, op: u32, p: [*mut c_void; 2]) -> u64 {
-        let table = Table {
-            ctx: std::ptr::from_mut(self).cast(),
-            call: a4_call,
-        };
+        let mut table = Table::to_host(std::ptr::from_mut(self).cast(), a4_call);
+        (table.nav, table.en) = (nav, self.en);
         let mut io = A4Io::new();
         (io.p[0], io.p[1], io.i[0]) = (p[0], p[1], 1);
-        life(b, &H(&table), &mut Fake::new(), nav, op, &io)
+        life(b, &H(&table), &mut Fake::new(), op, &io)
     }
 
     fn element(&mut self, part: i32, i: usize, stride: usize) -> *mut u8 {
@@ -719,7 +722,11 @@ fn queries_write_through_the_caller_pointer() {
     assert_eq!(r.run(&mut b, bits, LIFE_SEEN_BY_PLAYER, [null; 2]), 0);
     r.log.clear();
     r.run(&mut b, bits, LIFE_SET_ACTIVE, [null; 2]);
-    assert_eq!(r.log, [format!("op {OP_ON_SET_ACTIVE_SPECIFIC} 1")]);
+    assert!(r.log.is_empty(), "{:?}", r.log);
+    b.kind = KIND_LURKER;
+    r.run(&mut b, bits, LIFE_SET_ACTIVE, [null; 2]);
+    assert_eq!(r.log, [format!("op {OP_MESH_SET_ACTIVE} 0")]);
+    b.kind = 0;
     let mut m = crate::math::IDENTITY;
     let mut offset = [0.0_f32; 3];
     r.log.clear();
@@ -734,6 +741,40 @@ fn queries_write_through_the_caller_pointer() {
             .iter()
             .any(|l| l.starts_with(&format!("op {OP_GA3} ")))
     );
+    nav::destroy(bits);
+}
+
+#[test]
+fn lurker_detection_height_survives_a_save_and_load() {
+    const LURKER: &[u8] = b"cLuxEnemy_WaterLurker_SaveData";
+    let (mut f, mut b, bits) = setup();
+    reg(LURKER);
+    let mut c = f.ctx();
+    (b.c, b.kind) = (&raw mut c, KIND_LURKER);
+    let mut data = [0_u64; 1080 / 8];
+    let d = data.as_mut_ptr().cast::<u8>();
+    let mut shell = Shell::new([0.0; 16], [1.0; 3]);
+    let mut x = shell.view(d);
+    let args = [(&raw mut x).cast(), std::ptr::null_mut()];
+    let null = std::ptr::null_mut();
+    let mut r = Rig::new(false);
+    r.counts = [0; 4];
+    r.en = unsafe { en1::new(KIND_LURKER, &raw mut c, null, null.cast(), null) };
+    let en = r.en;
+    unsafe { (*en).height = 1.25 };
+    r.run(&mut b, bits, LIFE_SAVE, args);
+    assert_eq!(
+        unsafe { get::<f32>(d, LURKER, b"mfPlayerDetectionHeight") },
+        1.25
+    );
+    unsafe {
+        point_list(d, ENEMY, b"mvPS", 0, 0);
+        point_list(d, ENEMY, b"mvMessages", 0, 0);
+        (*en).height = 0.0;
+    }
+    r.run(&mut b, bits, LIFE_LOAD, args);
+    assert_eq!(unsafe { (*en).height }, 1.25);
+    unsafe { en1::free(en) };
     nav::destroy(bits);
 }
 

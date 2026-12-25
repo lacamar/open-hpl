@@ -68,10 +68,7 @@ fn splashes(
         splashes: Vec::new(),
     };
     edit(&mut pool);
-    let table = Table {
-        ctx: (&raw mut pool).cast(),
-        call,
-    };
+    let table = Table::to_host((&raw mut pool).cast(), call);
     let mut body = Fake::new();
     body.pos = v3(1.0, 2.0, 3.0);
     splash_on_step(&H(&table), &mut body);

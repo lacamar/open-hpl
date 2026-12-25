@@ -9,6 +9,11 @@
 #include "LuxHelpFuncs.h"
 #include "LuxProp.h"
 #include "LuxProp_Object.h"
+#include "LuxMoveState.h"
+#include "LuxPlayerHelpers.h"
+#include "LuxMusicHandler.h"
+#include "LuxGlobalDataHandler.h"
+#include "LuxProgressLogHandler.h"
 
 // Host table of the Rust enemy logic: one engine call per op, no decisions.
 
@@ -35,14 +40,37 @@ OhplA4Host iLuxEnemy::A4Host()
 	OhplA4Host host;
 	host.ctx = this;
 	host.call = &iLuxEnemy::A4Call;
+	host.nav = mNav;
+	host.base = &mA4;
+	host.en = mpEn;
 	return host;
 }
 
 uint64_t iLuxEnemy::Life(uint32_t alOp, const OhplA4Io &aIo)
 {
 	OhplA4Host a4 = A4Host();
-	OhplGa3Host ga3 = Ga3Host();
-	return ohpl_ae_life(&mA4, &a4, &ga3, alOp, &aIo);
+	return ohpl_ae_life(&mA4, &a4, alOp, &aIo);
+}
+
+void iLuxEnemy::FillGame(OhplAeGame &aGame)
+{
+	cLuxPlayer *pPlayer = gpBase->mpPlayer;
+	aGame.map = GetMap()->GetA7();
+	aGame.body = mpCharBody;
+	aGame.playerBody = pPlayer->GetCharacterBody();
+	aGame.attackSize = &mNormalAttackSize;
+	aGame.normalDamage = &mNormalAttackDamage;
+	aGame.doorDamage = &mBreakDoorAttackDamage;
+	aGame.name = GetNameData(&aGame.nameLen);
+	aGame.music = gpBase->mpMusicHandler->GetHandle();
+	aGame.terror = pPlayer->GetTerror();
+	aGame.lightLevel = pPlayer->GetHelperLightLevel()->GetNormalLightLevel();
+	aGame.avgSpeed = pPlayer->GetAvgSpeed();
+	aGame.playerDead = pPlayer->IsDead();
+	aGame.lantern = pPlayer->GetHelperLantern()->IsActive();
+	aGame.crouching = pPlayer->GetCurrentMoveState() == eLuxMoveState_Normal && pPlayer->GetCurrentMoveStateData()->IsCrouching();
+	aGame.triggersDisabled = TriggersDisabled();
+	aGame.activateSoundAllowed = gpBase->mpGlobalDataHandler->GetEnemyActivateSoundAllowed();
 }
 
 int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
@@ -55,35 +83,19 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 
 	switch(alOp)
 	{
-	case kOhplA4Op_GA3:				return Ga3Call(pEnemy, apIo->i[0], static_cast<OhplGa3Io*>(apIo->p[0]));
+	case kOhplA4Op_GA3:				return pEnemy->Ga3bCall(apIo->i[0], static_cast<OhplGa3Io*>(apIo->p[0]));
 	case kOhplA4Op_NODE_CONTAINER:
 	{
 		tString sType = cString::SetFileExt(cString::GetFileName(pEnemy->msFileName),"");
-		apIo->p[0] = pEnemy->GetMap()->GetWorld()->CreateAINodeContainer(sType, "Default", pEnemy->mpCharBody->GetSize(), false, 2, 6, 5.0f, 0.41f);
+		cAINodeContainer *pNodes = pEnemy->GetMap()->GetWorld()->CreateAINodeContainer(sType, "Default", pEnemy->mpCharBody->GetSize(), false, 2, 6, 5.0f, 0.41f);
+		apIo->p[0] = pNodes;
+		apIo->p[1] = pNodes ? pNodes->GetGraph() : NULL;
 		return 0;
 	}
 	case kOhplA4Op_NO_NODE_CONTAINER:	Error("No node container found for enemy '%s'\n", pEnemy->GetName().c_str()); return 0;
-	case kOhplA4Op_ASTAR_NEW:		apIo->p[1] = pEnemy->GetMap()->GetWorld()->CreateAStarHandler(static_cast<cAINodeContainer*>(apIo->p[0])); return 0;
 	case kOhplA4Op_STEP_SIZE:		f[0] = gpBase->mpEngine->GetStepSize(); return 0;
 	case kOhplA4Op_RAND_RECT:		f[0] = cMath::RandRectf(f[0], f[1]); return 0;
-	case kOhplA4Op_UPDATE_STEP:
-		switch(apIo->i[0])
-		{
-		case 0:
-		{
-			OhplGa3Host host = pEnemy->Ga3Host();
-			ohpl_ga3_update_moving(&pEnemy->mGa3Ctx, &host);
-			break;
-		}
-		case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 9: case 10:
-			pEnemy->Life(kOhplAeLife_Step, *apIo);
-			break;
-		case 8:		pEnemy->UpdateEnemySpecific(f[0]); break;
-		}
-		return 0;
-	case kOhplA4Op_STATE_EVENT:
-		return pEnemy->StateEventImplement(apIo->i[0], (eLuxEnemyStateEvent)apIo->i[1], static_cast<cLuxStateMessage*>(apIo->p[0])) ? 1 : 0;
-	case kOhplA4Op_PLAYER_IS_DETECTED:	return pEnemy->PlayerIsDetected() ? 1 : 0;
+	case kOhplA4Op_UPDATE_STEP:		pEnemy->Life(kOhplAeLife_Step, *apIo); return 0;
 
 	case kOhplA4Op_PATROL_NODE:
 	{
@@ -92,6 +104,7 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 		apIo->i[2] = node.mbLoopAnimation;
 		f[0] = node.mfWaitTime;
 		apIo->p[1] = (void*)node.msAnimation.c_str();
+		apIo->p[2] = node.mpNode;
 		return 0;
 	}
 	case kOhplA4Op_ANIM_NAME:		apIo->p[1] = (void*)pAnim->GetName().c_str(); return 0;
@@ -148,6 +161,7 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	case kOhplA4Op_PART_COUNT:
 		switch(apIo->i[0])
 		{
+		case kOhplAePart_Patrol:		return (int)pEnemy->mvPatrolNodes.size();
 		case kOhplAePart_PS:			return (int)pEnemy->mvParticleSystems.size();
 		case kOhplAePart_Lights:		return (int)pEnemy->mvLights.size();
 		case kOhplAePart_Billboards:	return (int)pEnemy->mvBillboards.size();
@@ -176,10 +190,10 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	case kOhplA4Op_WATER_SPLASH:
 	{
 		cWorld *pWorld = pEnemy->GetMap()->GetWorld();
-		const char *sFile = static_cast<const char*>(apIo->p[0]);
+		const char *sFile = static_cast<const char*>(apIo->p[0]), *sName = static_cast<const char*>(apIo->p[1]);
 		iEntity3D *pSplash = NULL;
-		if(apIo->i[0] == kOhplAeSplash_PS)	pSplash = pWorld->CreateParticleSystem("Splash", sFile, 1);
-		else								pSplash = pWorld->CreateSoundEntity("Splash", sFile, true);
+		if(apIo->i[0] == kOhplAeSplash_PS)	pSplash = pWorld->CreateParticleSystem(sName, sFile, 1);
+		else								pSplash = pWorld->CreateSoundEntity(sName, sFile, true);
 		if(pSplash) pSplash->SetPosition(A4Get(f));
 		return 0;
 	}
@@ -240,7 +254,7 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	case kOhplA4Op_DEBUG_DAMAGE:	gpBase->mpDebugHandler->AddMessage(_W("Enemy damage ") + cString::ToStringW(f[0]), false); return 0;
 	case kOhplA4Op_DAMAGE_MUL:		f[0] = pEnemy->GetDamageMul(f[0], apIo->i[0]); return 0;
 	case kOhplA4Op_ON_DAMAGE:		pEnemy->OnDamage(f[0], apIo->i[0]); return 0;
-	case kOhplA4Op_CALLBACK_DEATH:	pEnemy->RunCallbackFunc("OnDeath"); return 0;
+	case kOhplA4Op_CALLBACK_DEATH:	pEnemy->RunCallbackFunc(apIo->i[0] ? "OnAutoDisabled" : "OnDeath"); return 0;
 	case kOhplA4Op_ATTACK_SHAPE:
 	{
 		const cEnemyAttackSizeData &aSize = *static_cast<const cEnemyAttackSizeData*>(apIo->p[0]);
@@ -259,7 +273,6 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	}
 	case kOhplA4Op_ATTACK_HIT_SOUND:	pEnemy->PlaySound(static_cast<const cEnemyAttackDamageData*>(apIo->p[0])->msHitSound); return 0;
 
-	case kOhplA4Op_ON_SET_ACTIVE_SPECIFIC:	pEnemy->OnSetActiveEnemySpecific(apIo->i[0] != 0); return 0;
 	case kOhplA4Op_BODY_EXISTS:		return pEnemy->mpCharBody ? 1 : 0;
 	case kOhplA4Op_MESH_EXISTS:		return pEnemy->mpMeshEntity ? 1 : 0;
 	case kOhplA4Op_MESH_SET_ACTIVE:	pEnemy->mpMeshEntity->SetActive(apIo->i[0] != 0); pEnemy->mpMeshEntity->SetVisible(apIo->i[0] != 0); return 0;
@@ -303,6 +316,67 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 		A4Put(f+3, pEnemy->mpCharBody->GetUp());
 		A4Put(f+6, pEnemy->mpCharBody->GetForward());
 		return 0;
+
+	case kOhplA4Op_GAME:			pEnemy->FillGame(*static_cast<OhplAeGame*>(apIo->p[0])); return 1;
+	case kOhplA4Op_BODY_BV:
+	{
+		iPhysicsBody *pBody = apIo->i[0] ? static_cast<iCharacterBody*>(apIo->p[0])->GetCurrentBody() : static_cast<iPhysicsBody*>(apIo->p[0]);
+		apIo->p[1] = pBody->GetBoundingVolume();
+		return 0;
+	}
+	case kOhplA4Op_CHAR_SET_ACTIVE:	static_cast<iCharacterBody*>(apIo->p[0])->SetActive(apIo->i[0] != 0); return 0;
+	case kOhplA4Op_TERROR:
+		switch(apIo->i[0])
+		{
+		case kOhplAeTerror_Set:			pPlayer->SetTerror(f[0]); break;
+		case kOhplAeTerror_AddEnemy:	pPlayer->AddTerrorEnemy(pEnemy); break;
+		case kOhplAeTerror_RemoveEnemy:	pPlayer->RemoveTerrorEnemy(pEnemy); break;
+		}
+		return 0;
+	case kOhplA4Op_ATTACH_ENTITY:	apIo->p[1] = static_cast<iLuxEntity*>(apIo->p[0])->GetAttachEntity(); return 0;
+	case kOhplA4Op_SWING_DOOR:
+	{
+		iLuxEntity *pEntity = static_cast<iLuxEntity*>(apIo->p[0]);
+		if(pEntity->GetEntityType() != eLuxEntityType_Prop || pEntity->GetDestroyMe()) return 0;
+		iLuxProp *pDoor = static_cast<iLuxProp*>(pEntity);
+		if(pDoor->GetPropType() != eLuxPropType_SwingDoor || pDoor->GetBodyNum() <= apIo->i[0]) return 0;
+		apIo->p[1] = pDoor->GetBody(apIo->i[0]);
+		apIo->p[2] = pDoor->GetMainBody();
+		apIo->i[1] = pDoor->GetID();
+		return pDoor->GetBodyNum();
+	}
+	case kOhplA4Op_MESSAGE:
+	{
+		const char *sText = static_cast<const char*>(apIo->p[0]);
+		switch(apIo->i[0])
+		{
+		case kOhplAeMessage_Debug:		gpBase->mpDebugHandler->AddMessage(cString::To16Char(sText), false); break;
+		case kOhplAeMessage_Progress:	gpBase->mpProgressLogHandler->AddLog(eLuxProgressLogLevel_Low, sText); break;
+		case kOhplAeMessage_Fatal:		FatalError("%s", sText); break;
+		case kOhplAeMessage_Error:		Error("%s", sText); break;
+		}
+		return 0;
+	}
+	case kOhplA4Op_SOUND_PLAY:		apIo->p[1] = pEnemy->PlaySound(static_cast<const char*>(apIo->p[0])); return 0;
+	case kOhplA4Op_ACTIVATE_SOUND_MADE:	gpBase->mpGlobalDataHandler->SetEnemyActivateSoundMade(); return 0;
+	case kOhplA4Op_DEACTIVATE:		pEnemy->SetActive(false); return 0;
+	case kOhplA4Op_DRAW:
+	{
+		iLowLevelGraphics *pGfx = pEnemy->mpNavDraw->GetLowLevelGfx();
+		cColor color(f[7], f[8], f[9], f[10]);
+		if(apIo->i[0] == kOhplAeDraw_Line)	pGfx->DrawLine(A4Get(f), A4Get(f+3), color);
+		else								pGfx->DrawSphere(A4Get(f), f[6], color);
+		return 0;
+	}
+	case kOhplA4Op_FOOD_BODY:		apIo->p[1] = static_cast<cLuxProp_Object*>(apIo->p[0])->GetBody(0); return 0;
+	case kOhplA4Op_BODY_IMPULSE:	static_cast<iPhysicsBody*>(apIo->p[0])->AddImpulse(A4Get(f)); return 0;
+	case kOhplA4Op_FOOD_DAMAGE:
+	{
+		cLuxProp_Object *pFood = static_cast<cLuxProp_Object*>(apIo->p[0]);
+		pFood->GiveDamage(f[0], apIo->i[0]);
+		f[0] = pFood->GetHealth();
+		return 0;
+	}
 	}
 	return 0;
 }

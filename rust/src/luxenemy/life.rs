@@ -1,12 +1,17 @@
 use super::a4_enemy as e;
-use super::a4_state::{Base, H, Io, Table};
+use super::a4_state::{Base, Ga3Via, H, Io, OP_MESH_SET_ACTIVE, Table};
 use super::ctx::{Ctx, Env, gv, s, sv};
-use super::ffi::{CHost, OhplGa3Host};
+use super::en1::{self, KIND_LURKER, KIND_PIG, Pod};
+use super::engine::{MESSAGE_ERROR, message};
+use super::grunt::{self, GruntHandler};
 use super::host::Host;
 use super::machine::{Handler, Msg, Queue, STATE_LAST, update_state_machine};
+use super::manpig::{PigHandler, update_check_in_lantern};
 use super::mover::MoverParams;
-use super::{nav, save, water};
+use super::waterlurker::{self, WlHandler};
+use super::{nav, pathfinder, save, tesla, water};
 use crate::math::{Matrixf, v3};
+use crate::resources::vars::Vars;
 use std::ffi::c_void;
 
 pub const LIFE_NEW: u32 = 0;
@@ -29,21 +34,22 @@ pub const LIFE_IN_FOV_AT_FEET: u32 = 16;
 pub const LIFE_VISIBLE_AT_FEET: u32 = 17;
 pub const LIFE_CLOSEST_FOOD: u32 = 18;
 pub const LIFE_DAMAGE_SHAPE_MATRIX: u32 = 19;
+pub const LIFE_END: u32 = 20;
+pub const LIFE_INSTANCE_VARS: u32 = 21;
 
 pub const OP_NODE_CONTAINER: u32 = 130;
 pub const OP_NO_NODE_CONTAINER: u32 = 131;
-pub const OP_ASTAR_NEW: u32 = 132;
-pub const OP_STATE_EVENT: u32 = 133;
-pub const OP_PLAYER_IS_DETECTED: u32 = 134;
 pub const POSE_BIPED: i32 = 0;
 
 fn fill<T: Copy>(ps: &[*mut T], v: T) {
     ps.iter().for_each(|&p| s(p, v));
 }
 
-fn new(b: &mut Base, c: *mut Ctx, kind: i32, glow_max_dist: f32) {
+fn new(b: &mut Base, io: &Io) -> *mut Pod {
+    let ([c, in_lantern, disable_triggers], kind) = (io.p, io.i[0]);
+    let c = c.cast::<Ctx>();
     let Some(x) = (unsafe { c.as_mut() }) else {
-        return;
+        return std::ptr::null_mut();
     };
     x.queue = Box::into_raw(Box::<Queue>::default());
     s(x.next, 0);
@@ -63,24 +69,35 @@ fn new(b: &mut Base, c: *mut Ctx, kind: i32, glow_max_dist: f32) {
     (b.cur_sound, b.cur_anim) = (std::ptr::null_mut(), std::ptr::null_mut());
     (b.sound_state, b.ambient_count, b.glow_alpha) = (e::SOUND_SILENT, 0.0, 0.0);
     (b.glow_update_count, b.ground_ray_count, b.anim_speed_mul) = (0.0, 0.0, 1.0);
-    (b.align_ground_ray, b.anim_speed_dependant, b.hallucination) = (false, false, false);
-    (b.use_animations, b.causes_sanity, b.causes_sanity_default) = (true, true, true);
+    let lurker = kind == KIND_LURKER;
+    (b.align_ground_ray, b.anim_speed_dependant, b.hallucination) = (!lurker, false, false);
+    (b.use_animations, b.causes_sanity, b.causes_sanity_default) = (!lurker, !lurker, !lurker);
     (b.use_move_anim_when_over, b.hallucination_end_dist) = (true, 3.0);
-    b.glow_max_dist = glow_max_dist;
+    b.glow_max_dist = io.f[0];
     e::init(b, c, kind);
+    unsafe {
+        en1::new(
+            kind,
+            c,
+            &raw mut b.causes_sanity,
+            in_lantern.cast(),
+            disable_triggers.cast(),
+        )
+    }
 }
 
-fn free(b: &Base, nav_bits: u64) -> u64 {
+fn free(b: &Base, h: &H) {
     if let Some(c) = unsafe { b.c.as_mut() }
         && !c.queue.is_null()
     {
         drop(unsafe { Box::from_raw(c.queue) });
         c.queue = std::ptr::null_mut();
     }
-    nav::destroy(nav_bits) as u64
+    nav::destroy(h.0.nav);
+    unsafe { en1::free(h.0.en) };
 }
 
-fn setup_after_load(b: &Base) -> u64 {
+fn setup_after_load(b: &Base, h: &H, ga3: &mut dyn Host) -> u64 {
     let bits = nav::create();
     let n = nav::ptr(bits);
     if let Some(c) = unsafe { b.c.as_mut() }
@@ -88,37 +105,88 @@ fn setup_after_load(b: &Base) -> u64 {
     {
         unsafe { nav::fill_ctx(n, c) };
     }
+    match b.kind {
+        KIND_LURKER => hide_lurker(h),
+        KIND_PIG if unsafe { (*h.0.en).is_tesla() } => tesla::hide(ga3),
+        _ => {}
+    }
     bits
 }
 
-fn after_world_load(h: &H, nav_bits: u64) {
+fn hide_lurker(h: &H) {
+    h.qi(OP_MESH_SET_ACTIVE, 0);
+}
+
+fn after_world_load(b: &Base, h: &H, ga3: &mut dyn Host) {
     let mut io = Io::new();
     h.call(OP_NODE_CONTAINER, &mut io);
-    let nc = io.p[0];
-    let astar = if nc.is_null() {
+    let [container, graph, _] = io.p.map(|p| p as usize);
+    if container == 0 {
         h.q(OP_NO_NODE_CONTAINER);
-        0
-    } else {
-        h.call(OP_ASTAR_NEW, &mut io);
-        io.p[1] as usize
-    };
-    let n = nav::ptr(nav_bits);
+    }
+    let n = nav::ptr(h.0.nav);
     if !n.is_null() {
-        unsafe {
-            (*n).nc = nc as usize;
-            (*n).astar = astar;
+        unsafe { ((*n).nc, (*n).graph) = (container, graph) };
+    }
+    if b.kind == KIND_PIG {
+        unsafe { (*h.0.en).store_light_colors(ga3) };
+    }
+}
+
+struct EnemyHandler<'a, 'b> {
+    e: &'a mut Env<'b>,
+    kind: i32,
+    en: *const Pod,
+}
+
+impl Handler for EnemyHandler<'_, '_> {
+    fn event(&mut self, state: i32, ev: i32, msg: Option<&Msg>) -> bool {
+        let e = &mut *self.e;
+        match self.kind {
+            KIND_PIG => {
+                let p = unsafe { &(*self.en).pig_ctx };
+                PigHandler { e, p }.event(state, ev, msg)
+            }
+            KIND_LURKER => {
+                let w = unsafe { &(*self.en).wl };
+                WlHandler { e, w }.event(state, ev, msg)
+            }
+            _ => GruntHandler { e }.event(state, ev, msg),
         }
     }
 }
 
-impl Handler for &H<'_> {
-    fn event(&mut self, state: i32, ev: i32, msg: Option<&Msg>) -> bool {
-        let mut io = Io::new();
-        io.p[0] = msg.map_or(std::ptr::null_mut(), |m| {
-            std::ptr::from_ref(m).cast_mut().cast()
-        });
-        (io.i[0], io.i[1]) = (state, ev);
-        self.call(OP_STATE_EVENT, &mut io) != 0
+fn player_is_detected(x: &mut Env, kind: i32, en: *const Pod) -> bool {
+    if kind == KIND_LURKER {
+        waterlurker::player_is_detected(x, unsafe { &(*en).wl })
+    } else {
+        grunt::player_is_detected(x)
+    }
+}
+
+fn update_specific(x: &mut Env, kind: i32, en: *mut Pod, dt: f32) {
+    if kind == KIND_PIG {
+        unsafe {
+            en1::update_tesla(en, x, dt);
+            update_check_in_lantern(x, &(*en).pig_ctx, dt);
+        }
+    }
+}
+
+fn set_active(b: &mut Base, h: &H, ga3: &mut dyn Host, on: bool) {
+    e::on_set_active(b, h, on);
+    match b.kind {
+        KIND_LURKER => hide_lurker(h),
+        KIND_PIG => unsafe { en1::set_tesla_active(h.0.en, ga3, on) },
+        _ => {}
+    }
+}
+
+fn load_instance_vars(b: &Base, h: &H, vars: *const Vars) {
+    if let (Some(en), Some(vars)) = unsafe { (h.0.en.as_mut(), vars.as_ref()) } {
+        for error in en.load_instance(b.kind, vars) {
+            message(h, MESSAGE_ERROR, &error);
+        }
     }
 }
 
@@ -129,30 +197,41 @@ fn update_mover(c: &Ctx, a4: &H, ga3: &mut dyn Host, dt: f32) {
     }
 }
 
-fn step(c: &Ctx, mut a4: &H, ga3: &mut dyn Host, which: i32, dt: f32) {
+fn step(c: &Ctx, kind: i32, a4: &H, ga3: &mut dyn Host, which: i32, dt: f32) {
     if which == e::STEP_MOVER {
         return update_mover(c, a4, ga3, dt);
     }
-    let mut x = Env::new(c, ga3);
+    let (mut x, en) = (Env::new(c, ga3), a4.0.en);
     match which {
+        e::STEP_PF => pathfinder::update_moving(&mut x),
         e::STEP_CAN_SEE => x.update_can_see_player(dt),
-        e::STEP_DETECTED => x.update_player_detected(|_| a4.q(OP_PLAYER_IS_DETECTED) != 0),
+        e::STEP_DETECTED => x.update_player_detected(|x| player_is_detected(x, kind, en)),
         e::STEP_IN_RANGE => x.update_player_in_range(),
         e::STEP_STUCK_DOOR => x.update_check_stuck_at_door(dt),
         e::STEP_LAST_POS => x.update_check_last_player_pos(dt),
-        e::STEP_STATE_MACHINE => update_state_machine(&x.st(), c.queue, dt, &mut a4),
+        e::STEP_STATE_MACHINE => {
+            let (st, e) = (x.st(), &mut x);
+            update_state_machine(&st, c.queue, dt, &mut EnemyHandler { e, kind, en });
+        }
+        e::STEP_SPECIFIC => update_specific(&mut x, kind, en, dt),
         e::STEP_CHAR_BODY => x.update_char_body(&MoverParams::of(c)),
         e::STEP_REGEN => x.update_regen_health(dt),
         _ => {}
     }
 }
 
-pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, nav_bits: u64, op: u32, io: &Io) -> u64 {
+pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, op: u32, io: &Io) -> u64 {
     match op {
-        LIFE_NEW => new(b, io.p[0].cast(), io.i[0], io.f[0]),
-        LIFE_FREE => return free(b, nav_bits),
-        LIFE_SETUP_AFTER_LOAD => return setup_after_load(b),
-        LIFE_AFTER_WORLD_LOAD => after_world_load(a4, nav_bits),
+        LIFE_NEW => return new(b, io) as u64,
+        LIFE_END => {
+            if let Some(en) = unsafe { a4.0.en.as_mut() } {
+                en.reset_tesla(ga3);
+            }
+        }
+        LIFE_FREE => free(b, a4),
+        LIFE_SETUP_AFTER_LOAD => return setup_after_load(b, a4, ga3),
+        LIFE_AFTER_WORLD_LOAD => after_world_load(b, a4, ga3),
+        LIFE_INSTANCE_VARS => load_instance_vars(b, a4, io.p[0].cast()),
         LIFE_MAP_ENTER => {
             if let Some(c) = unsafe { b.c.as_ref() } {
                 let feet = ga3.body_feet();
@@ -161,7 +240,7 @@ pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, nav_bits: u64, op: u32, io
         }
         LIFE_STEP => {
             if let Some(c) = unsafe { b.c.as_ref() } {
-                step(c, a4, ga3, io.i[0], io.f[0]);
+                step(c, b.kind, a4, ga3, io.i[0], io.f[0]);
             }
         }
         LIFE_MOVE_ANIM => {
@@ -171,7 +250,7 @@ pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, nav_bits: u64, op: u32, io
                 m.update_move_animation(&MoverParams::of(c), ga3);
             }
         }
-        LIFE_SET_ACTIVE => e::on_set_active(b, a4, io.i[0] != 0),
+        LIFE_SET_ACTIVE => set_active(b, a4, ga3, io.i[0] != 0),
         LIFE_SEEN_BY_PLAYER => return e::is_seen_by_player(b, a4).into(),
         LIFE_IN_FOV_AT_FEET => return e::in_player_fov_at_feet(a4, gv(io.p[0].cast())).into(),
         LIFE_VISIBLE_AT_FEET => {
@@ -193,7 +272,7 @@ pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, nav_bits: u64, op: u32, io
                 s(io.p[0].cast::<f32>(), v);
             }
         }
-        _ => return save_op(b, a4, nav::ptr(nav_bits), op, &io.p),
+        _ => return save_op(b, a4, nav::ptr(a4.0.nav), op, &io.p),
     }
     0
 }
@@ -224,14 +303,12 @@ fn save_op(b: &mut Base, a4: &H, n: *mut nav::Nav, op: u32, p: &[*mut c_void; 3]
 pub unsafe extern "C" fn ohpl_ae_life(
     b: *mut Base,
     a4: *const Table,
-    ga3: *const OhplGa3Host,
     op: u32,
     io: *const Io,
 ) -> u64 {
-    let (Some(b), Some(a4), Some(ga3), Some(io)) =
-        (unsafe { (b.as_mut(), a4.as_ref(), ga3.as_ref(), io.as_ref()) })
-    else {
+    let (Some(b), Some(a4), Some(io)) = (unsafe { (b.as_mut(), a4.as_ref(), io.as_ref()) }) else {
         return 0;
     };
-    life(b, &H(a4), &mut CHost(ga3), ga3.nav, op, io)
+    let h = H(a4);
+    life(b, &h, &mut Ga3Via(&h), op, io)
 }

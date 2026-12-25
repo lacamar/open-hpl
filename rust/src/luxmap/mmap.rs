@@ -170,6 +170,10 @@ impl M {
         self.map().list_snapshot(W_ENTITIES)
     }
 
+    pub fn entity_by_id(&self, id: i32) -> usize {
+        self.map().find_id(id)
+    }
+
     fn walk(&self, which: u32, mut f: impl FnMut(usize)) {
         let mut cur = self.map().cursor_begin(which);
         loop {

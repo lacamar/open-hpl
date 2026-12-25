@@ -1,6 +1,7 @@
 use super::a4_enemy::change_sound_state;
 use super::a4_state::{Base, H, Io, OP_ANIM_FIND, OP_BODY_EXISTS, OP_MESH_EXISTS};
 use super::ctx::{Ctx, g, s};
+use super::en1::KIND_LURKER;
 use super::machine::Msg;
 use super::nav::Nav;
 use crate::luxsave::a8_props::{get, items, member, put, put_str, str_of};
@@ -31,6 +32,8 @@ pub const PART_PATH_IDS: i32 = 5;
 pub const PART_MESH: i32 = 6;
 pub const PART_BODY: i32 = 7;
 
+const LURKER: &[u8] = b"cLuxEnemy_WaterLurker_SaveData";
+const HEIGHT: &[u8] = b"mfPlayerDetectionHeight";
 const ENEMY: &[u8] = b"iLuxEnemy_SaveData";
 const PATROL: &[u8] = b"cLuxEnemyPatrolNode_SaveData";
 const MESSAGE: &[u8] = b"cLuxStateMessage_SaveData";
@@ -271,6 +274,9 @@ pub unsafe fn save(b: &mut Base, c: &Ctx, h: &H, nav: *const Nav, x: &SaveIn) {
         save_engine_parts(h, d);
         save_messages(c, h, d);
         save_nav(h, nav, d);
+        if b.kind == KIND_LURKER {
+            put(d, LURKER, HEIGHT, (*h.0.en).height);
+        }
     }
 }
 
@@ -368,6 +374,9 @@ pub unsafe fn load(b: &mut Base, c: &Ctx, h: &H, nav: *mut Nav, x: &SaveIn) {
         load_engine_parts(h, d);
         load_messages(c, d);
         load_nav(nav, d);
+        if b.kind == KIND_LURKER {
+            (*h.0.en).height = get(d, LURKER, HEIGHT);
+        }
     }
 }
 

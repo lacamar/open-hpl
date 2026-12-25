@@ -3,7 +3,6 @@
 //! host table (ops from `OP_PIG_BASE` up, animation kinds from `ANIM_POSE_BASE` up).
 
 use super::ctx::{Ctx, Env, P, g, gv, s, sv};
-use super::ffi::OhplGa3Host;
 use super::grunt::{self, inc_patrol};
 use super::host::{CMD_RUN_CALLBACK, Host, Io, a_of, v_of};
 use super::machine::*;
@@ -98,8 +97,6 @@ pub struct PigCtx {
     pub lantern_sensitivity: P<f32>,
     pub disable_triggers: P<bool>,
 }
-
-pub(super) use super::ffi::CHost as PHost;
 
 pub(super) fn call(h: &mut dyn Host, op: u32, io: &mut Io) -> i32 {
     h.call(op, io)
@@ -1511,38 +1508,4 @@ impl Handler for PigHandler<'_, '_, '_> {
         self.e.flush();
         r
     }
-}
-
-/// # Safety
-/// `c`, `p`, `h` are live for the call; `m` is null or readable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3b_pig_event(
-    c: *const Ctx,
-    p: *const PigCtx,
-    h: *const OhplGa3Host,
-    state: i32,
-    ev: i32,
-    m: *const Msg,
-) -> bool {
-    // SAFETY: caller contract.
-    let (mut host, p, m) = unsafe { (PHost(&*h), &*p, m.as_ref()) };
-    // SAFETY: caller contract.
-    let e = &mut Env::new(unsafe { &*c }, &mut host);
-    PigHandler { e, p }.event(state, ev, m)
-}
-
-/// # Safety
-/// `c`, `p`, `h` are live for the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3b_pig_update_lantern(
-    c: *const Ctx,
-    p: *const PigCtx,
-    h: *const OhplGa3Host,
-    dt: f32,
-) {
-    // SAFETY: caller contract.
-    let (mut host, p) = unsafe { (PHost(&*h), &*p) };
-    // SAFETY: caller contract.
-    let e = &mut Env::new(unsafe { &*c }, &mut host);
-    update_check_in_lantern(e, p, dt);
 }

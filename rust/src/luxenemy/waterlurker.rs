@@ -1,14 +1,10 @@
-//! `cLuxEnemy_WaterLurker`: the state machine and `PlayerIsDetected`. Splash effects and the
-//! food bite stay C++ behind the host table (ops from `OP_WL_SPLASH`).
-
-use super::ctx::{Ctx, Env, P, g, gv, s, sv};
-use super::ffi::OhplGa3Host;
+use super::ctx::{Env, P, g, gv, s, sv};
 use super::host::{Io, v_of};
 use super::machine::*;
 use super::manpig::{
-    MSG_FOOD_IN_RANGE, MUSIC_ATTACK, PHost, RUN, S_ATTACK_SHORT, S_BREAK_DOOR, S_DEAD, S_EAT,
-    S_GO_HOME, S_HUNT, S_HUNT_PAUSE, S_IDLE, S_INVESTIGATE, S_SEARCH, SOUND_HUNT, SOUND_IDLE,
-    SOUND_SILENT, WALK, break_door_state, call, mover, set_move_speed, sound_heard,
+    MSG_FOOD_IN_RANGE, MUSIC_ATTACK, RUN, S_ATTACK_SHORT, S_BREAK_DOOR, S_DEAD, S_EAT, S_GO_HOME,
+    S_HUNT, S_HUNT_PAUSE, S_IDLE, S_INVESTIGATE, S_SEARCH, SOUND_HUNT, SOUND_IDLE, SOUND_SILENT,
+    WALK, break_door_state, call, mover, set_move_speed, sound_heard,
 };
 use super::mover::MoverState;
 use super::pathfinder::{NodeQuery, node_at_pos};
@@ -411,9 +407,9 @@ pub fn player_is_detected(e: &mut Env, w: &WlCtx) -> bool {
     d <= g(w.player_detection_height)
 }
 
-struct WlHandler<'a, 'b, 'c> {
-    e: &'a mut Env<'b>,
-    w: &'c WlCtx,
+pub(super) struct WlHandler<'a, 'b, 'c> {
+    pub e: &'a mut Env<'b>,
+    pub w: &'c WlCtx,
 }
 
 impl Handler for WlHandler<'_, '_, '_> {
@@ -426,37 +422,4 @@ impl Handler for WlHandler<'_, '_, '_> {
         self.e.flush();
         r
     }
-}
-
-/// # Safety
-/// `c`, `w`, `h` are live for the call; `m` is null or readable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3b_wl_event(
-    c: *const Ctx,
-    w: *const WlCtx,
-    h: *const OhplGa3Host,
-    state: i32,
-    ev: i32,
-    m: *const Msg,
-) -> bool {
-    // SAFETY: caller contract.
-    let (mut host, w, m) = unsafe { (PHost(&*h), &*w, m.as_ref()) };
-    // SAFETY: caller contract.
-    let e = &mut Env::new(unsafe { &*c }, &mut host);
-    WlHandler { e, w }.event(state, ev, m)
-}
-
-/// # Safety
-/// `c`, `w`, `h` are live for the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3b_wl_player_is_detected(
-    c: *const Ctx,
-    w: *const WlCtx,
-    h: *const OhplGa3Host,
-) -> bool {
-    // SAFETY: caller contract.
-    let (mut host, w) = unsafe { (PHost(&*h), &*w) };
-    // SAFETY: caller contract.
-    let e = &mut Env::new(unsafe { &*c }, &mut host);
-    player_is_detected(e, w)
 }

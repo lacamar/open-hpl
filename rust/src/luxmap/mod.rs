@@ -3,7 +3,7 @@
 //! Object creation, world loading, physics/mesh/sound/effect calls and script callbacks stay C++.
 
 pub mod a7_area;
-mod a7_ffi;
+pub(crate) mod a7_ffi;
 pub mod a7_map;
 pub(crate) mod a7_shell;
 #[cfg(test)]

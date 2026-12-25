@@ -59,6 +59,17 @@ struct Node {
     cedges: Vec<CEdge>,
 }
 
+impl CNode {
+    pub fn linked(&self) -> impl Iterator<Item = usize> {
+        let edges = if self.edge_num == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(self.edges, self.edge_num) }
+        };
+        edges.iter().map(|e| e.node as usize)
+    }
+}
+
 impl Drop for Node {
     fn drop(&mut self) {
         // SAFETY: `c` comes from `Box::into_raw` in `add_node` and is freed only here.
@@ -101,7 +112,7 @@ fn dist(a: Vector3f, b: Vector3f) -> f32 {
 
 pub struct Graph {
     nodes: Vec<Node>,
-    size: Vector3f,
+    pub size: Vector3f,
     pub params: Params,
     grid_map: (i32, i32),
     grid_size: Vector2f,
@@ -190,6 +201,10 @@ impl Graph {
 
     pub fn node_count(&self) -> usize {
         self.nodes.len()
+    }
+
+    pub fn nodes(&self) -> impl Iterator<Item = *mut CNode> + '_ {
+        self.nodes.iter().map(|n| n.c)
     }
 
     pub fn node_ptr(&self, idx: u32) -> *mut CNode {

@@ -1,11 +1,9 @@
-//! Per-enemy mover and pathfinder state (`cLuxEnemyMover`, `cLuxEnemyPathfinder`): owned here, one boxed `Nav` per
-//! enemy in an arena, addressed from C++ by handle bits. Engine objects (A* handler, node container, nodes) are held
-//! as addresses and reached through the host table.
-
+use super::a4_state::{H, Io as HostIo};
 use super::ctx::Ctx;
-use super::host::{Host, Io, OP_BODY_POS, OP_BODY_SIZE, a_of, v_of};
+use super::host::{Io, OP_BODY_POS, OP_BODY_SIZE, a_of, v_of};
 use super::mover::MoverState;
 use super::pathfinder::PfWin;
+use crate::ai::{CNode, Graph};
 use crate::math::{Vector3f, v3};
 use crate::obj::{Arena, Handle};
 use std::sync::{Mutex, MutexGuard};
@@ -23,19 +21,13 @@ pub const OP_NC_ITER_NODE: u32 = 52;
 pub const OP_NC_FREE_PATH: u32 = 53;
 pub const OP_NC_COMMIT_LAST: u32 = 54;
 
-pub const OP_ASTAR_PATH: u32 = 110;
-pub const OP_SCRATCH_AT: u32 = 111;
-pub const OP_NODE_POS: u32 = 112;
-pub const OP_NC_AT_CENTER: u32 = 113;
-pub const OP_NC_ITER: u32 = 114;
 pub const OP_NODE_USED_AS_GOAL: u32 = 115;
-pub const OP_NC_FREE_PATH_AT: u32 = 116;
-pub const OP_NC_NODE_COUNT: u32 = 117;
-pub const OP_NC_NODE_AT: u32 = 120;
-pub const OP_NODE_EDGE_NUM: u32 = 121;
-pub const OP_NODE_EDGE_NODE: u32 = 122;
-pub const OP_NC_COLLIDE_Y: u32 = 123;
-pub const OP_DRAW: u32 = 124;
+pub const OP_DRAW: u32 = 164;
+
+const SPHERE: i32 = 0;
+const LINE: i32 = 1;
+const GREY: [f32; 4] = [0.4, 0.4, 0.4, 1.0];
+const MAGENTA: [f32; 4] = [1.0, 0.0, 1.0, 1.0];
 
 pub struct Nav {
     pub mover: MoverState,
@@ -47,7 +39,7 @@ pub struct Nav {
     pub(super) skip_mode: i32,
     pub(super) last_search: usize,
     pub(super) nc: usize,
-    pub(super) astar: usize,
+    pub(super) graph: usize,
 }
 
 impl Nav {
@@ -62,7 +54,7 @@ impl Nav {
             skip_mode: 2,
             last_search: 0,
             nc: 0,
-            astar: 0,
+            graph: 0,
         }
     }
 }
@@ -82,13 +74,10 @@ pub fn create() -> u64 {
         .map_or(0, Handle::to_bits)
 }
 
-/// Returns the A* handler address the caller must destroy.
-pub fn destroy(bits: u64) -> usize {
-    let Some(h) = Handle::from_bits(bits) else {
-        return 0;
-    };
-    let nav = navs().as_mut().and_then(|a| a.remove(h));
-    nav.map_or(0, |n| n.astar)
+pub fn destroy(bits: u64) {
+    if let Some(h) = Handle::from_bits(bits) {
+        navs().as_mut().and_then(|a| a.remove(h));
+    }
 }
 
 /// Stable address of the nav (the box never moves); null for a stale handle. Callers alias it only
@@ -115,14 +104,14 @@ pub unsafe fn fill_ctx(nav: *mut Nav, c: &mut Ctx) {
     }
 }
 
-fn put_ptr(io: &mut Io, slot: usize, p: usize) {
+pub(super) fn put_ptr(io: &mut Io, slot: usize, p: usize) {
     if let Some([lo, hi]) = io.i.get_mut(slot..slot + 2) {
         *lo = p as u32 as i32;
         *hi = (p >> 32) as u32 as i32;
     }
 }
 
-fn get_ptr(io: &Io, slot: usize) -> usize {
+pub(super) fn get_ptr(io: &Io, slot: usize) -> usize {
     match io.i.get(slot..slot + 2) {
         Some([lo, hi]) => (*lo as u32 as usize) | ((*hi as u32 as usize) << 32),
         _ => 0,
@@ -138,25 +127,19 @@ fn engine(inner: Inner, op: u32, build: impl FnOnce(&mut Io)) -> (i32, Io) {
     (r, io)
 }
 
-fn node_pos(inner: Inner, node: usize) -> Vector3f {
-    let (_, io) = engine(inner, OP_NODE_POS, |io| put_ptr(io, 0, node));
-    v_of(io.v[0])
+pub(super) fn node_pos(node: usize) -> Vector3f {
+    unsafe { (node as *const CNode).as_ref() }.map_or(v3(0.0, 0.0, 0.0), |n| n.pos)
 }
 
-fn fetch(inner: Inner, n: i32) -> Vec<usize> {
-    (0..n.max(0))
-        .map(|k| {
-            let (_, io) = engine(inner, OP_SCRATCH_AT, |io| io.i[0] = k);
-            get_ptr(&io, 0)
-        })
-        .collect()
+fn graph<'a>(nav: *const Nav) -> Option<&'a Graph> {
+    unsafe { ((*nav).graph as *const Graph).as_ref() }
 }
 
-/// The ops whose state lives here; `inner` is the C++ host call for the engine side. Only field
-/// references are formed, because the Ctx pointers alias the same box.
-///
-/// # Safety
-/// `nav` is a live pointer from `ptr`.
+fn node_addresses(graph: &Graph, nodes: Vec<u32>) -> Vec<usize> {
+    let address = |n| graph.node_ptr(n) as usize;
+    nodes.into_iter().map(address).collect()
+}
+
 pub unsafe fn intercept(nav: *mut Nav, inner: Inner, op: u32, io: &mut Io) -> Option<i32> {
     // SAFETY: caller contract for every field access below.
     unsafe {
@@ -171,7 +154,7 @@ pub unsafe fn intercept(nav: *mut Nav, inner: Inner, op: u32, io: &mut Io) -> Op
             OP_PF_PATH_LEN => i32::try_from((*nav).path.len()).unwrap_or(i32::MAX),
             OP_PF_PATH_BACK => {
                 if let Some(&n) = (*nav).path.last() {
-                    io.v[0] = a_of(node_pos(inner, n));
+                    io.v[0] = a_of(node_pos(n));
                 }
                 0
             }
@@ -184,16 +167,14 @@ pub unsafe fn intercept(nav: *mut Nav, inner: Inner, op: u32, io: &mut Io) -> Op
                 0
             }
             OP_NC_PRESENT => i32::from((*nav).nc != 0),
-            OP_NC_COUNT => engine(inner, OP_NC_NODE_COUNT, |i| put_ptr(i, 0, (*nav).nc)).0,
+            OP_NC_COUNT => graph(nav).map_or(0, Graph::node_count) as i32,
             OP_NC_ITER_BEGIN => {
                 (*nav).skip_mode = io.i[0];
-                let (n, _) = engine(inner, OP_NC_ITER, |i| {
-                    put_ptr(i, 0, (*nav).nc);
-                    i.v[0] = io.v[0];
-                    i.f[0] = io.f[0];
+                (*nav).cands = graph(nav).map_or_else(Vec::new, |g| {
+                    node_addresses(g, g.query(v_of(io.v[0]), io.f[0]))
                 });
-                (*nav).cands = fetch(inner, n);
-                n
+                let cands: &Vec<usize> = &(*nav).cands;
+                cands.len() as i32
             }
             OP_NC_ITER_NODE => {
                 let node = cand(nav, io.i[0]);
@@ -211,18 +192,15 @@ pub unsafe fn intercept(nav: *mut Nav, inner: Inner, op: u32, io: &mut Io) -> Op
                         return Some(0);
                     }
                 }
-                io.v[0] = a_of(node_pos(inner, node));
+                io.v[0] = a_of(node_pos(node));
                 1
             }
             OP_NC_FREE_PATH => {
-                engine(inner, OP_NC_FREE_PATH_AT, |i| {
-                    put_ptr(i, 2, (*nav).nc);
-                    i.i[0] = io.i[0];
-                    i.i[1] = io.i[1];
-                    i.v[0] = io.v[0];
-                    i.v[1] = io.v[1];
-                })
-                .0
+                let (from, to) = (v_of(io.v[0]), v_of(io.v[1]));
+                let [rays, flags, ..] = io.i;
+                graph(nav)
+                    .is_some_and(|g| g.free_path(from, to, rays, flags as u32))
+                    .into()
             }
             OP_NC_COMMIT_LAST => {
                 (*nav).last_search = cand(nav, io.i[0]);
@@ -240,98 +218,64 @@ unsafe fn move_to(nav: *mut Nav, inner: Inner, pos: Vector3f) -> i32 {
         (*nav).path.clear();
         (*nav).moving = true;
         (*nav).goal = a_of(pos);
-        if (*nav).astar == 0 {
+        let Some(graph) = graph(nav) else {
             return 0;
-        }
+        };
         let (_, io) = engine(inner, OP_BODY_POS, |_| {});
         let mut start = v_of(io.v[0]);
-        let nc = (*nav).nc;
-        let at_center = nc != 0 && engine(inner, OP_NC_AT_CENTER, |i| put_ptr(i, 0, nc)).0 != 0;
-        if !at_center {
+        if !graph.params.at_center {
             let (_, sz) = engine(inner, OP_BODY_SIZE, |_| {});
             start = v3(start.x, start.y - v_of(sz.v[0]).y / 2.0, start.z);
         }
         start.y += 0.01;
-        let astar = (*nav).astar;
-        let (ok, io) = engine(inner, OP_ASTAR_PATH, |i| {
-            put_ptr(i, 0, astar);
-            i.v[0] = a_of(start);
-            i.v[1] = a_of(pos);
-        });
-        (*nav).path = fetch(inner, io.i[2]);
-        ok
+        let found = graph.astar(start, pos, -1, None, std::ptr::null_mut());
+        let reached = found.is_some();
+        (*nav).path = node_addresses(graph, found.unwrap_or_default());
+        reached.into()
     }
 }
 
-fn host_node_pos(h: &mut dyn Host, node: usize) -> Vector3f {
-    let mut io = Io::default();
-    put_ptr(&mut io, 0, node);
-    h.call(OP_NODE_POS, &mut io);
-    v_of(io.v[0])
-}
-
-fn draw(h: &mut dyn Host, kind: i32, a: Vector3f, b: Vector3f, r: f32) {
-    let mut io = Io::default();
-    io.i[0] = kind;
-    io.v[0] = a_of(a);
-    io.v[1] = a_of(b);
-    io.f[0] = r;
+fn draw(h: &H, shape: i32, color: [f32; 4], a: Vector3f, b: Vector3f, radius: f32) {
+    let mut io = HostIo::new();
+    io.i[0] = shape;
+    let ([ax, ay, az], [bx, by, bz], [r, g, b, alpha]) = (a_of(a), a_of(b), color);
+    io.f = [ax, ay, az, bx, by, bz, radius, r, g, b, alpha, 0.0];
     h.call(OP_DRAW, &mut io);
 }
 
-fn query(h: &mut dyn Host, op: u32, i: i32, p: usize) -> (i32, Io) {
-    let mut io = Io::default();
-    put_ptr(&mut io, 0, p);
-    io.i[2] = i;
-    let r = h.call(op, &mut io);
-    (r, io)
-}
-
-/// `cLuxEnemyPathfinder::OnRenderSolid`: node graph, goal and path through the host's draw op
-/// (kinds 0/1 grey sphere/line, 2/3 magenta sphere/line).
-///
-/// # Safety
-/// `nav` is a live pointer from `ptr`.
-pub unsafe fn render_debug(nav: *mut Nav, h: &mut dyn Host, body_pos: Vector3f) {
-    // SAFETY: caller contract; the path copy ends the borrow before host calls.
-    let (nc, moving, goal, path) =
-        unsafe { ((*nav).nc, (*nav).moving, (*nav).goal, (*nav).path.clone()) };
-    if nc == 0 {
+pub unsafe fn render_debug(nav: *const Nav, h: &H, body_pos: Vector3f) {
+    let Some(graph) = graph(nav) else {
         return;
+    };
+    let sphere = |color, p, radius| draw(h, SPHERE, color, p, p, radius);
+    let line = |color, a, b| draw(h, LINE, color, a, b, 0.0);
+    for node in graph.nodes() {
+        let node = unsafe { &*node };
+        sphere(GREY, node.pos, 0.3);
+        node.linked()
+            .for_each(|to| line(GREY, node.pos, node_pos(to)));
     }
-    let n = query(h, OP_NC_NODE_COUNT, 0, nc).0;
-    for i in 0..n {
-        let node = get_ptr(&query(h, OP_NC_NODE_AT, i, nc).1, 0);
-        let pos = host_node_pos(h, node);
-        draw(h, 0, pos, pos, 0.3);
-        let edges = query(h, OP_NODE_EDGE_NUM, 0, node).0;
-        for j in 0..edges {
-            let to = get_ptr(&query(h, OP_NODE_EDGE_NODE, j, node).1, 0);
-            let to = host_node_pos(h, to);
-            draw(h, 1, pos, to, 0.0);
-        }
-    }
+    let (moving, goal, path) = unsafe { ((*nav).moving, (*nav).goal, (*nav).path.clone()) };
     if !moving {
         return;
     }
-    let at_center = query(h, OP_NC_AT_CENTER, 0, nc).0 != 0;
-    let lift = if at_center {
+    let lift = if graph.params.at_center {
         0.0
     } else {
-        query(h, OP_NC_COLLIDE_Y, 0, nc).1.f[0] / 2.0
+        graph.size.y / 2.0
     };
     let up = |p: Vector3f| v3(p.x, p.y + lift, p.z);
-    let goal = up(v3(goal[0], goal[1], goal[2]));
-    draw(h, 2, goal, goal, 0.2);
+    let goal = up(v_of(goal));
+    sphere(MAGENTA, goal, 0.2);
     let mut last = goal;
-    for n in path {
-        let p = up(host_node_pos(h, n));
-        draw(h, 2, p, p, 0.2);
-        draw(h, 3, last, p, 0.0);
+    for node in path {
+        let p = up(node_pos(node));
+        sphere(MAGENTA, p, 0.2);
+        line(MAGENTA, last, p);
         last = p;
     }
-    draw(h, 2, body_pos, body_pos, 0.2);
-    draw(h, 3, last, body_pos, 0.0);
+    sphere(MAGENTA, body_pos, 0.2);
+    line(MAGENTA, last, body_pos);
 }
 
 /// # Safety

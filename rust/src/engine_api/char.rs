@@ -25,6 +25,46 @@ impl Char {
         unsafe { (*self.s()).position }
     }
 
+    pub fn last_position(self) -> Vector3f {
+        unsafe { (*self.s()).last_position }
+    }
+
+    pub fn forward(self) -> Vector3f {
+        unsafe { (*self.s()).forward }
+    }
+
+    pub fn yaw(self) -> f32 {
+        unsafe { (*self.s()).yaw }
+    }
+
+    pub fn add_yaw(self, angle: f32) {
+        unsafe { (*self.s()).yaw += angle };
+    }
+
+    pub fn move_delay(self) -> f32 {
+        unsafe { (*self.s()).move_delay_count }
+    }
+
+    pub fn forward_speed(self) -> f32 {
+        let [forward, _] = unsafe { (*self.s()).move_speed };
+        forward
+    }
+
+    pub fn move_forward(self, mul: f32) {
+        let s = unsafe { &mut *self.s() };
+        if s.move_delay_count > 0.0 {
+            return;
+        }
+        s.current_move_acc[0] += mul;
+        s.moving[0] = true;
+    }
+
+    pub fn set_forward_acc(self, acc: f32, deacc: f32) {
+        let s = unsafe { &mut *self.s() };
+        s.move_acc[0] = acc;
+        s.move_deacc[0] = deacc;
+    }
+
     pub fn size(self) -> Vector3f {
         unsafe { (*self.s()).size }
     }

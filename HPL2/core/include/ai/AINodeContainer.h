@@ -146,6 +146,7 @@ namespace hpl {
 		const tString& GetName(){ return msName;}
 
 		const cVector3f& GetCollideSize(){ return mvSize;}
+		OhplAiGraph* GetGraph(){ return mpGraph;}
 		
 		/**
 		 * Reserves spaces for nodes.
