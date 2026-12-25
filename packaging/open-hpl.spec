@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.68
+Version:        1.4.69
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.69-1
+- EN2-d: iLuxEnemy CreateAttackShape..SaveToSaveData ported to rust/src/luxenemy (save.rs, life ops)
+- C++ bodies, header declarations and 22 C-ABI seams removed
+- tests added
+- a4b and round-trip enemy dumps identical to base
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.68-1
 - SetHealth, GiveDamage, Break and the break queue are in Rust
 - the queue is dropped with its map
