@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.72
+Version:        1.4.73
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.73-1
+- DoBreak ported to Rust (somaent/actions.rs) with entity, sound, particle and joint work through host
+- C++ body and declaration deleted
+- 306 added + 66 deleted lines. Quick gate and part of the differential corpus did not complete becaus
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.72-1
 - UpdateGui ported to Rust (somaent/actions.rs update_gui), called directly from map_loop.rs
 - UpdateGuiScreen stays C++ behind a host op
