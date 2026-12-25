@@ -2,91 +2,29 @@
 
 use super::config::Config;
 use super::searcher::Searcher;
+use crate::physics::cxx::{CxxStr, cxx, ptr_member};
 use crate::string;
 use crate::string_ffi::{Sink, emit, units};
 use std::ffi::c_void;
 
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_h2_fs_new() -> *mut Searcher {
-    Box::into_raw(Box::default())
+unsafe fn searcher<'a>(this: *const u8) -> &'a mut Searcher {
+    unsafe { ptr_member(this, 0) }
 }
 
-/// # Safety
-/// `fs` comes from `ohpl_h2_fs_new` and is not used afterwards.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_fs_free(fs: *mut Searcher) {
-    // SAFETY: caller contract.
-    drop(unsafe { Box::from_raw(fs) });
+#[unsafe(export_name = "_ZN3hpl13cFileSearcherC1Ev")]
+unsafe extern "C" fn searcher_new(this: *mut *mut Searcher) {
+    unsafe { this.write(Box::into_raw(Box::default())) };
 }
 
-/// # Safety
-/// `fs` live; `dir` valid for `dir_len` wide units; `mask` for `mask_len` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_fs_add_dir(
-    fs: *mut Searcher,
-    dir: *const u32,
-    dir_len: usize,
-    mask: *const u8,
-    mask_len: usize,
-    sub_dirs: bool,
-) {
-    // SAFETY: caller contract.
-    let (fs, dir, mask) = unsafe { (&mut *fs, units(dir, dir_len), units(mask, mask_len)) };
-    fs.add_directory(dir, mask, sub_dirs);
+#[unsafe(export_name = "_ZN3hpl13cFileSearcherD1Ev")]
+unsafe extern "C" fn searcher_free(this: *mut *mut Searcher) {
+    drop(unsafe { Box::from_raw(this.read()) });
 }
 
-/// # Safety
-/// `fs` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_fs_clear(fs: *mut Searcher) {
-    // SAFETY: caller contract.
-    unsafe { &mut *fs }.clear();
-}
-
-/// Path id, or -1 when unknown. `equal_count` (nullable) is written as the C++ does.
-///
-/// # Safety
-/// `fs` live; `name` valid for `n`; `equal_count` null or writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_fs_get(
-    fs: *const Searcher,
-    name: *const u8,
-    n: usize,
-    equal_count: *mut i32,
-) -> i64 {
-    // SAFETY: caller contract.
-    let (fs, name) = unsafe { (&*fs, units(name, n)) };
-    let Some((id, count)) = fs.get(name, !equal_count.is_null()) else {
-        if !equal_count.is_null() {
-            // SAFETY: caller contract.
-            unsafe { *equal_count = 0 };
-        }
-        return -1;
-    };
-    if let Some(c) = count
-        && !equal_count.is_null()
-    {
-        // SAFETY: caller contract.
-        unsafe { *equal_count = c };
-    }
-    i64::from(id)
-}
-
-/// Wide path of an id, valid until the next `add_dir` or `clear`.
-///
-/// # Safety
-/// `fs` live; `len` writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h2_fs_path(
-    fs: *const Searcher,
-    id: u32,
-    len: *mut usize,
-) -> *const u32 {
-    // SAFETY: caller contract.
-    let p = unsafe { &*fs }.path(id);
-    // SAFETY: caller contract.
-    unsafe { *len = p.len() };
-    p.as_ptr()
+cxx! { searcher;
+    "_ZN3hpl13cFileSearcher12AddDirectoryERKNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEEERKNS2_IcS3_IcESaIcEEEb" searcher_add_directory[this, s](dir: *const CxxStr, mask: *const CxxStr, sub_dirs: bool) => s.add_directory(CxxStr::wide(dir), CxxStr::bytes(mask), sub_dirs);
+    "_ZN3hpl13cFileSearcher16ClearDirectoriesEv" searcher_clear[this, s]() => s.clear();
+    "_ZN3hpl13cFileSearcher11GetFilePathERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPi" searcher_get[this, s](name: *const CxxStr, equal_count: *mut i32) -> *const CxxStr => s.file_path(CxxStr::bytes(name), equal_count.as_mut());
 }
 
 #[unsafe(no_mangle)]

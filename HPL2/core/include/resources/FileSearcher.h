@@ -20,12 +20,10 @@
 #ifndef HPL_FILESEARCHER_H
 #define HPL_FILESEARCHER_H
 
-#include <deque>
-#include <map>
 #include "resources/ResourcesTypes.h"
 #include "system/SystemTypes.h"
-#include "resources/RustResources.h"
-#include "resources/RustResourcesH2.h"
+
+struct OhplH2Searcher;
 
 namespace hpl {
 
@@ -62,9 +60,6 @@ namespace hpl {
 	
 	private:
 		OhplH2Searcher *mpRs;
-		std::deque<tWString> mvPaths;
-
-		tWString msNull;
 	};
 
 };

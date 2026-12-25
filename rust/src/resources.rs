@@ -39,7 +39,7 @@ struct SearchEntry {
 }
 
 /// `std::multimap<lowercase name, entry>`: equal keys keep insertion order, keys sort bytewise.
-/// Entry ids index the path strings kept by the C++ side.
+/// Entry ids index the path strings kept by `Searcher`.
 #[derive(Default)]
 pub struct FileSearcher {
     files: BTreeMap<Vec<u8>, Vec<SearchEntry>>,

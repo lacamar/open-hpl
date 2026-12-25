@@ -10,10 +10,14 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cwchar>
+#include <filesystem>
+#include <fstream>
 
 #include "math/MathTypes.h"
 #include "system/String.h"
 #include "resources/Resources.h"
+#include "resources/FileSearcher.h"
 #include "resources/ResourceBase.h"
 #include "resources/XmlDocument.h"
 #include "graphics/Color.h"
@@ -283,6 +287,61 @@ static void TestResourceBase()
 	SetLogMessageCallback(NULL);
 }
 
+static void TestFileSearcher()
+{
+	namespace fs = std::filesystem;
+	tString sTemplate = (fs::temp_directory_path() / "ohpl-searcher-XXXXXX").string();
+	CHECK(mkdtemp(sTemplate.data()) != NULL);
+	const fs::path root = fs::canonical(sTemplate);
+	const fs::path later = root / "later";
+	const fs::path data = root / "data";
+	for(const fs::path& file : {data / "Top.txt", data / "top.png", data / "one/dup.txt", data / "two/dup.txt", data / "two/\u00e6.txt", later / "late.txt"})
+	{
+		fs::create_directories(file.parent_path());
+		std::ofstream(file) << "x";
+	}
+
+	{
+		cFileSearcher searcher;
+		CHECK(searcher.GetFilePath("top.txt") == _W(""));
+
+		searcher.AddDirectory(data.wstring(), "*.txt", false);
+		CHECK(searcher.GetFilePath("dup.txt") == _W(""));
+		searcher.AddDirectory(data.wstring(), "*.txt", true);
+
+		const tWString& sTop = searcher.GetFilePath("TOP.txt");
+		const tWString* pTop = &sTop;
+		CHECK(sTop == (data / "Top.txt").wstring());
+		CHECK(std::wcslen(sTop.c_str()) == sTop.size());
+		CHECK(searcher.GetFilePath("top.png") == _W(""));
+		CHECK(searcher.GetFilePath(cString::To8Char(_W("\u00e6.txt"))) == (data / "two/\u00e6.txt").wstring());
+
+		int lEqual = -99;
+		CHECK(searcher.GetFilePath("top.txt", &lEqual) == sTop);
+		CHECK(lEqual == -99);
+		CHECK(searcher.GetFilePath("one/dup.txt", &lEqual) == (data / "one/dup.txt").wstring());
+		CHECK(lEqual == 1);
+		CHECK(searcher.GetFilePath("data\\two/dup.txt", &lEqual) == (data / "two/dup.txt").wstring());
+		CHECK(lEqual == 2);
+		CHECK(searcher.GetFilePath("missing.txt", &lEqual) == _W(""));
+		CHECK(lEqual == 0);
+
+		for(int i = 0; i < 100; ++i) std::ofstream(later / ("fill" + std::to_string(i) + ".txt")) << "x";
+		searcher.AddDirectory(later.wstring(), "*.txt", true);
+		CHECK(searcher.GetFilePath("late.txt") == (later / "late.txt").wstring());
+		CHECK(&searcher.GetFilePath("top.txt") == pTop);
+		CHECK(sTop == (data / "Top.txt").wstring());
+
+		const tWString sCopy = sTop;
+		searcher.ClearDirectories();
+		CHECK(searcher.GetFilePath("top.txt") == _W(""));
+		CHECK(sCopy == (data / "Top.txt").wstring());
+		searcher.AddDirectory(later.wstring(), "*.txt", false);
+		CHECK(searcher.GetFilePath("late.txt") == (later / "late.txt").wstring());
+	}
+	fs::remove_all(root);
+}
+
 int hplMain(const tString&)
 {
 	TestFileExtensions();
@@ -294,6 +353,7 @@ int hplMain(const tString&)
 	TestMatchesWildcard();
 	TestResourceVars();
 	TestResourceBase();
+	TestFileSearcher();
 
 	if (gFailures > 0)
 	{
