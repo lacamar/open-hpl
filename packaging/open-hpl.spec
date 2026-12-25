@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.67
+Version:        1.4.68
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.68-1
+- SetHealth, GiveDamage, Break and the break queue are in Rust
+- the queue is dropped with its map
+- OnBodyCollide calls Break through a host function pointer
+- C++ bodies, header declarations and both ohpl_gs1 seams are deleted. 287 changed lines. Quick gate r
+
 * Wed Dec 23 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.67-1
 - Effect colour and liquid fades run in Rust: natives registered from natives.rs, map_loop.rs calls up
 - s9 only compared through the s5 map lines
