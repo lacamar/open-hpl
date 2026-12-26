@@ -11,4 +11,4 @@ mkdir -p "$SOURCE_DIR" "$HOME/.local/rpm/specs"
 ln -sf "$PWD/$SPEC" "$HOME/.local/rpm/specs/$NAME.spec"
 git archive --prefix="$NAME-$VERSION/" -o "$SOURCE_DIR/$NAME-$VERSION.tar.gz" HEAD
 
-mx-rpm --no-git-commit "$@" "$NAME"
+factory rpm -P 1 --no-git-commit "$@" "$NAME"

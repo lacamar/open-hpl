@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# mx-rpm invokes: bash <this> <spec_path> <source_out_dir>
 set -euo pipefail
 spec="$1"; out="$2"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
