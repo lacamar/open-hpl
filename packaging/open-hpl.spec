@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.74
+Version:        1.4.75
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.75-1
+- cFileSearcher ctor, dtor, AddDirectory, ClearDirectories and GetFilePath exported from Rust
+- FileSearcher.cpp and the ohpl_h2_fs_* seams removed
+- returned path references stay valid until ClearDirectories
+- CStringTests covers lookup, equal count, reference stability and clear
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.74-1
 - iLuxEnemy::Ga3Call..Ga3SoundName and their state are ported to rust/src/luxenemy (engine.rs, life.rs
 - rerun gate.sh --quick before merge
