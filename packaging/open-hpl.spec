@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.76
+Version:        1.4.77
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.77-1
+- SOE-c9: gui screen draw pass (view check, far-screen cache, draw order) ported to gui_screen.rs
+- GuiCacheFrozen and the OnPostSolidDraw body deleted
+- GetTarget and SetScreenMaterial stay behind the temporary host op screen_target for c10
+
 * Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.76-1
 - CollidesWithPlayer, CheckCharacterCollision and CheckEntityCollision ported to Rust (somaent) behind
 - C++ bodies and header declaration deleted, 3 unit tests, 192 changed lines, cpp-moved 0%%. Quick gate
