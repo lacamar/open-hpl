@@ -7,7 +7,7 @@
 #include <cstdint>
 #include "RustSomaEntity.h"
 
-namespace hpl { class cSubMeshEntity; }
+#include "hpl.h"
 
 // Layout of hpl::cID (script tID); the map's UID="a b c" attribute
 struct cSomaID
@@ -197,6 +197,13 @@ struct OhplSeHost
 	const void *(*roster)(size_t map);
 	bool (*entities_collide)(void *, void *);
 	bool (*box_collides)(void *, const cVector3f *min, const cVector3f *max);
+	void *(*screen_target)(void *, int w, int h);
+	hpl::OhplBv *(*screen_bounds)(void *);
+	hpl::iFrameBuffer *(*frame_buffer)(hpl::cRendererCallbackFunctions *);
+	void (*bind)(hpl::cRendererCallbackFunctions *, hpl::iFrameBuffer *, bool use_pos_and_size, const cColor *clear_color);
+	void (*render_set)(hpl::cRendererCallbackFunctions *, hpl::cGuiSet *);
+	void (*mipmaps)(hpl::iTexture *);
+	void (*reset_projection)(hpl::cRendererCallbackFunctions *);
 };
 
 extern "C"
@@ -205,6 +212,7 @@ extern "C"
 	void ohpl_se_register_entity(void *engine, const char *type, size_t core_offset, const OhplSeHost *);
 	void ohpl_se_register_props(void *engine, size_t core_offset, const OhplSeHost *);
 	bool ohpl_se_can_interact(void *ent, int type, void *body);
+	void ohpl_se_draw_screens(const void *ents, size_t, const hpl::cCamera *, const hpl::cFrustum *, void *functions, hpl::OhplRenderState *, const hpl::OhplRfBackend *);
 	OhplSeCore *ohpl_se_core_new();
 	void ohpl_se_core_free(OhplSeCore *);
 	struct OhplSeNames;

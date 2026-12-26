@@ -568,6 +568,8 @@ namespace hpl {
 		void DrawWireFrame(iVertexBuffer *apVtxBuffer, const cColor &aColor){ mpRenderer->DrawWireFrame(apVtxBuffer, aColor);}
 
 		iLowLevelGraphics *GetLowLevelGfx(){ return mpRenderer->mpLowLevelGraphics;}
+		OhplRenderState *GetState(){ return mpRenderer;}
+		const OhplRfBackend *GetBackend(){ return &mpRenderer->mBackend;}
 
 	private:
 		iRenderer *mpRenderer;

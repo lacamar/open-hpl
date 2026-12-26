@@ -196,6 +196,7 @@ rf! {
     };
     fn ohpl_rf_set_vertex_buffer(vb: usize) => |s, g| s.set_vertex_buffer(&mut g, vb);
     fn ohpl_rf_set_matrix(matrix: usize) => |s, g| s.set_matrix(&mut g, matrix);
+    fn ohpl_rf_resend() => |s, g| s.resend(&mut g);
     fn ohpl_rf_set_invert_cull_mode(on: bool) => |s, g| s.set_invert_cull(&mut g, on);
     fn ohpl_rf_set_frame_buffer(fb: usize, use_pos_size: bool, use_global_scissor: bool, target_pos: Vector2l) => |s, g| {
         s.set_frame_buffer(&mut g, fb, use_pos_size, use_global_scissor, target_pos)

@@ -541,6 +541,13 @@ static const OhplSeHost gSeHost = {
 	+[](size_t m) { return (const void *)((cSomaLuxMap *)m)->GetRoster(); },
 	+[](void *a, void *b) { return SomaEntitiesCollide((cSomaLuxEntity *)a, (cSomaLuxEntity *)b); },
 	+[](void *c, const cVector3f *a, const cVector3f *b) { return SomaEntityCollidesAABB((cSomaLuxEntity *)c, *a, *b); },
+	+[](void *c, int w, int h) { return (void *)&cSomaGuiScreenRenderer::Get()->GetTarget((cSomaLuxEntity *)c, cVector2l(w, h)); },
+	+[](void *c) { return ((cSomaLuxEntity *)c)->mpGuiSubMesh->GetBoundingVolume()->Rs(); },
+	+[](cRendererCallbackFunctions *f) { return f->GetLowLevelGfx()->GetCurrentFrameBuffer(); },
+	+[](cRendererCallbackFunctions *f, iFrameBuffer *b, bool p, const cColor *c) { f->SetFrameBuffer(b, p); f->GetLowLevelGfx()->SetClearColor(*c); },
+	+[](cRendererCallbackFunctions *f, cGuiSet *s) { f->GetLowLevelGfx()->SetCullActive(false); s->Render(f->GetFrustum()); },
+	+[](iTexture *t) { t->AutoGenerateMipmaps(); },
+	+[](cRendererCallbackFunctions *f) { f->SetFlatProjection(); f->SetNormalFrustumProjection(); },
 };
 
 void cSomaLuxEntity::UpdateStaticMoveSound()
@@ -891,114 +898,14 @@ cSomaGuiScreenRenderer::cTarget &cSomaGuiScreenRenderer::GetTarget(cSomaLuxEntit
 	return t;
 }
 
-// iRenderer::SetupSpatialGuiGeneration: a far screen keeps its cache tile
-static bool GuiCacheFrozen(cBoundingVolume *apBV, float afCacheAt, cCamera *apCam)
-{
-	cVector3f vMin = apBV->GetMin(), vMax = apBV->GetMax(), vCam = apCam->GetPosition(), vExt = vMax - vMin, vD;
-	for (int i = 0; i < 3; ++i)
-		vD.v[i] = vCam.v[i] - cMath::Clamp(vCam.v[i], vMin.v[i], vMax.v[i]);
-	float fSize = tanf(apCam->GetFOV() * 0.5f) * (vExt.x + vExt.y + vExt.z - std::min({vExt.x, vExt.y, vExt.z})) * 0.5f;
-	return afCacheAt > 0 && vD.SqrLength() * afCacheAt * afCacheAt > fSize * fSize;
-}
-
 void cSomaGuiScreenRenderer::OnPostSolidDraw(cRendererCallbackFunctions *apFunctions)
 {
 	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
 	if (pMap == NULL)
 		return;
 	cFrustum *pFrustum = apFunctions->GetFrustum();
-	// Reflection passes share callbacks
-	if (mpViewport == NULL || mpViewport->GetCamera() == NULL || pFrustum != mpViewport->GetCamera()->GetFrustum())
-		return;
-	iLowLevelGraphics *pLowLevel = gpSomaBase->mpEngine->GetGraphics()->GetLowLevel();
-	std::vector<std::pair<cSomaLuxEntity *, cTarget *>> vScreens;
-	for (cSomaLuxEntity *p : pMap->GetEntities())
-	{
-		if (p->mpGuiSubMesh == NULL || p->mpImGui == NULL || p->mpCore->mbActive == false)
-			continue;
-		cGuiSet *pSet = p->mpImGui->GetSet();
-		cBoundingVolume bv;
-		bv.SetPosition(pSet->Get3DTransform().GetTranslation());
-		bv.SetSize((pSet->Get3DSize().Length() + 0.1f) * 2);
-		if (pFrustum->CollideBoundingVolume(&bv) == eCollision_Outside)
-			continue;
-		cVector2f vVirtual = pSet->GetVirtualSize();
-		cTarget &t = GetTarget(p, cVector2l((int)vVirtual.x, (int)vVirtual.y));
-		if (t.mlGuiCalls == p->mpCore->mlGuiCalls && t.mbGuiActive == p->mpCore->mbGuiActive)
-			continue;
-		if (t.mbGuiActive == p->mpCore->mbGuiActive && t.mlGuiCalls != -1 && p->mpCore->mbGuiCacheForced == false &&
-			GuiCacheFrozen(p->mpGuiSubMesh->GetBoundingVolume(), p->mpCore->mfGuiCacheAtScreenSize, mpViewport->GetCamera()))
-			continue;
-		p->mpCore->mbGuiCacheForced = false;
-		t.mlGuiCalls = p->mpCore->mlGuiCalls;
-		t.mbGuiActive = p->mpCore->mbGuiActive;
-		vScreens.push_back(std::make_pair(p, &t));
-	}
-	if (vScreens.empty())
-		return;
-
-	// official gui: base shaders, sRGB target without encode (ForceLinearSpace)
-	static iGpuProgram *vPrograms[2] = {};
-	if (static bool bTried = false; bTried == false)
-	{
-		bTried = true;
-		cGraphics *pGraphics = gpSomaBase->mpEngine->GetGraphics();
-		cParserVarContainer vars;
-		vars.Add("UseUv");
-		vars.Add("UseColor");
-		vPrograms[1] = pGraphics->CreateGpuProgramFromShaders("SomaGuiFlat", "gui_vtx.glsl", "gui_frag.glsl", &vars);
-		vars.Add("UseDiffuse");
-		vPrograms[0] = pGraphics->CreateGpuProgramFromShaders("SomaGuiDiffuse", "gui_vtx.glsl", "gui_frag.glsl", &vars);
-	}
-	iFrameBuffer *pPrevBuffer = pLowLevel->GetCurrentFrameBuffer();
-	apFunctions->SetProgram(NULL);
-	apFunctions->SetTextureRange(NULL, 0);
-	apFunctions->SetVertexBuffer(NULL);
-	for (auto &it : vScreens)
-	{
-		cSomaLuxEntity *p = it.first;
-		cGuiSet *pSet = p->mpImGui->GetSet();
-		apFunctions->SetFrameBuffer(it.second->mpBuffer, false);
-		pLowLevel->SetClearColor(p->mpCore->mbGuiActive ? p->mpImGui->GetScreenClear(false) : p->mpImGui->GetScreenClear(true));
-		pLowLevel->ClearFrameBuffer(eClearFrameBufferFlag_Color);
-		if (p->mpCore->mbGuiActive == false)
-			continue;
-		pSet->SetIs3D(false);
-		pSet->SetFlipScreenY(true);
-		pSet->ClearRenderObjects();
-		p->mpImGui->DrawAll();
-		pLowLevel->SetCullActive(false);
-		pSet->SetPrograms(vPrograms[0], vPrograms[1]);
-		pSet->Render(pFrustum);
-		pSet->SetPrograms(NULL, NULL);
-		pSet->SetFlipScreenY(false);
-		pSet->SetIs3D(true);
-		++p->mpCore->mlGuiDraws;
-	}
-	apFunctions->SetFrameBuffer(pPrevBuffer, true);
-	pLowLevel->SetClearColor(cColor(0, 0));
-	for (auto &it : vScreens)
-		it.second->mpTexture->AutoGenerateMipmaps();
-
-	// The gui set changed GL state behind the renderer's cache
-	apFunctions->SetDepthTest(false);
-	apFunctions->SetDepthTest(true);
-	apFunctions->SetDepthWrite(false);
-	apFunctions->SetDepthWrite(true);
-	apFunctions->SetBlendMode(eMaterialBlendMode_Add);
-	apFunctions->SetBlendMode(eMaterialBlendMode_None);
-	apFunctions->SetAlphaMode(eMaterialAlphaMode_Trans);
-	apFunctions->SetAlphaMode(eMaterialAlphaMode_Solid);
-	apFunctions->SetChannelMode(eMaterialChannelMode_None);
-	apFunctions->SetChannelMode(eMaterialChannelMode_RGBA);
-	apFunctions->SetCullActive(false);
-	apFunctions->SetCullActive(true);
-	apFunctions->SetTexture(0, NULL);
-	static cMatrixf mtxDummy = cMatrixf::Identity;
-	apFunctions->SetMatrix(&mtxDummy);
-	apFunctions->SetMatrix(NULL);
-	apFunctions->SetFlatProjection();
-	apFunctions->SetNormalFrustumProjection();
+	cSomaEntSpan vEnts = pMap->GetEntities();
+	ohpl_se_draw_screens(vEnts.mp, vEnts.mn, mpViewport ? mpViewport->GetCamera() : NULL, pFrustum, apFunctions, apFunctions->GetState(), apFunctions->GetBackend());
 }
 
 void cSomaLuxEntity::AddBodyCallback()

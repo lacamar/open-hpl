@@ -11,6 +11,7 @@ pub mod ent_core;
 pub(crate) mod fake;
 mod ffi;
 pub mod geom;
+mod gui_screen;
 pub mod logic;
 pub mod motion;
 pub mod names;

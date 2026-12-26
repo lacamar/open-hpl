@@ -39,10 +39,11 @@ public:
 		int mlGuiCalls = -1;
 		bool mbGuiActive = false;
 	};
+	static_assert(sizeof(cTarget) == 32, "gui_screen.rs Target layout");
 
-private:
 	cTarget &GetTarget(cSomaLuxEntity *apEnt, const cVector2l &avSize);
 
+private:
 	cViewport *mpViewport = NULL;
 	std::map<cSomaLuxEntity *, cTarget> mmapTargets;
 };

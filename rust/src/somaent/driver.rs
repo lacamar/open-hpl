@@ -1,5 +1,6 @@
 use super::effects::{self, LIQUID_MOVED, LIQUID_SNAP};
 use super::ent_core::Core;
+use super::gui_screen::Target;
 use super::logic::{self, STOP_CLEAR_CURRENT, STOP_FADE, STOP_OFF};
 use super::names::Names;
 use crate::somalux::roster::Roster;
@@ -131,6 +132,13 @@ pub struct Host {
     pub roster: unsafe extern "C" fn(usize) -> *const Roster,
     pub entities_collide: unsafe extern "C" fn(*mut c_void, *mut c_void) -> bool,
     pub box_collides: unsafe extern "C" fn(*mut c_void, *const Vector3f, *const Vector3f) -> bool,
+    pub screen_target: unsafe extern "C" fn(*mut c_void, i32, i32) -> *mut Target,
+    pub(crate) screen_bounds: unsafe extern "C" fn(*mut c_void) -> *mut crate::math::bv::Bv,
+    pub frame_buffer: unsafe extern "C" fn(*mut c_void) -> usize,
+    pub bind: unsafe extern "C" fn(*mut c_void, usize, bool, *const f32),
+    pub render_set: unsafe extern "C" fn(*mut c_void, *mut crate::gui::g1_set::Pub),
+    pub mipmaps: unsafe extern "C" fn(*mut c_void),
+    pub reset_projection: unsafe extern "C" fn(*mut c_void),
 }
 
 pub(super) struct Ent<'a> {
@@ -334,6 +342,7 @@ pub unsafe extern "C" fn ohpl_se_update_move(
 pub(crate) mod tests {
     use super::*;
     use crate::math::IDENTITY;
+    use crate::somaent::fake::{bind, render_set, screen_bounds, screen_target};
     use crate::somaent::fake::{
         bodies, box_collides, break_callback, break_joints, call_entity, call_map, create_entity,
         destroy_entity, entities_collide, gui, map_or_current, names, play_particles, play_sound,
@@ -434,6 +443,13 @@ pub(crate) mod tests {
         roster,
         entities_collide,
         box_collides,
+        screen_target,
+        screen_bounds,
+        frame_buffer: break_callback,
+        bind,
+        render_set,
+        mipmaps: nop,
+        reset_projection: nop,
     };
 
     pub fn take() -> Vec<String> {

@@ -36,6 +36,8 @@ pub struct FakeEnt {
     pub has_sub_mesh: bool,
     pub sub_mesh_rendered: bool,
     pub collides: bool,
+    pub bounds: crate::math::bv::Bv,
+    pub target: super::gui_screen::Target,
 }
 
 impl FakeEnt {
@@ -115,6 +117,24 @@ pub unsafe extern "C" fn gui(e: P, g: *mut Gui) {
             sub_mesh_rendered: e.sub_mesh_rendered,
         };
     }
+}
+
+pub unsafe extern "C" fn screen_target(e: P, _: i32, _: i32) -> *mut super::gui_screen::Target {
+    unsafe { &raw mut (*e.cast::<FakeEnt>()).target }
+}
+
+pub unsafe extern "C" fn screen_bounds(e: P) -> *mut crate::math::bv::Bv {
+    unsafe { &raw mut (*e.cast::<FakeEnt>()).bounds }
+}
+
+pub unsafe extern "C" fn bind(_: P, fb: usize, use_pos_and_size: bool, clear: *const f32) {
+    let red = unsafe { *clear };
+    log(format!("bind {fb} {use_pos_and_size} {red}"));
+}
+
+pub unsafe extern "C" fn render_set(_: P, set: *mut crate::gui::g1_set::Pub) {
+    let flags = unsafe { ((*set).is_3d, (*set).flip_y) };
+    log(format!("render {flags:?}"));
 }
 
 pub unsafe extern "C" fn map_or_current(e: P) -> usize {

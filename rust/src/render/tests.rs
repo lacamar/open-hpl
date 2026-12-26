@@ -121,6 +121,15 @@ fn setters_skip_redundant_calls() {
 }
 
 #[test]
+fn resend_sends_the_default_state_even_when_the_cache_already_holds_it() {
+    let (mut s, mut g) = (fresh(), Rec::default());
+    s.resend(&mut g);
+    let sent = g.calls.split_off(g.calls.len() - 6).concat();
+    assert!(sent.starts_with("depth_test(true)depth_write(true)blend(false)alpha_test(false)"));
+    assert!(sent.ends_with("color_write(true,true,true,true)cull_active(true)"));
+}
+
+#[test]
 fn blend_and_alpha_follow_the_modes() {
     let (mut s, mut g) = (fresh(), Rec::default());
     assert!(s.set_blend_mode(&mut g, 4));

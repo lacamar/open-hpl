@@ -27,7 +27,7 @@ mod s8_trace;
 mod ffi_s8b;
 pub mod s8b_tone;
 
-mod ffi_s8c;
+pub(crate) mod ffi_s8c;
 pub(crate) mod ffi_s8d;
 pub mod s8c_pfx;
 pub mod s8d;

@@ -237,7 +237,7 @@ impl Gx<'_> {
         io.f[0]
     }
 
-    fn program_from_shaders(&self, name: &str, vtx: &str, frag: &str, vars: &[&str]) -> Ptr {
+    pub fn program_from_shaders(&self, name: &str, vtx: &str, frag: &str, vars: &[&str]) -> Ptr {
         let mut s = format!("{name}\n{vtx}\n{frag}");
         for v in vars {
             s.push('\n');

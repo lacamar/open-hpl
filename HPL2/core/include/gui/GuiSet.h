@@ -454,10 +454,6 @@ namespace hpl {
 		void SetCullBackface(bool abX){ P().cullBackface = abX;}
 		bool GetCullBackface(){ return P().cullBackface;}
 
-		void SetFlipScreenY(bool abX){ P().flipY = abX;}
-
-		void SetPrograms(iGpuProgram *apTextured, iGpuProgram *apFlat){ P().programs[0] = (uintptr_t)apTextured; P().programs[1] = (uintptr_t)apFlat;}
-
 		void Set3DTransform(const cMatrixf& a_mtxTransform){ ohpl_g1_set_set_3d_transform(this, (const float*)&a_mtxTransform); }
 		const cMatrixf& Get3DTransform(){ return *(const cMatrixf*)P().mtx3D;}
 

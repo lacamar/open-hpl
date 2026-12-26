@@ -42,7 +42,6 @@ public:
 
 	void Begin(float afTimeStep) { ohpl_s8d_begin(Raw(), afTimeStep); }
 	void End() { ohpl_s8d_end(Raw()); }
-	void DrawAll() { ohpl_s8d_draw_all(Raw()); }
 	tString DebugOps(size_t alMax)
 	{
 		tString s;
@@ -63,7 +62,6 @@ public:
 		memcpy(ohpl_s8d_screen_clear(Raw(), false), aClear.v, 16);
 		memcpy(ohpl_s8d_screen_clear(Raw(), true), aOffline.v, 16);
 	}
-	cColor GetScreenClear(bool abOffline) { float *p = ohpl_s8d_screen_clear(Raw(), abOffline); return cColor(p[0], p[1], p[2], p[3]); }
 	bool GetShowMouse() { return ohpl_s8d_show_mouse(Raw()); }
 	void SetShowMouse(bool abX) { ohpl_s8d_set_show_mouse(Raw(), abX); }
 

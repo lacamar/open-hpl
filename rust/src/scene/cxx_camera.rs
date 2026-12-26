@@ -143,7 +143,7 @@ scx! { cam;
 ///
 /// # Safety
 /// `this` is a live `cCamera`.
-pub(super) unsafe fn camera_frustum(this: *const u8) -> *mut u8 {
+pub(crate) unsafe fn camera_frustum(this: *const u8) -> *mut u8 {
     // SAFETY: caller contract.
     unsafe { frustum(&mut cam(this)) }
 }

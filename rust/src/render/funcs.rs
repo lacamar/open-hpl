@@ -4,6 +4,7 @@
 use crate::types::{Vector2f, Vector2l};
 
 pub const TEXTURE_UNITS: usize = 16;
+pub const CLEAR_COLOR: u32 = 1;
 
 const CULL_CLOCKWISE: u32 = 0;
 const CULL_COUNTER_CLOCKWISE: u32 = 1;
@@ -13,6 +14,7 @@ const CHANNEL_RGB: u32 = 1;
 const CHANNEL_A: u32 = 2;
 const CHANNEL_NONE: u32 = 3;
 const ALPHA_SOLID: u32 = 0;
+const ALPHA_TRANS: u32 = 1;
 const ALPHA_LAST: u32 = 2;
 const BLEND_NONE: u32 = 0;
 const BLEND_ADD: u32 = 1;
@@ -601,6 +603,17 @@ impl State {
         }
         gpu.set_model_matrix(matrix);
         self.matrix = matrix;
+    }
+
+    pub fn resend(&mut self, gpu: &mut impl Gpu) {
+        for on in [false, true] {
+            self.set_depth_test(gpu, on);
+            self.set_depth_write(gpu, on);
+            self.set_blend_mode(gpu, if on { BLEND_NONE } else { BLEND_ADD });
+            self.set_alpha_mode(gpu, if on { ALPHA_SOLID } else { ALPHA_TRANS });
+            self.set_channel_mode(gpu, if on { CHANNEL_RGBA } else { CHANNEL_NONE });
+            self.set_cull_active(gpu, on);
+        }
     }
 
     pub fn set_invert_cull(&mut self, gpu: &mut impl Gpu, on: bool) {
