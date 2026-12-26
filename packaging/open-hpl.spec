@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.75
+Version:        1.4.76
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.76-1
+- CollidesWithPlayer, CheckCharacterCollision and CheckEntityCollision ported to Rust (somaent) behind
+- C++ bodies and header declaration deleted, 3 unit tests, 192 changed lines, cpp-moved 0%%. Quick gate
+- the round trip timed out inside the gate and passed on a separate rerun
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.75-1
 - cFileSearcher ctor, dtor, AddDirectory, ClearDirectories and GetFilePath exported from Rust
 - FileSearcher.cpp and the ohpl_h2_fs_* seams removed
