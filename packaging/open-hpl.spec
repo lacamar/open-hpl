@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.73
+Version:        1.4.74
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,10 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.74-1
+- iLuxEnemy::Ga3Call..Ga3SoundName and their state are ported to rust/src/luxenemy (engine.rs, life.rs
+- rerun gate.sh --quick before merge
+
 * Fri Dec 25 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.73-1
 - DoBreak ported to Rust (somaent/actions.rs) with entity, sound, particle and joint work through host
 - C++ body and declaration deleted
