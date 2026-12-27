@@ -2,6 +2,7 @@
 //! (bodies, meshes, physics, scripts, nodes) are reached through the host ops in `io`.
 
 mod api;
+pub(crate) use api::debug;
 mod comps;
 mod core;
 mod dump;

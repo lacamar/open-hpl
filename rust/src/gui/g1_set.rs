@@ -1612,6 +1612,13 @@ pub(crate) fn set_info(s: *mut Set) -> ([f32; 2], [f32; 2], bool) {
     ([r[0], r[1]], [r[2], r[3]], with(s, |s| s.p.is_3d))
 }
 
+pub(crate) fn placement_3d(s: *mut Set) -> ([f32; 3], [f32; 16]) {
+    with(s, |s| {
+        let v = s.p.size_3d;
+        ([v.x, v.y, v.z], s.p.mtx_3d)
+    })
+}
+
 pub(crate) fn draw_mouse(s: *mut Set) -> bool {
     with_or(s, false, |s| s.p.draw_mouse)
 }

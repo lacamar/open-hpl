@@ -32,7 +32,7 @@ pub(crate) mod ffi_s8d;
 pub mod s8c_pfx;
 pub mod s8d;
 mod s8d_defaults;
-mod s8d_hud;
+pub(crate) mod s8d_hud;
 mod s8d_layout;
 mod s8d_natives;
 mod s8d_sd;

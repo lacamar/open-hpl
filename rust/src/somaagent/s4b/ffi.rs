@@ -155,15 +155,6 @@ pub unsafe extern "C" fn ohpl_s4b_broadcast_sound(pos: *const f32, radius: f32, 
     api::broadcast_sound(vec3(pos), radius, prio);
 }
 
-/// # Safety
-/// `sink` accepts `ctx`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s4b_debug(ent: usize, ctx: *mut c_void, sink: Sink) {
-    let b = api::debug(ent);
-    // SAFETY: sink contract.
-    unsafe { sink(ctx, b.as_ptr(), b.len()) };
-}
-
 /// Every active edge-glow component that passes the alpha and light-limit tests.
 ///
 /// # Safety

@@ -93,12 +93,7 @@ extern "C"
 	void ohpl_s8d_begin(OhplS8dIm *, float dt);
 	void ohpl_s8d_end(OhplS8dIm *);
 	void ohpl_s8d_draw_all(OhplS8dIm *);
-	size_t ohpl_s8d_drawn(OhplS8dIm *);
-	void ohpl_s8d_debug_ops(OhplS8dIm *, size_t max, OhplS8dBytes, void *);
 	void ohpl_s8d_send_mouse(OhplS8dIm *, int x, int y, int rx, int ry);
-	void ohpl_s8d_send_mouse_virtual(OhplS8dIm *, const float *pos, const float *rel);
-	float *ohpl_s8d_mouse_pos(OhplS8dIm *);
-	float *ohpl_s8d_cursor_3d(OhplS8dIm *);
 	float *ohpl_s8d_screen_clear(OhplS8dIm *, bool offline);
 	bool ohpl_s8d_show_mouse(OhplS8dIm *);
 	void ohpl_s8d_set_show_mouse(OhplS8dIm *, bool);

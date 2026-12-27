@@ -56,122 +56,7 @@
 cSomaBase *gpSomaBase = NULL;
 static tString gsLoadReport;
 
-static void cSomaBase_HeadlessCmd_LuxEntity(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaLuxEntity *pEnt = cSomaLuxMap::GetCurrent() ? cSomaLuxMap::GetCurrent()->GetEntity(aReq.GetString("name", "")) : NULL;
-	if (pEnt == NULL)
-	{
-		aResp.SetError("no such entity");
-		return;
-	}
-	aResp.Set("name", pEnt->GetName());
-	aResp.Set("type", pEnt->mpCore->meType);
-	aResp.Set("class", pEnt->GetClassName());
-	aResp.Set("script", pEnt->GetScript() ? tString(pEnt->GetScript()->GetObjectType()->GetName()) : tString(""));
-	aResp.Set("file", pEnt->GetFileName());
-	aResp.Set("health", pEnt->mpCore->mfHealth);
-	aResp.Set("active", pEnt->mpCore->mbActive);
-	aResp.Set("interaction_disabled", pEnt->mpCore->mbInteractionDisabled);
-	aResp.Set("interact_callback", pEnt->GetInteractCallback());
-	tString sCallbacks;
-	for (auto &c : pEnt->mvCollideCallbacks)
-		sCallbacks += c.msChild + ":" + c.msFunc + " ";
-	aResp.Set("collide_callbacks", sCallbacks);
-	cVector3f v = pEnt->GetPosition();
-	aResp.Set("x", v.x);
-	aResp.Set("y", v.y);
-	aResp.Set("z", v.z);
-	aResp.Set("agent", SomaAgentDebug(pEnt));
-	aResp.Set("size", cString::ToString(pEnt->mpCore->mvSize.x) + " " + cString::ToString(pEnt->mpCore->mvSize.y) + " " + cString::ToString(pEnt->mpCore->mvSize.z));
-	if (pEnt->mpImGui)
-	{
-		aResp.Set("gui_active", pEnt->mpCore->mbGuiActive);
-		aResp.Set("gui_func", pEnt->GetOnGuiFunc());
-		aResp.Set("gui_screen", pEnt->mpGuiSubMesh != NULL);
-		aResp.Set("gui_calls", pEnt->mpCore->mlGuiCalls);
-		aResp.Set("gui_draws", pEnt->mpCore->mlGuiDraws);
-		aResp.Set("gui_cache_at", pEnt->mpCore->mfGuiCacheAtScreenSize);
-		if (pEnt->mpGuiSubMesh)
-			aResp.Set("gui_bv", pEnt->mpGuiSubMesh->GetBoundingVolume()->GetMin().ToString() + " " + pEnt->mpGuiSubMesh->GetBoundingVolume()->GetMax().ToString());
-		aResp.Set("gui_ops", pEnt->mpImGui->DebugOps(12));
-		cGuiSet *pSet = pEnt->mpImGui->GetSet();
-		aResp.Set("gui_mtx", pSet->Get3DTransform().ToString());
-		aResp.Set("gui_size", pSet->Get3DSize().ToString());
-		aResp.Set("gui_virtual", pSet->GetVirtualSize().ToString());
-		if (pEnt->mpGuiSubMesh)
-		{
-			aResp.Set("gui_color_mul", pEnt->mpGuiSubMesh->GetColorMul().ToString());
-			aResp.Set("gui_material", pEnt->mpGuiSubMesh->GetMaterial() ? pEnt->mpGuiSubMesh->GetMaterial()->GetName() : tString("-"));
-		}
-	}
-}
-
 extern std::string gsSomaExecOutput;
-
-static void cSomaBase_HeadlessCmd_ImGuiStats(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaImGui *pHud = SomaHudImGui();
-	aResp.Set("hud_ops", pHud->GetDrawnOpNum());
-	aResp.Set("hud_virtual_w", pHud->GetSet()->GetVirtualSize().x);
-	aResp.Set("hud_virtual_h", pHud->GetSet()->GetVirtualSize().y);
-	cSomaImGui *pFocus = cSomaImGui::GetInputFocus();
-	aResp.Set("focus", pFocus ? pFocus->GetName() : tString(""));
-	if (pFocus)
-	{
-		cVector2f vMouse = pFocus->GetMousePosition();
-		aResp.Set("mouse_x", vMouse.x);
-		aResp.Set("mouse_y", vMouse.y);
-		aResp.Set("virtual_w", pFocus->GetSet()->GetVirtualSize().x);
-		aResp.Set("virtual_h", pFocus->GetSet()->GetVirtualSize().y);
-	}
-}
-
-static cSomaImGui *HeadlessImGui(const cHeadlessRequest &aReq)
-{
-	tString sName = aReq.GetString("name", "");
-	if (sName.empty())
-		return cSomaImGui::GetInputFocus();
-	if (sName == "hud")
-		return SomaHudImGui();
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	cSomaLuxEntity *pEnt = pMap ? pMap->GetEntity(sName) : NULL;
-	return pEnt ? pEnt->mpImGui : NULL;
-}
-
-static void cSomaBase_HeadlessCmd_ImGuiOps(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaImGui *pGui = HeadlessImGui(aReq);
-	if (pGui == NULL)
-	{
-		aResp.SetError("no imgui");
-		return;
-	}
-	aResp.Set("ops", pGui->DebugOps(aReq.GetInt("n", 400)));
-}
-
-static void cSomaBase_HeadlessCmd_ImGuiCursor(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
-{
-	cSomaImGui *pGui = HeadlessImGui(aReq);
-	if (pGui == NULL)
-	{
-		aResp.SetError("no imgui");
-		return;
-	}
-	cVector2f vPos(aReq.GetFloat("x", 0), aReq.GetFloat("y", 0));
-	if (pGui->GetSet()->Is3D() == false)
-	{
-		// 2D sets follow the real mouse every frame: the caller moves it there
-		cVector2f vScreen = gpSomaBase->mpEngine->GetGraphics()->GetLowLevel()->GetScreenSizeFloat();
-		cVector2f vVirtual = pGui->GetSet()->GetVirtualSize();
-		cVector2f v = vPos + pGui->GetSet()->GetVirtualSizeOffset();
-		aResp.Set("screen_x", (int)(v.x * vScreen.x / vVirtual.x));
-		aResp.Set("screen_y", (int)(v.y * vScreen.y / vVirtual.y));
-		return;
-	}
-	cVector2f vRel = vPos - pGui->GetCursor3D();
-	pGui->SetCursor3D(vPos);
-	pGui->SendMouseVirtualPosition(vPos, vRel);
-}
 
 static void cSomaBase_HeadlessCmd_BodyContacts(void *apUserData, const cHeadlessRequest &aReq, cHeadlessResponse &aResp)
 {
@@ -788,8 +673,37 @@ static const unsigned char *HcSoundDataName(void *apData, size_t *apLen)
 	return (const unsigned char *)sName.data();
 }
 
+static bool HcEntity(void *, const unsigned char *apName, size_t alName, OhplSoEnt *apOut, OhplSoHcKeySink apSink, void *apCtx)
+{
+	auto Emit = [&](const char *apKey, const tString &asText) { apSink(apCtx, apKey, (const unsigned char *)asText.data(), asText.size()); };
+	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
+	cSomaLuxEntity *pEnt = pMap ? pMap->GetEntity(tString((const char *)apName, alName)) : NULL;
+	if (pEnt == NULL)
+		return false;
+	apOut->ent = (uintptr_t)pEnt;
+	apOut->core = pEnt->mpCore;
+	apOut->names = pEnt->mpNames;
+	apOut->imgui = pEnt->mpImGui;
+	cVector3f vPos = pEnt->GetPosition();
+	std::copy_n(vPos.v, 3, apOut->pos);
+	if (pEnt->GetScript())
+		Emit("script", pEnt->GetScript()->GetObjectType()->GetName());
+	for (auto &c : pEnt->mvCollideCallbacks)
+		Emit("collide", c.msChild + ":" + c.msFunc);
+	if (cSubMeshEntity *pScreen = pEnt->mpGuiSubMesh)
+	{
+		apOut->has_screen = true;
+		cVector3f vMin = pScreen->GetBoundingVolume()->GetMin(), vMax = pScreen->GetBoundingVolume()->GetMax();
+		std::copy_n(vMin.v, 3, apOut->bv_min);
+		std::copy_n(vMax.v, 3, apOut->bv_max);
+		std::copy_n(pScreen->GetColorMul().v, 4, apOut->color_mul);
+		Emit("material", pScreen->GetMaterial() ? pScreen->GetMaterial()->GetName() : tString("-"));
+	}
+	return true;
+}
+
 static OhplSoHc gSomaHc = {NULL, HcCamera, HcCameraSet, [](void *) { return gpSomaBase->mpEngine->GetFPS(); }, HcPlayer, HcTexture, HcJson, HcSetLight,
-						   HcRenderSetting, HcRaycast, HcBodies, HcStubs, HcProfile, HcExec, HcNav, HcLoadMap, HcLoadReport, HcSound, HcSoundDataName};
+						   HcRenderSetting, HcRaycast, HcBodies, HcStubs, HcProfile, HcExec, HcNav, HcLoadMap, HcLoadReport, HcSound, HcSoundDataName, HcEntity};
 
 cSomaBase::cSomaBase()
 {
@@ -890,11 +804,7 @@ bool cSomaBase::Init(const tString &asCommandline)
 	{
 		cHeadlessControlServer *pCtrl = mpEngine->GetHeadlessControl();
 		ohpl_so_hc_install(&gSomaHc);
-		pCtrl->RegisterHandler("lux_entity", cSomaBase_HeadlessCmd_LuxEntity, this);
 		pCtrl->RegisterHandler("script_vars", cSomaBase_HeadlessCmd_ScriptVars, this);
-		pCtrl->RegisterHandler("imgui_stats", cSomaBase_HeadlessCmd_ImGuiStats, this);
-		pCtrl->RegisterHandler("imgui_ops", cSomaBase_HeadlessCmd_ImGuiOps, this);
-		pCtrl->RegisterHandler("imgui_cursor", cSomaBase_HeadlessCmd_ImGuiCursor, this);
 		pCtrl->RegisterHandler("body_contacts", cSomaBase_HeadlessCmd_BodyContacts, this);
 		pCtrl->RegisterHandler("translucents", cSomaBase_HeadlessCmd_Translucents, this);
 		pCtrl->RegisterHandler("uniforms", cSomaBase_HeadlessCmd_Uniforms, this);

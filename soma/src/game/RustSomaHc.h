@@ -53,6 +53,20 @@ struct OhplSoSound
 	bool has_world;
 };
 
+struct OhplSeCore;
+struct OhplSeNames;
+
+struct OhplSoEnt
+{
+	size_t ent;
+	const OhplSeCore *core;
+	const OhplSeNames *names;
+	void *imgui;
+	float pos[3];
+	bool has_screen;
+	float bv_min[3], bv_max[3], color_mul[4];
+};
+
 struct OhplSoHc
 {
 	void *ctx;
@@ -74,6 +88,7 @@ struct OhplSoHc
 	void (*load_report)(void *, OhplSoHcSink, void *);
 	void (*sound)(void *, OhplSoSound *, OhplSoHcKeySink, void *);
 	const unsigned char *(*sound_data_name)(void *, size_t *);
+	bool (*entity)(void *, const unsigned char *, size_t, OhplSoEnt *, OhplSoHcKeySink, void *);
 };
 
 extern "C"

@@ -2,11 +2,13 @@ use super::hc::*;
 use crate::engine::h22_hc::{Request, Response};
 use crate::somaent::actions::set_health;
 use crate::somaent::driver::tests::{log, take};
+use crate::somaent::ent_core::Core;
 use crate::somaent::fake::FakeEnt;
 use crate::somalux::map_loop::post_update;
 use crate::somalux::roster::Roster;
 use crate::somalux::s5_input_ffi::Io;
 use crate::somalux::s5c_game::Ops;
+use crate::somaui::{s8d, s8d_hud, s8d_tests};
 use std::cell::RefCell;
 use std::sync::{Mutex, PoisonError};
 
@@ -29,6 +31,8 @@ struct Fake {
     nav: RefCell<Vec<bool>>,
     exec: RefCell<Vec<Vec<u8>>>,
     silent: bool,
+    ent: Option<LuxEnt>,
+    ui: s8d_tests::Fake,
 }
 
 fn sound_row(name: &str, set: &[(usize, f32)]) -> SoundRow {
@@ -46,6 +50,12 @@ fn sound_row(name: &str, set: &[(usize, f32)]) -> SoundRow {
 }
 
 impl Host for Fake {
+    fn entity(&self, name: &[u8]) -> Option<LuxEnt> {
+        self.ent.clone().filter(|e| e.name == name)
+    }
+    fn ui(&self) -> &dyn s8d::Host {
+        &self.ui
+    }
     fn sound(&self) -> Sound {
         if self.silent {
             return Sound::default();
@@ -400,4 +410,130 @@ fn contact_text_lists_points_and_marks_inactive() {
     let want = "crate x floor (inactive)\n  depth 0.50000000000000000000 n 0.000000 : 1.000000 : 0.000000 at 1.000000 : 2.000000 : 3.000000\n";
     assert_eq!(String::from_utf8_lossy(&text), want);
     assert_eq!(contact_text(b"a", b"b", true, &[]), b"a x b\n");
+}
+
+fn lux_ent(gui: Option<EntGui>, screen: Option<Screen>) -> LuxEnt {
+    let mut core = Core {
+        meType: 3,
+        mfHealth: 12.5,
+        mbInteractionDisabled: true,
+        mbGuiActive: false,
+        mlGuiCalls: 7,
+        mlGuiDraws: 8,
+        mfGuiCacheAtScreenSize: 0.25,
+        ..Core::default()
+    };
+    core.mvSize.y = 2.0;
+    LuxEnt {
+        core,
+        name: b"pc".to_vec(),
+        class: b"Prop".to_vec(),
+        script: b"cPc".to_vec(),
+        file: b"pc.ent".to_vec(),
+        interact_callback: b"OnUse".to_vec(),
+        gui_func: b"OnGui".to_vec(),
+        collide: vec![b"a:F".to_vec(), b"b:G".to_vec()],
+        pos: [1.0, 2.0, 3.0],
+        agent: b"state=1".to_vec(),
+        gui,
+        screen,
+    }
+}
+
+const ENT_HEAD: &str = r#"{"ok":true,"name":"pc","type":3,"class":"Prop","script":"cPc","file":"pc.ent","health":12.5,"active":true,"interaction_disabled":true,"interact_callback":"OnUse","collide_callbacks":"a:F b:G ","x":1,"y":2,"z":3,"agent":"state=1","size":"1.00000000000000000000 2.00000000000000000000 1.00000000000000000000""#;
+
+fn ent_gui(im: *mut s8d::ImGui) -> EntGui {
+    EntGui {
+        im,
+        size: [4.0, 5.0, 6.0],
+        mtx: std::array::from_fn(|i| i as f32),
+    }
+}
+
+#[test]
+fn lux_entity_reports_gui_and_screen_keys_only_when_present() {
+    let mut h = Fake {
+        ent: Some(lux_ent(None, None)),
+        ..Fake::default()
+    };
+    let ask = |h: &Fake| run(h, "lux_entity", &[("name", "pc")]);
+    assert_eq!(
+        run(&h, "lux_entity", &[("name", "other")]),
+        r#"{"ok":false,"error":"no such entity"}"#
+    );
+    assert_eq!(ask(&h), format!("{ENT_HEAD}}}"));
+
+    let gui = ent_gui(s8d_tests::new_im(&h.ui));
+    h.ent = Some(lux_ent(Some(gui.clone()), None));
+    let (head, placement) = (
+        r#","gui_active":false,"gui_func":"OnGui","gui_screen":false,"gui_calls":7,"gui_draws":8,"gui_cache_at":0.25"#,
+        r#","gui_ops":"0: ","gui_mtx":"[0.000000 : 1.000000 : 2.000000 : 3.000000] [4.000000 : 5.000000 : 6.000000 : 7.000000] [8.000000 : 9.000000 : 10.000000 : 11.000000] [12.000000 : 13.000000 : 14.000000 : 15.000000]","gui_size":"4.000000 : 5.000000 : 6.000000","gui_virtual":"1024.000000 : 768.000000""#,
+    );
+    assert_eq!(ask(&h), format!("{ENT_HEAD}{head}{placement}}}"));
+
+    let screen = Screen {
+        min: [-1.0, 0.0, 1.0],
+        max: [2.0, 3.0, 4.0],
+        color_mul: [1.0, 0.5, 0.25, 1.0],
+        material: b"-".to_vec(),
+    };
+    h.ent = Some(lux_ent(Some(gui), Some(screen)));
+    let head = head.replace(r#""gui_screen":false"#, r#""gui_screen":true"#);
+    let bv = r#","gui_bv":"-1.000000 : 0.000000 : 1.000000 2.000000 : 3.000000 : 4.000000""#;
+    let tail =
+        r#","gui_color_mul":"1.000000 : 0.500000 : 0.250000 : 1.000000","gui_material":"-"}"#;
+    assert_eq!(ask(&h), format!("{ENT_HEAD}{head}{bv}{placement}{tail}"));
+}
+
+#[test]
+fn imgui_stats_reports_the_focused_gui() {
+    let h = Fake::default();
+    let hud = r#"{"ok":true,"hud_ops":0,"hud_virtual_w":1024,"hud_virtual_h":768,"focus":""#;
+    assert_eq!(run(&h, "imgui_stats", &[]), format!("{hud}\"}}"));
+    let im = s8d_tests::new_im(&h.ui);
+    unsafe { s8d::set_input_focus(&h.ui, im, true) };
+    im.mouse_pos = [3.0, 4.5];
+    assert_eq!(
+        run(&h, "imgui_stats", &[]),
+        format!(r#"{hud}test","mouse_x":3,"mouse_y":4.5,"virtual_w":1024,"virtual_h":768}}"#)
+    );
+}
+
+#[test]
+fn imgui_commands_pick_focus_hud_or_entity() {
+    let mut h = Fake::default();
+    let none = r#"{"ok":false,"error":"no imgui"}"#;
+    let ops = r#"{"ok":true,"ops":"0: "}"#;
+    assert_eq!(run(&h, "imgui_ops", &[]), none);
+    assert_eq!(run(&h, "imgui_cursor", &[]), none);
+    assert_eq!(run(&h, "imgui_ops", &[("name", "hud")]), ops);
+    h.ent = Some(lux_ent(None, None));
+    assert_eq!(run(&h, "imgui_ops", &[("name", "pc")]), none);
+    h.ent = Some(lux_ent(Some(ent_gui(s8d_tests::new_im(&h.ui))), None));
+    assert_eq!(run(&h, "imgui_ops", &[("name", "pc")]), ops);
+    assert_eq!(run(&h, "imgui_ops", &[("name", "other")]), none);
+    s8d::set_game_hud_focus(true);
+    assert_eq!(run(&h, "imgui_ops", &[]), ops);
+}
+
+#[test]
+fn imgui_cursor_maps_2d_to_the_screen_and_moves_3d_cursors() {
+    let mut h = Fake::default();
+    h.ui.set = Some(([1000.0, 500.0], [10.0, 20.0], false));
+    let kv = [("name", "hud"), ("x", "90"), ("y", "30")];
+    assert_eq!(
+        run(&h, "imgui_cursor", &kv),
+        r#"{"ok":true,"screen_x":192,"screen_y":108}"#
+    );
+    let hud = unsafe { &mut *s8d_hud::hud(&h.ui) };
+    assert_eq!(hud.mouse_pos, [0.0, 0.0]);
+
+    h.ui.set = Some(([1000.0, 500.0], [10.0, 20.0], true));
+    hud.cursor_3d = [50.0, 60.0];
+    assert_eq!(run(&h, "imgui_cursor", &kv), r#"{"ok":true}"#);
+    assert_eq!(hud.cursor_3d, [90.0, 30.0]);
+    assert_eq!(
+        (hud.mouse_pos, hud.mouse_rel),
+        ([90.0, 30.0], [40.0, -30.0])
+    );
 }

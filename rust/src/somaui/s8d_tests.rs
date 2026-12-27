@@ -8,7 +8,8 @@ type Sub = (i32, i32, Vec<u8>);
 
 /// A host that records the engine calls and names gui images and fonts by file.
 #[derive(Default)]
-struct Fake {
+pub(crate) struct Fake {
+    pub(crate) set: Option<([f32; 2], [f32; 2], bool)>,
     log: RefCell<Vec<String>>,
     gfx: RefCell<HashMap<Vec<u8>, Ptr>>,
     gfx_names: RefCell<HashMap<Ptr, Vec<u8>>>,
@@ -107,7 +108,7 @@ impl Host for Fake {
         self.note(format!("clip {clip}"));
     }
     fn set_info(&self, _set: Ptr) -> ([f32; 2], [f32; 2], bool) {
-        ([1024.0, 768.0], [0.0, 0.0], false)
+        self.set.unwrap_or(([1024.0, 768.0], [0.0, 0.0], false))
     }
     fn screen_size(&self) -> ([f32; 2], [i32; 2]) {
         ([1920.0, 1080.0], [1920, 1080])
@@ -165,7 +166,7 @@ pub(crate) fn detached_im() -> &'static mut ImGui {
     new_im(&Fake::default())
 }
 
-fn new_im(h: &Fake) -> &'static mut ImGui {
+pub(crate) fn new_im(h: &Fake) -> &'static mut ImGui {
     // SAFETY: a leaked box, as the game's UIs are.
     unsafe { &mut *ImGui::new_boxed(h, b"test", 9) }
 }

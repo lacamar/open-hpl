@@ -902,13 +902,6 @@ void SomaAgentChangeState(cSomaLuxEntity *apEnt, int alState) { ohpl_s4b_change_
 void SomaAgentSendMessage(cSomaLuxEntity *apEnt, int alMessage, const cVector3f &avX, int alX) { ohpl_s4b_send_message((uintptr_t)apEnt, alMessage, avX.v, alX); }
 void SomaBroadcastSoundHeard(const cVector3f &avPos, float afRadius, int alPrio) { ohpl_s4b_broadcast_sound(avPos.v, afRadius, alPrio); }
 
-tString SomaAgentDebug(cSomaLuxEntity *apEnt)
-{
-	tString s;
-	ohpl_s4b_debug((uintptr_t)apEnt, &s, &Sink);
-	return s;
-}
-
 tString SomaNavPath(const cVector3f &avFrom, const cVector3f &avTo)
 {
 	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();

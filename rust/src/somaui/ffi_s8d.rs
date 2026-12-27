@@ -374,7 +374,7 @@ impl Host for CHost {
     }
 }
 
-fn host() -> &'static CHost {
+pub(crate) fn host() -> &'static dyn Host {
     &CH
 }
 
@@ -485,52 +485,8 @@ pub extern "C" fn ohpl_s8d_draw_all(p: *mut ImGui) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_s8d_drawn(p: *mut ImGui) -> usize {
-    im(p).drawn_count()
-}
-
-/// # Safety
-/// `sink` is valid for `ctx`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s8d_debug_ops(
-    p: *mut ImGui,
-    max: usize,
-    sink: Bytes,
-    ctx: *mut c_void,
-) {
-    let s = im(p).debug_ops(host(), max);
-    // SAFETY: caller contract.
-    unsafe { sink(ctx, s.as_ptr(), s.len()) };
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn ohpl_s8d_send_mouse(p: *mut ImGui, x: i32, y: i32, rx: i32, ry: i32) {
     im(p).send_mouse(host(), [x, y], [rx, ry]);
-}
-
-/// # Safety
-/// Both point at two floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s8d_send_mouse_virtual(
-    p: *mut ImGui,
-    pos: *const f32,
-    rel: *const f32,
-) {
-    // SAFETY: caller contract.
-    let (a, b) = unsafe { (slice(pos, 2), slice(rel, 2)) };
-    if let ([a0, a1], [b0, b1]) = (a, b) {
-        im(p).send_mouse_virtual([*a0, *a1], [*b0, *b1]);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_s8d_mouse_pos(p: *mut ImGui) -> *mut f32 {
-    im(p).mouse_pos.as_mut_ptr()
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_s8d_cursor_3d(p: *mut ImGui) -> *mut f32 {
-    im(p).cursor_3d.as_mut_ptr()
 }
 
 #[unsafe(no_mangle)]

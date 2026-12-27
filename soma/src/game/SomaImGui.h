@@ -42,21 +42,10 @@ public:
 
 	void Begin(float afTimeStep) { ohpl_s8d_begin(Raw(), afTimeStep); }
 	void End() { ohpl_s8d_end(Raw()); }
-	tString DebugOps(size_t alMax)
-	{
-		tString s;
-		ohpl_s8d_debug_ops(Raw(), alMax, +[](void *c, const unsigned char *p, size_t n) { ((tString *)c)->append((const char *)p, n); }, &s);
-		return s;
-	}
 
 	cGuiSet *GetSet() { return (cGuiSet *)ohpl_s8d_set(Raw()); }
 	const tString &GetName() { return *(const tString *)ohpl_s8d_name(Raw()); }
-	int GetDrawnOpNum() { return (int)ohpl_s8d_drawn(Raw()); }
 	void SendMousePosition(const cVector2l &avPos, const cVector2l &avRel) { ohpl_s8d_send_mouse(Raw(), avPos.x, avPos.y, avRel.x, avRel.y); }
-	void SendMouseVirtualPosition(const cVector2f &avPos, const cVector2f &avRel) { ohpl_s8d_send_mouse_virtual(Raw(), avPos.v, avRel.v); }
-	cVector2f GetMousePosition() { float *p = ohpl_s8d_mouse_pos(Raw()); return cVector2f(p[0], p[1]); }
-	cVector2f GetCursor3D() { float *p = ohpl_s8d_cursor_3d(Raw()); return cVector2f(p[0], p[1]); }
-	void SetCursor3D(const cVector2f &avPos) { float *p = ohpl_s8d_cursor_3d(Raw()); p[0] = avPos.x, p[1] = avPos.y; }
 	void SetScreenClear(const cColor &aClear, const cColor &aOffline)
 	{
 		memcpy(ohpl_s8d_screen_clear(Raw(), false), aClear.v, 16);

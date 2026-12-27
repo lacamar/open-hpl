@@ -1,4 +1,7 @@
 use crate::engine::h22_hc::{Request, Response};
+use crate::somaent::ent_core::Core;
+use crate::somaent::names::Names;
+use crate::somaui::{ffi_s8d, s8d, s8d_hud};
 use crate::string::{float_to_string, int_to_string, token_to_float};
 use std::cmp::Ordering;
 use std::ffi::c_void;
@@ -63,6 +66,19 @@ pub struct OhplSoTex {
 }
 
 #[repr(C)]
+pub struct OhplSoEnt {
+    pub ent: usize,
+    pub core: *const Core,
+    pub names: *const Names,
+    pub imgui: *mut s8d::ImGui,
+    pub pos: [f32; 3],
+    pub has_screen: bool,
+    pub bv_min: [f32; 3],
+    pub bv_max: [f32; 3],
+    pub color_mul: [f32; 4],
+}
+
+#[repr(C)]
 pub struct OhplSoHc {
     pub ctx: *mut c_void,
     pub camera: unsafe extern "C" fn(*mut c_void, *mut f32) -> bool,
@@ -113,6 +129,14 @@ pub struct OhplSoHc {
     pub load_report: unsafe extern "C" fn(*mut c_void, Sink, *mut c_void),
     pub sound: unsafe extern "C" fn(*mut c_void, *mut OhplSoSound, KeySink, *mut c_void),
     pub sound_data_name: DataName,
+    pub entity: unsafe extern "C" fn(
+        *mut c_void,
+        *const u8,
+        usize,
+        *mut OhplSoEnt,
+        KeySink,
+        *mut c_void,
+    ) -> bool,
 }
 
 pub struct Camera {
@@ -206,7 +230,40 @@ pub struct Sound {
     pub music_stream: Option<ChannelReads>,
 }
 
+#[derive(Clone)]
+pub struct Screen {
+    pub min: [f32; 3],
+    pub max: [f32; 3],
+    pub color_mul: [f32; 4],
+    pub material: Vec<u8>,
+}
+
+#[derive(Clone)]
+pub struct EntGui {
+    pub im: *mut s8d::ImGui,
+    pub size: [f32; 3],
+    pub mtx: [f32; 16],
+}
+
+#[derive(Clone)]
+pub struct LuxEnt {
+    pub core: Core,
+    pub name: Vec<u8>,
+    pub class: Vec<u8>,
+    pub script: Vec<u8>,
+    pub file: Vec<u8>,
+    pub interact_callback: Vec<u8>,
+    pub gui_func: Vec<u8>,
+    pub collide: Vec<Vec<u8>>,
+    pub pos: [f32; 3],
+    pub agent: Vec<u8>,
+    pub gui: Option<EntGui>,
+    pub screen: Option<Screen>,
+}
+
 pub trait Host {
+    fn entity(&self, name: &[u8]) -> Option<LuxEnt>;
+    fn ui(&self) -> &dyn s8d::Host;
     fn sound(&self) -> Sound;
     fn camera(&self) -> Option<Camera>;
     fn camera_set(&self, pos: Option<[f32; 3]>, pitch: Option<f32>, yaw: Option<f32>);
@@ -327,6 +384,23 @@ unsafe extern "C" fn sound_key(ctx: *mut c_void, key: *const u8, p: *const u8, n
     }
 }
 
+#[derive(Default)]
+struct EntText {
+    script: Vec<u8>,
+    collide: Vec<Vec<u8>>,
+    material: Vec<u8>,
+}
+
+unsafe extern "C" fn ent_key(ctx: *mut c_void, key: *const u8, p: *const u8, n: usize) {
+    let t = unsafe { &mut *ctx.cast::<EntText>() };
+    let v = unsafe { crate::ffi::slice(p, n) }.to_vec();
+    match unsafe { std::ffi::CStr::from_ptr(key.cast()) }.to_bytes() {
+        b"script" => t.script = v,
+        b"collide" => t.collide.push(v),
+        _ => t.material = v,
+    }
+}
+
 struct CHost<'a>(&'a OhplSoHc);
 
 impl CHost<'_> {
@@ -338,6 +412,60 @@ impl CHost<'_> {
 }
 
 impl Host for CHost<'_> {
+    fn entity(&self, name: &[u8]) -> Option<LuxEnt> {
+        const CLASS: usize = 1;
+        const FILE: usize = 3;
+        const INTERACT_CALLBACK: usize = 6;
+        const ON_GUI_FUNC: usize = 13;
+        let mut e: OhplSoEnt = unsafe { std::mem::zeroed() };
+        let mut text = EntText::default();
+        let found = unsafe {
+            (self.0.entity)(
+                self.0.ctx,
+                name.as_ptr(),
+                name.len(),
+                &raw mut e,
+                ent_key,
+                (&raw mut text).cast(),
+            )
+        };
+        if !found {
+            return None;
+        }
+        let (core, names) = unsafe { (*e.core, &*e.names) };
+        let gui = unsafe { e.imgui.as_ref() }.map(|im| {
+            let (size, mtx) = crate::gui::g1_set::placement_3d(im.set as *mut _);
+            EntGui {
+                im: e.imgui,
+                size,
+                mtx,
+            }
+        });
+        Some(LuxEnt {
+            core,
+            name: names.name().to_vec(),
+            class: names.str_at(CLASS).to_vec(),
+            script: text.script,
+            file: names.str_at(FILE).to_vec(),
+            interact_callback: names.str_at(INTERACT_CALLBACK).to_vec(),
+            gui_func: names.str_at(ON_GUI_FUNC).to_vec(),
+            collide: text.collide,
+            pos: e.pos,
+            agent: crate::somaagent::s4b::debug(e.ent),
+            gui,
+            screen: e.has_screen.then_some(Screen {
+                min: e.bv_min,
+                max: e.bv_max,
+                color_mul: e.color_mul,
+                material: text.material,
+            }),
+        })
+    }
+
+    fn ui(&self) -> &dyn s8d::Host {
+        ffi_s8d::host()
+    }
+
     fn sound(&self) -> Sound {
         let mut s = Sound::default();
         let mut st: OhplSoSound = unsafe { std::mem::zeroed() };
@@ -684,6 +812,10 @@ pub fn handle_with(h: &dyn Host, cmd: &[u8], req: &Request, resp: &mut Response)
         b"script_exec" => script_exec(h, req, resp),
         b"script_tick" => script_tick_cmd(req, resp),
         b"sound_stats" => sound_stats(&h.sound(), resp),
+        b"lux_entity" => lux_entity(h, req, resp),
+        b"imgui_stats" => imgui_stats(h.ui(), resp),
+        b"imgui_ops" => imgui_ops(h, req, resp),
+        b"imgui_cursor" => imgui_cursor(h, req, resp),
         _ => return false,
     }
     true
@@ -716,6 +848,124 @@ fn req_vec3(req: &Request, keys: [&[u8]; 3], def: [f32; 3]) -> [f32; 3] {
         req.get_float(ky, dy),
         req.get_float(kz, dz),
     ]
+}
+
+fn vec2_str(v: [f32; 2]) -> Vec<u8> {
+    format!("{} : {}", fmt6(v[0]), fmt6(v[1])).into_bytes()
+}
+
+fn mtx_str(m: &[f32; 16]) -> Vec<u8> {
+    let (rows, _) = m.as_chunks::<4>();
+    let row = |r: &[f32; 4]| format!("[{}]", r.map(fmt6).join(" : "));
+    rows.iter()
+        .map(row)
+        .collect::<Vec<_>>()
+        .join(" ")
+        .into_bytes()
+}
+
+fn lux_entity(h: &dyn Host, req: &Request, resp: &mut Response) {
+    let Some(e) = h.entity(&req.get_string(b"name", b"")) else {
+        resp.set_error(b"no such entity");
+        return;
+    };
+    let c = &e.core;
+    resp.set_str(b"name", &e.name);
+    resp.set_int(b"type", c.meType);
+    resp.set_str(b"class", &e.class);
+    resp.set_str(b"script", &e.script);
+    resp.set_str(b"file", &e.file);
+    resp.set_float(b"health", c.mfHealth);
+    resp.set_bool(b"active", c.mbActive);
+    resp.set_bool(b"interaction_disabled", c.mbInteractionDisabled);
+    resp.set_str(b"interact_callback", &e.interact_callback);
+    let collide: Vec<u8> = e.collide.iter().flat_map(|s| cat(&[s, b" "])).collect();
+    resp.set_str(b"collide_callbacks", &collide);
+    resp.set_float(b"x", e.pos[0]);
+    resp.set_float(b"y", e.pos[1]);
+    resp.set_float(b"z", e.pos[2]);
+    resp.set_str(b"agent", &e.agent);
+    let size = [c.mvSize.x, c.mvSize.y, c.mvSize.z].map(float_str);
+    resp.set_str(b"size", &size.join(&b' '));
+    let Some(g) = &e.gui else {
+        return;
+    };
+    let im = unsafe { &*g.im };
+    resp.set_bool(b"gui_active", c.mbGuiActive);
+    resp.set_str(b"gui_func", &e.gui_func);
+    resp.set_bool(b"gui_screen", e.screen.is_some());
+    resp.set_int(b"gui_calls", c.mlGuiCalls);
+    resp.set_int(b"gui_draws", c.mlGuiDraws);
+    resp.set_float(b"gui_cache_at", c.mfGuiCacheAtScreenSize);
+    if let Some(s) = &e.screen {
+        let bv = cat(&[&vec3_str(s.min), b" ", &vec3_str(s.max)]);
+        resp.set_str(b"gui_bv", &bv);
+    }
+    resp.set_str(b"gui_ops", &im.debug_ops(h.ui(), 12));
+    resp.set_str(b"gui_mtx", &mtx_str(&g.mtx));
+    resp.set_str(b"gui_size", &vec3_str(g.size));
+    resp.set_str(b"gui_virtual", &vec2_str(h.ui().set_info(im.set).0));
+    if let Some(s) = &e.screen {
+        resp.set_str(
+            b"gui_color_mul",
+            &crate::graphics::color::to_string(s.color_mul),
+        );
+        resp.set_str(b"gui_material", &s.material);
+    }
+}
+
+fn imgui_stats(ui: &dyn s8d::Host, resp: &mut Response) {
+    let hud = unsafe { &*s8d_hud::hud(ui) };
+    let ([w, ht], ..) = ui.set_info(hud.set);
+    resp.set_int(b"hud_ops", hud.drawn_count() as i32);
+    resp.set_float(b"hud_virtual_w", w);
+    resp.set_float(b"hud_virtual_h", ht);
+    let focus = unsafe { s8d::input_focus(ui).as_ref() };
+    resp.set_str(b"focus", focus.map_or(b"", |f| &f.name));
+    if let Some(f) = focus {
+        let ([w, ht], ..) = ui.set_info(f.set);
+        resp.set_float(b"mouse_x", f.mouse_pos[0]);
+        resp.set_float(b"mouse_y", f.mouse_pos[1]);
+        resp.set_float(b"virtual_w", w);
+        resp.set_float(b"virtual_h", ht);
+    }
+}
+
+fn find_imgui<'a>(h: &dyn Host, req: &Request) -> Option<&'a mut s8d::ImGui> {
+    let p = match req.get_string(b"name", b"").as_slice() {
+        b"" => s8d::input_focus(h.ui()),
+        b"hud" => s8d_hud::hud(h.ui()),
+        name => h.entity(name)?.gui?.im,
+    };
+    unsafe { p.as_mut() }
+}
+
+fn imgui_ops(h: &dyn Host, req: &Request, resp: &mut Response) {
+    match find_imgui(h, req) {
+        Some(im) => {
+            let max = req.get_int(b"n", 400) as usize;
+            resp.set_str(b"ops", &im.debug_ops(h.ui(), max));
+        }
+        None => resp.set_error(b"no imgui"),
+    }
+}
+
+fn imgui_cursor(h: &dyn Host, req: &Request, resp: &mut Response) {
+    let Some(im) = find_imgui(h, req) else {
+        resp.set_error(b"no imgui");
+        return;
+    };
+    let [x, y] = [req.get_float(b"x", 0.0), req.get_float(b"y", 0.0)];
+    let ([vw, vh], [ox, oy], is_3d) = h.ui().set_info(im.set);
+    if is_3d {
+        let rel = [x - im.cursor_3d[0], y - im.cursor_3d[1]];
+        im.cursor_3d = [x, y];
+        im.send_mouse_virtual([x, y], rel);
+        return;
+    }
+    let ([sw, sh], _) = h.ui().screen_size();
+    resp.set_int(b"screen_x", ((x + ox) * sw / vw) as i32);
+    resp.set_int(b"screen_y", ((y + oy) * sh / vh) as i32);
 }
 
 fn camera_state(h: &dyn Host, resp: &mut Response) {
