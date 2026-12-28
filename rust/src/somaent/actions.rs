@@ -283,7 +283,7 @@ pub(super) fn set_script_collision(ent: *mut c_void, on: bool) {
     }
 }
 
-pub(super) unsafe extern "C" fn collide_from_contact(
+pub(crate) unsafe extern "C" fn collide_from_contact(
     ent: *mut c_void,
     body: *mut c_void,
     other: *mut c_void,
@@ -302,7 +302,7 @@ pub(super) unsafe extern "C" fn collide_from_contact(
     queue(&COLLISIONS, map, hit);
 }
 
-fn write_contact(contact: &Contact, props: &[Prop], out: *mut c_void) {
+unsafe fn write_contact(contact: &Contact, props: &[Prop], out: *mut c_void) {
     for p in props {
         let (n, v) = (contact.normal, contact.position);
         let field: &[f32] = match p.name.as_slice() {
@@ -328,7 +328,10 @@ fn on_physics_collision(hit: &Collision) {
         return;
     };
     let data = engine.create_object(ty);
-    write_contact(&hit.contact, &ty.props(), data);
+    if data.is_null() {
+        return;
+    }
+    unsafe { write_contact(&hit.contact, &ty.props(), data) };
     script_call(
         ent,
         "void OnPhysicsCollision(iPhysicsBody @apBody, iPhysicsBody @apCollideBody, cPhysicsContactData&in apContactData)",

@@ -162,7 +162,7 @@ struct OhplSeGui
 
 static_assert(sizeof(OhplSeGui) == 16, "OhplSeGui layout");
 
-static_assert(sizeof(hpl::cPhysicsContactData) == 44, "driver.rs Contact layout");
+static_assert(sizeof(hpl::cPhysicsContactData) == 44 && offsetof(hpl::cPhysicsContactData, mfMaxContactTangentSpeed) == 4 && offsetof(hpl::cPhysicsContactData, mvContactNormal) == 8 && offsetof(hpl::cPhysicsContactData, mvContactPosition) == 20, "driver.rs Contact layout");
 
 struct OhplSeHost
 {

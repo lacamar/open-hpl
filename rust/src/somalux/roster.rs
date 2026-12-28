@@ -325,4 +325,29 @@ mod tests {
             ["mesh 0.25", "gui screen"]
         );
     }
+
+    #[test]
+    fn post_update_runs_the_queued_collisions_of_its_map() {
+        use crate::somaent::{actions::collide_from_contact, driver::Contact, fake::FakeEnt};
+        use crate::somalux::{map_loop::post_update, s5_input_ffi::Io, s5c_game::Ops};
+        struct Quiet;
+        impl Ops for Quiet {
+            fn go(&self, _: u32, io: Io) -> (i32, Io) {
+                (0, io)
+            }
+        }
+        let mut e = FakeEnt::on_map(0x78);
+        e.core.mbActive = true;
+        e.core.mbScriptCollision = true;
+        let none = std::ptr::null_mut();
+        unsafe { collide_from_contact(e.ptr(), none, none, &Contact::default()) };
+        let calls = |map| {
+            post_update(&Quiet, map, &mut Roster::default(), 0.5);
+            let log = crate::somaent::driver::tests::take();
+            log.iter()
+                .filter(|l| l.starts_with("call void OnPhysicsCollision("))
+                .count()
+        };
+        assert_eq!([calls(0x79), calls(0x78), calls(0x78)], [0, 1, 0]);
+    }
 }
