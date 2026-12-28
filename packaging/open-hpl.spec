@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.77
+Version:        1.4.78
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,9 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.78-1
+- SOE-c7: flush wiring test, contact layout asserts
+
 * Sat Dec 26 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.77-1
 - SOE-c9: gui screen draw pass (view check, far-screen cache, draw order) ported to gui_screen.rs
 - GuiCacheFrozen and the OnPostSolidDraw body deleted
