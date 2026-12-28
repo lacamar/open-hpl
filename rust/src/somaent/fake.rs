@@ -1,5 +1,5 @@
 use super::driver::tests::{HOST, log};
-use super::driver::{ARG_ADDRESS, ARG_FLOAT, ARG_INT, ARG_STRING, Arg, Gui, Text};
+use super::driver::{ARG_ADDRESS, ARG_FLOAT, ARG_INT, ARG_STRING, Arg, Contact, Gui, Text};
 use super::ent_core::Core;
 use super::names::Names;
 use super::natives::install;
@@ -8,8 +8,8 @@ use crate::somalux::roster::{Roster, ohpl_so_roster_add};
 use crate::somaui::ffi_s8d::ohpl_s8d_current;
 use crate::somaui::s8d::ImGui;
 use crate::types::{Matrixf, Vector3f};
-use std::cell::Cell;
-use std::ffi::c_void;
+use std::cell::{Cell, UnsafeCell};
+use std::ffi::{CStr, c_char, c_int, c_void};
 use std::mem::offset_of;
 
 type P = *mut c_void;
@@ -28,6 +28,8 @@ pub struct FakeEnt {
     pub core: Box<Core>,
     pub can_interact: bool,
     pub map: usize,
+    pub own_map: usize,
+    pub armed_at: Option<f64>,
     pub vars: Box<Vars>,
     pub instance: Box<Vars>,
     pub names: Box<Names>,
@@ -203,7 +205,77 @@ pub unsafe extern "C" fn play_particles(map: usize, name: Text, file: Text, m: *
     log_effect("particles", map, name, file, m);
 }
 
-pub unsafe extern "C" fn set_break(_: unsafe extern "C" fn(P)) {}
+pub unsafe extern "C" fn own_map(e: P) -> usize {
+    unsafe { (*e.cast::<FakeEnt>()).own_map }
+}
+
+pub unsafe extern "C" fn arm_contacts(e: P, start: f64) -> bool {
+    let armed = unsafe { &mut (*e.cast::<FakeEnt>()).armed_at };
+    let first = armed.is_none();
+    armed.get_or_insert(start);
+    first
+}
+
+pub unsafe extern "C" fn set_contact_hooks(
+    _: unsafe extern "C" fn(P),
+    _: unsafe extern "C" fn(P, P, P, *const Contact),
+) {
+}
+
+const CONTACT_TYPE: usize = 5;
+const CONTACT_PROPS: [(&CStr, usize); 5] = [
+    (c"mvContactPosition", 1),
+    (c"mvForce", 8),
+    (c"mfMaxContactNormalSpeed", 0),
+    (c"mvContactNormal", 4),
+    (c"mfMaxContactTangentSpeed", 7),
+];
+
+thread_local! {
+    static CONTACT: UnsafeCell<[f32; 11]> = const { UnsafeCell::new([0.0; 11]) };
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn ohpl_as2_type_by_name(_: P, name: *const c_char) -> P {
+    let known = unsafe { CStr::from_ptr(name) } == c"cPhysicsContactData";
+    if known {
+        CONTACT_TYPE as P
+    } else {
+        std::ptr::null_mut()
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn ohpl_as2_type_prop_count(_: P) -> u32 {
+    CONTACT_PROPS.len() as u32
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn ohpl_as2_type_prop(
+    _: P,
+    i: u32,
+    name: *mut *const c_char,
+    _: *mut c_int,
+    offset: *mut c_int,
+) -> c_int {
+    let (text, slot) = CONTACT_PROPS[i as usize];
+    unsafe { (*name, *offset) = (text.as_ptr(), (slot * size_of::<f32>()) as c_int) };
+    0
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn ohpl_as2_create_object(_: P, _: P) -> P {
+    CONTACT.with(|c| {
+        unsafe { *c.get() = [-1.0; 11] };
+        c.get().cast()
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn ohpl_as3_release_object(_: P, object: P, ty: P) {
+    let fields = unsafe { *object.cast::<[f32; 11]>() };
+    log(format!("release {} {fields:?}", ty as usize));
+}
 
 pub unsafe extern "C" fn roster(map: usize) -> *const Roster {
     map as *const Roster

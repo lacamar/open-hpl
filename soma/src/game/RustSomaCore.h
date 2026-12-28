@@ -162,6 +162,8 @@ struct OhplSeGui
 
 static_assert(sizeof(OhplSeGui) == 16, "OhplSeGui layout");
 
+static_assert(sizeof(hpl::cPhysicsContactData) == 44, "driver.rs Contact layout");
+
 struct OhplSeHost
 {
 	void (*get_matrix)(void *, cMatrixf *);
@@ -190,7 +192,9 @@ struct OhplSeHost
 	void (*destroy_entity)(size_t map, void *);
 	void (*play_sound)(size_t map, OhplSeText name, OhplSeText file, const cMatrixf *);
 	void (*play_particles)(size_t map, OhplSeText name, OhplSeText file, const cMatrixf *);
-	void (*set_break)(void (*)(void *));
+	size_t (*own_map)(void *);
+	bool (*arm_contacts)(void *, double start);
+	void (*set_contact_hooks)(void (*break_entity)(void *), void (*collide)(void *, void *body, void *other, const hpl::cPhysicsContactData *));
 	struct OhplSeNames *(*names)(void *);
 	void (*update_gui_screen)(void *);
 	void (*gui)(void *, OhplSeGui *);

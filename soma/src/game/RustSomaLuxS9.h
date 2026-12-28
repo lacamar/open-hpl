@@ -43,7 +43,7 @@ enum OhplS9Op : uint32_t
 enum
 {
 	kOhplS9Map_DUMP_ENTER, kOhplS9Map_DISSOLVE, kOhplS9Map_CALL_F, kOhplS9Map_CRITTER_FRAME, kOhplS9Map_LIGHT_CONN, kOhplS9Map_SOUNDSCAPE,
-	kOhplS9Map_PENDING, kOhplS9Map_TICK, kOhplS9Map_LOOK_CAMERA, kOhplS9Map_LOOKAT_CALL,
+	kOhplS9Map_TICK, kOhplS9Map_LOOK_CAMERA, kOhplS9Map_LOOKAT_CALL,
 };
 enum
 {

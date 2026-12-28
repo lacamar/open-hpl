@@ -8,9 +8,14 @@ use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
 static CORE_OFFSET: AtomicUsize = AtomicUsize::new(0);
 static HOST: AtomicPtr<Host> = AtomicPtr::new(std::ptr::null_mut());
+static ENGINE: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
 pub(super) fn host() -> &'static Host {
     unsafe { &*HOST.load(Ordering::Relaxed) }
+}
+
+pub(super) fn script_engine() -> Engine {
+    Engine(ENGINE.load(Ordering::Relaxed))
 }
 
 #[cfg(test)]
@@ -349,6 +354,11 @@ fn register_prop_only(s: &Soma) {
         c.mbCharCollisionUntilStopped = true;
         c.mbCharCollisionUntilStoppedStarted = false;
     });
+    s.method_new(
+        "cLuxProp",
+        "void SetScriptCollisionCallbackActive(bool abX)",
+        |f| actions::set_script_collision(f.this, f.arg(0)),
+    );
 }
 
 #[allow(clippy::missing_safety_doc)]
@@ -374,7 +384,10 @@ pub unsafe extern "C" fn ohpl_se_register_props(
 ) {
     CORE_OFFSET.store(core_offset, Ordering::Relaxed);
     HOST.store(host.cast_mut(), Ordering::Relaxed);
-    unsafe { ((*host).set_break)(actions::break_from_contact) };
+    ENGINE.store(engine, Ordering::Relaxed);
+    unsafe {
+        ((*host).set_contact_hooks)(actions::break_from_contact, actions::collide_from_contact)
+    };
     register_props(Engine(engine));
 }
 
@@ -383,6 +396,7 @@ mod tests {
     use super::*;
     use crate::somaent::driver::tests::{MESH, take};
     use crate::somaent::fake::FakeEnt;
+    use crate::somascript::s2_as::testreg;
 
     #[test]
     fn set_effect_color_cancels_a_running_fade() {
@@ -428,5 +442,25 @@ mod tests {
         c.mRotate.mode = 1;
         stop_move(&mut c);
         assert!(!c.mMove.moving && c.mRotate.mode == 0);
+    }
+
+    #[test]
+    fn script_collision_native_arms_the_entity_when_switched_on() {
+        let mut e = FakeEnt::new();
+        register_prop_only(&Soma(Engine(std::ptr::null_mut())));
+        let entries = testreg::REG.with(|r| std::mem::take(&mut *r.borrow_mut()));
+        let decl = b"void SetScriptCollisionCallbackActive(bool abX)";
+        let natives: Vec<_> = entries.iter().filter(|n| n.1 == decl).collect();
+        assert_eq!(natives.len(), 1);
+        assert_eq!(natives[0].0.as_deref(), Some(&b"cLuxProp"[..]));
+        let mut call = |mut on: bool| {
+            let mut f = Frame::mock(e.ptr(), std::ptr::null_mut());
+            f.set_slot(0, (&raw mut on).cast());
+            testreg::call(&natives[0].2, &f);
+            (e.core.mbScriptCollision, e.armed_at.is_some())
+        };
+        assert_eq!(call(false), (false, false));
+        assert_eq!(call(true), (true, true));
+        assert_eq!(call(false), (false, true));
     }
 }

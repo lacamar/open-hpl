@@ -7,7 +7,7 @@ use super::s5_input_ffi::Io;
 use super::s5_scriptable::ohpl_s5_ts_idle;
 use super::s5c_game::{Ops, with_ops};
 use super::s9_map::{ohpl_s9_map_stamp, timers_update};
-use crate::somaent::actions::{flush_breaks, update_fades, update_gui, update_proc_animations};
+use crate::somaent::actions::{flush_pending, update_fades, update_gui, update_proc_animations};
 use crate::somaent::ent_core::Core;
 use crate::somaent::names::{Names, ohpl_se_names_set};
 use std::ffi::c_void;
@@ -24,10 +24,9 @@ pub mod map_op {
     pub const CRITTER_FRAME: i32 = 3;
     pub const LIGHT_CONN: i32 = 4;
     pub const SOUNDSCAPE: i32 = 5;
-    pub const PENDING: i32 = 6;
-    pub const TICK: i32 = 7;
-    pub const LOOK_CAMERA: i32 = 8;
-    pub const LOOKAT_CALL: i32 = 9;
+    pub const TICK: i32 = 6;
+    pub const LOOK_CAMERA: i32 = 7;
+    pub const LOOKAT_CALL: i32 = 8;
 }
 
 pub mod ent_op {
@@ -204,8 +203,7 @@ pub fn post_update(o: &dyn Ops, map: usize, roster: &mut Roster, dt: f32) {
             }
         });
     }
-    map_op(o, map_op::PENDING, map, 0.0, &[]);
-    flush_breaks(map);
+    flush_pending(map);
     roster.flush();
     map_op(o, map_op::TICK, map, 0.0, &[]);
 }

@@ -470,6 +470,7 @@ static void SetScriptArgs(asIScriptContext *apCtx, const OhplSeArg *apArgs, size
 }
 
 static void (*gpSeBreak)(void *) = NULL;
+static void (*gpSeCollide)(void *, void *, void *, const cPhysicsContactData *) = NULL;
 
 static const OhplSeHost gSeHost = {
 	+[](void *c, cMatrixf *m) { *m = ((cSomaLuxEntity *)c)->GetMatrix(); },
@@ -530,7 +531,16 @@ static const OhplSeHost gSeHost = {
 		if (cParticleSystem *p = ((cSomaLuxMap *)m)->GetWorld()->CreateParticleSystem(n.Str(), f.Str(), 1))
 			p->SetMatrix(*x);
 	},
-	+[](void (*f)(void *)) { gpSeBreak = f; },
+	+[](void *c) { return (size_t)((cSomaLuxEntity *)c)->mpMap; },
+	+[](void *c, double t) {
+		cSomaLuxEntity::cBreakBodyCallback &b = ((cSomaLuxEntity *)c)->mBreakCallback;
+		if (b.mpEntity)
+			return false;
+		b.mpEntity = (cSomaLuxEntity *)c;
+		b.mfStartTime = t;
+		return true;
+	},
+	+[](void (*b)(void *), void (*c)(void *, void *, void *, const cPhysicsContactData *)) { gpSeBreak = b; gpSeCollide = c; },
 	+[](void *c) { return ((cSomaLuxEntity *)c)->mpNames; },
 	+[](void *c) { ((cSomaLuxEntity *)c)->UpdateGuiScreen(); },
 	+[](void *c, OhplSeGui *g) {
@@ -680,7 +690,7 @@ void cSomaLuxEntity::ApplyInstanceVars(cSomaLuxEntity *apPlayer)
 	{
 		cSomaLuxEntity *mpThis, *mpPlayer;
 	} replay{this, apPlayer};
-	ohpl_gs1_apply_instance_vars(&inst, &vars, +[](void *apCtx, const OhplGs1Op *apOp) {
+	ohpl_gs1_apply_instance_vars(this, &inst, &vars, +[](void *apCtx, const OhplGs1Op *apOp) {
 		cReplay &r = *(cReplay *)apCtx;
 		cSomaLuxEntity *e = r.mpThis;
 		tString s0((const char *)apOp->s0, apOp->n0), s1((const char *)apOp->s1, apOp->n1);
@@ -715,10 +725,6 @@ void cSomaLuxEntity::ApplyInstanceVars(cSomaLuxEntity *apPlayer)
 			break;
 		case 6:
 			e->mpCore->mfHealth = apOp->f0;
-			break;
-		case 7:
-			e->mpCore->mbBreakable = true;
-			e->AddBodyCallback();
 			break;
 		case 8:
 			e->mpCore->mfMaxInteractDistance = apOp->f0;
@@ -908,48 +914,10 @@ void cSomaGuiScreenRenderer::OnPostSolidDraw(cRendererCallbackFunctions *apFunct
 	ohpl_se_draw_screens(vEnts.mp, vEnts.mn, mpViewport ? mpViewport->GetCamera() : NULL, pFrustum, apFunctions, apFunctions->GetState(), apFunctions->GetBackend());
 }
 
-void cSomaLuxEntity::AddBodyCallback()
-{
-	if (mBreakCallback.mpEntity)
-		return;
-	mBreakCallback.mpEntity = this;
-	mBreakCallback.mfStartTime = mpMap ? mpMap->GetTime() : 0;
-	for (iPhysicsBody *pBody : mvBodies)
-		pBody->AddBodyCallback(&mBreakCallback);
-}
-
-void cSomaLuxEntity::OnPhysicsCollision(iPhysicsBody *apBody, iPhysicsBody *apCollideBody, const cPhysicsContactData &aData)
-{
-	asIScriptEngine *pEngine = cSomaScriptRuntime::Get()->GetEngine();
-	asITypeInfo *pType = pEngine->GetTypeInfoByName("cPhysicsContactData");
-	if (mpCore->mbScriptCollision == false || mpCore->mbActive == false || GetScript() == NULL || pType == NULL)
-		return;
-	char *pData = (char *)pEngine->CreateScriptObject(pType);
-	for (asUINT i = 0; i < pType->GetPropertyCount(); ++i)
-	{
-		const char *pName;
-		int lOffset;
-		pType->GetProperty(i, &pName, NULL, NULL, NULL, &lOffset);
-		tString sName = pName;
-		if (sName == "mfMaxContactNormalSpeed") memcpy(pData + lOffset, &aData.mfMaxContactNormalSpeed, 4);
-		else if (sName == "mfMaxContactTangentSpeed") memcpy(pData + lOffset, &aData.mfMaxContactTangentSpeed, 4);
-		else if (sName == "mvContactNormal") memcpy(pData + lOffset, &aData.mvContactNormal, 12);
-		else if (sName == "mvContactPosition") memcpy(pData + lOffset, &aData.mvContactPosition, 12);
-	}
-	Call("void OnPhysicsCollision(iPhysicsBody @apBody, iPhysicsBody @apCollideBody, cPhysicsContactData&in apContactData)", [&](asIScriptContext *c) {
-		c->SetArgAddress(0, apBody);
-		c->SetArgAddress(1, apCollideBody);
-		c->SetArgAddress(2, pData);
-	});
-	pEngine->ReleaseScriptObject(pData, pType);
-}
-
-// cLuxProp_BodyCallback::OnBodyCollide (Rebirth 0xc5d3e0); script calls wait until after the Newton step
 void cSomaLuxEntity::cBreakBodyCallback::OnBodyCollide(iPhysicsBody *apBody, iPhysicsBody *apCollideBody, cPhysicsContactData *apContactData)
 {
 	cSomaLuxMap *pMap = mpEntity->mpMap ? mpEntity->mpMap : cSomaLuxMap::GetCurrent();
-	if (mpEntity->mpCore->mbScriptCollision && pMap)
-		pMap->mvPendingCollisions.push_back({mpEntity, apBody, apCollideBody, *apContactData});
+	gpSeCollide(mpEntity, apBody, apCollideBody, apContactData);
 	float fSpeed = apContactData->mfMaxContactNormalSpeed;
 	if (ohpl_gs1_break_gate(mpEntity->mpCore->mbBreakable, mpEntity->mpCore->mbBroken, mpEntity->mpCore->mbActive, fSpeed, pMap != NULL, pMap ? pMap->GetTime() : 0.0, mfStartTime) == false)
 		return;
@@ -1995,12 +1963,6 @@ static void RegisterEntityMethods(asIScriptEngine *e, const char *T)
 		SOMA_METHOD_NEW(e, pJ, "void SetMaxLimitSound(const tString&in asSound, float afMinSpeed)", +[](iPhysicsJoint *j, const tString &s, float m) { SetLimitSound(j->GetMaxLimit(), s, m); });
 	}
 	SOMA_METHOD_NEW(e, T, "void SetAutoSleep(bool abX)", +[](E *p, bool x) { p->SetAutoSleep(x); });
-	if (strcmp(T, "cLuxProp") == 0)
-		SOMA_METHOD_NEW(e, T, "void SetScriptCollisionCallbackActive(bool abX)", +[](E *p, bool x) {
-			p->mpCore->mbScriptCollision = x;
-			if (x)
-				p->AddBodyCallback();
-		});
 	SOMA_METHOD_NEW(e, T, "void SetSaveDataIsUpdated(bool abX)", +[](E *, bool) {});
 	SOMA_METHOD_NEW(e, T, "void SetScriptableIsSaved(bool abX)", +[](E *p, bool b) { p->mbSaved = b; });
 	SOMA_METHOD_NEW(e, T, "void SetFullGameSave(bool abX)", +[](E *, bool) {});

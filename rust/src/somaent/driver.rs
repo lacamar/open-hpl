@@ -92,6 +92,21 @@ pub struct Gui {
 const _: () = assert!(size_of::<Gui>() == 16);
 
 #[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Contact {
+    pub normal_speed: f32,
+    pub tangent_speed: f32,
+    pub normal: Vector3f,
+    pub position: Vector3f,
+    pub force: Vector3f,
+}
+
+const _: () = assert!(size_of::<Contact>() == 44);
+
+type BreakFn = unsafe extern "C" fn(*mut c_void);
+type CollideFn = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, *const Contact);
+
+#[repr(C)]
 pub struct Host {
     pub get_matrix: unsafe extern "C" fn(*mut c_void, *mut Matrixf),
     pub set_matrix_main: unsafe extern "C" fn(*mut c_void, *const Matrixf),
@@ -125,7 +140,9 @@ pub struct Host {
     pub destroy_entity: unsafe extern "C" fn(usize, *mut c_void),
     pub play_sound: unsafe extern "C" fn(usize, Text, Text, *const Matrixf),
     pub play_particles: unsafe extern "C" fn(usize, Text, Text, *const Matrixf),
-    pub set_break: unsafe extern "C" fn(unsafe extern "C" fn(*mut c_void)),
+    pub own_map: unsafe extern "C" fn(*mut c_void) -> usize,
+    pub arm_contacts: unsafe extern "C" fn(*mut c_void, f64) -> bool,
+    pub set_contact_hooks: unsafe extern "C" fn(BreakFn, CollideFn),
     pub names: unsafe extern "C" fn(*mut c_void) -> *mut Names,
     pub update_gui_screen: unsafe extern "C" fn(*mut c_void),
     pub gui: unsafe extern "C" fn(*mut c_void, *mut Gui),
@@ -342,12 +359,12 @@ pub unsafe extern "C" fn ohpl_se_update_move(
 pub(crate) mod tests {
     use super::*;
     use crate::math::IDENTITY;
-    use crate::somaent::fake::{bind, render_set, screen_bounds, screen_target};
     use crate::somaent::fake::{
-        bodies, box_collides, break_callback, break_joints, call_entity, call_map, create_entity,
-        destroy_entity, entities_collide, gui, map_or_current, names, play_particles, play_sound,
-        roster, set_break, update_gui_screen, vars,
+        arm_contacts, bodies, box_collides, break_callback, break_joints, call_entity, call_map,
+        create_entity, destroy_entity, entities_collide, gui, map_or_current, names, own_map,
+        play_particles, play_sound, roster, set_contact_hooks, update_gui_screen, vars,
     };
+    use crate::somaent::fake::{bind, render_set, screen_bounds, screen_target};
     use std::cell::RefCell;
 
     thread_local! {
@@ -436,7 +453,9 @@ pub(crate) mod tests {
         destroy_entity,
         play_sound,
         play_particles,
-        set_break,
+        own_map,
+        arm_contacts,
+        set_contact_hooks,
         names,
         update_gui_screen,
         gui,

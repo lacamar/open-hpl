@@ -79,6 +79,7 @@ unsafe extern "C" {
     fn ohpl_as2_global_prop_index(e: *mut c_void, name: *const c_char) -> c_int;
     fn ohpl_as2_primitive_size(e: *mut c_void, id: c_int) -> c_int;
     fn ohpl_as2_create_object(e: *mut c_void, t: *mut c_void) -> *mut c_void;
+    fn ohpl_as3_release_object(e: *mut c_void, obj: *mut c_void, t: *mut c_void);
     fn ohpl_as2_type_flags(t: *mut c_void) -> u32;
     fn ohpl_as2_type_size(t: *mut c_void) -> c_int;
     fn ohpl_as2_type_id(t: *mut c_void) -> c_int;
@@ -543,6 +544,10 @@ impl Engine {
     pub fn create_object(self, t: Type) -> *mut c_void {
         // SAFETY: plain call.
         unsafe { ohpl_as2_create_object(self.0, t.0) }
+    }
+
+    pub fn release_object(self, obj: *mut c_void, t: Type) {
+        unsafe { ohpl_as3_release_object(self.0, obj, t.0) };
     }
 }
 

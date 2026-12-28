@@ -46,6 +46,10 @@ mod nt {
         unsafe { nb::ohpl_ntb_add_impulse(s.rust, &impulse, world) };
     }
 
+    pub fn add_callback(s: &BodyState, callback: usize) {
+        shell::body_add_callback(s.shell, callback);
+    }
+
     pub fn remove_callback(s: &BodyState, callback: usize) {
         shell::body_remove_callback(s.shell, callback);
     }
@@ -95,6 +99,10 @@ pub(crate) mod nt {
 
     pub fn add_impulse(_: &BodyState, i: Vector3f, _: &Matrixf) {
         log(format!("impulse {} {} {}", i.x, i.y, i.z));
+    }
+
+    pub fn add_callback(_: &BodyState, callback: usize) {
+        log(format!("add callback {callback}"));
     }
 
     pub fn remove_callback(_: &BodyState, callback: usize) {
@@ -196,6 +204,10 @@ impl Body {
 
     pub fn add_impulse(self, v: Vector3f) {
         nt::add_impulse(self.state(), v, &self.ent.world_matrix());
+    }
+
+    pub fn add_callback(self, callback: usize) {
+        nt::add_callback(self.state(), callback);
     }
 
     pub fn remove_callback(self, callback: usize) {

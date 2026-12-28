@@ -62,7 +62,6 @@ public:
 	void OnAction(int alAction, bool abPressed);
 	void UpdateDissolves(float afTimeStep);
 	void CallScriptFloat(const tString &asDecl, float afX);
-	void FlushPending();
 	void LookAtCall(const tString &asFunc, const tString &asName, int alState);
 	bool CollideCall(cSomaLuxEntity *apParent, cSomaLuxEntity *apChild, const tString &asFunc, int alState);
 
@@ -115,8 +114,6 @@ private:
 	void AddEntity(cSomaLuxEntity *apEnt);
 public:
 	int mlNextId = 1;
-	struct cPendingCollision { cSomaLuxEntity *mpEntity; iPhysicsBody *mpBody, *mpCollideBody; cPhysicsContactData mData; };
-	std::vector<cPendingCollision> mvPendingCollisions;
 	std::set<std::tuple<cSomaLuxEntity *, cSomaLuxEntity *, tString>> msetColliding;
 private:
 	struct cDissolve { cMeshEntity *mpEntity; float mfAlpha, mfSpeed; };

@@ -451,14 +451,6 @@ void cSomaLuxMap::PostUpdate(float afTimeStep)
 		ohpl_slx_map_post_update((size_t)this, mpRoster, afTimeStep);
 }
 
-void cSomaLuxMap::FlushPending()
-{
-	std::vector<cPendingCollision> vCollisions;
-	vCollisions.swap(mvPendingCollisions);
-	for (cPendingCollision &col : vCollisions)
-		col.mpEntity->OnPhysicsCollision(col.mpBody, col.mpCollideBody, col.mData);
-}
-
 void cSomaLuxMap::LookAtCall(const tString &asFunc, const tString &asName, int alState)
 {
 	tString sName = asName;
@@ -508,7 +500,6 @@ static int32_t MapOp(cSomaLuxMap *apMap, OhplS5Io *io, const tString &asIn)
 	case kOhplS9Map_CRITTER_FRAME: SomaBeginCritterFrame(); return 0;
 	case kOhplS9Map_LIGHT_CONN: SomaUpdateLightConnections(); return 0;
 	case kOhplS9Map_SOUNDSCAPE: cSomaSoundscape::Get()->Update(apMap, io->f[0]); return 0;
-	case kOhplS9Map_PENDING: apMap->FlushPending(); return 0;
 	case kOhplS9Map_TICK: ohpl_so_hc_script_tick(); return 0;
 	case kOhplS9Map_LOOK_CAMERA:
 	{

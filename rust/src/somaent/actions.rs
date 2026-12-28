@@ -1,7 +1,7 @@
-use super::driver::{Arg, Gui, Text};
+use super::driver::{Arg, Contact, Gui, Text};
 use super::logic::{self, GuiGate};
 use super::names::Names;
-use super::natives::{core_at, ent_at, host};
+use super::natives::{core_at, ent_at, host, script_engine};
 use super::procanim;
 use crate::engine_api::body::Body;
 use crate::engine_api::char::Char;
@@ -10,6 +10,8 @@ use crate::math::{add3, fma, mul3, normalized, sub3, translation, v3};
 use crate::resources::vars::{Vars, vars};
 use crate::somalux::s5c_game::ohpl_s5c_game_interact_distance;
 use crate::somalux::s5d_player::ohpl_s5d_body;
+use crate::somalux::s9_map::ohpl_s9_map_time;
+use crate::somascript::s2_as::Prop;
 use crate::somaui::ffi_s8d as imgui;
 use crate::types::{Matrixf, Vector3f};
 use std::ffi::c_void;
@@ -17,10 +19,30 @@ use std::sync::{Mutex, PoisonError};
 
 const ON_GUI_FUNC: usize = 13;
 
-static BREAKS: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
+type Queue<T> = Mutex<Vec<(usize, T)>>;
 
-fn breaks<R>(f: impl FnOnce(&mut Vec<(usize, usize)>) -> R) -> R {
-    f(&mut BREAKS.lock().unwrap_or_else(PoisonError::into_inner))
+struct Collision {
+    ent: usize,
+    body: usize,
+    other: usize,
+    contact: Contact,
+}
+
+static BREAKS: Queue<usize> = Mutex::new(Vec::new());
+static COLLISIONS: Queue<Collision> = Mutex::new(Vec::new());
+
+fn queue<T>(q: &Queue<T>, map: usize, item: T) {
+    q.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push((map, item));
+}
+
+fn take_queued<T>(q: &Queue<T>, map: usize) -> Vec<T> {
+    q.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .extract_if(.., |(m, _)| *m == map)
+        .map(|(_, item)| item)
+        .collect()
 }
 
 fn vars_of<'a>(ent: *mut c_void, instance: bool) -> &'a Vars {
@@ -227,23 +249,104 @@ pub(super) fn break_entity(ent: *mut c_void) {
         return;
     }
     c.mbBroken = true;
-    breaks(|b| b.push((map, ent as usize)));
+    queue(&BREAKS, map, ent as usize);
 }
 
 pub(super) unsafe extern "C" fn break_from_contact(ent: *mut c_void) {
     break_entity(ent);
 }
 
-fn take_breaks(map: usize) -> Vec<usize> {
-    breaks(|b| {
-        b.extract_if(.., |(m, _)| *m == map)
-            .map(|(_, ent)| ent)
-            .collect()
-    })
+pub(super) fn add_body_callback(ent: *mut c_void) {
+    let h = host();
+    let start = match unsafe { (h.own_map)(ent) } {
+        0 => 0.0,
+        map => ohpl_s9_map_time(map),
+    };
+    if !unsafe { (h.arm_contacts)(ent, start) } {
+        return;
+    }
+    let callback = unsafe { (h.break_callback)(ent) };
+    for b in bodies(ent) {
+        b.add_callback(callback);
+    }
 }
 
-pub(crate) fn flush_breaks(map: usize) {
-    for ent in take_breaks(map) {
+pub(super) fn make_breakable(ent: *mut c_void) {
+    core_at(ent).mbBreakable = true;
+    add_body_callback(ent);
+}
+
+pub(super) fn set_script_collision(ent: *mut c_void, on: bool) {
+    core_at(ent).mbScriptCollision = on;
+    if on {
+        add_body_callback(ent);
+    }
+}
+
+pub(super) unsafe extern "C" fn collide_from_contact(
+    ent: *mut c_void,
+    body: *mut c_void,
+    other: *mut c_void,
+    contact: *const Contact,
+) {
+    let map = unsafe { (host().map_or_current)(ent) };
+    if map == 0 || !core_at(ent).mbScriptCollision {
+        return;
+    }
+    let hit = Collision {
+        ent: ent as usize,
+        body: body as usize,
+        other: other as usize,
+        contact: unsafe { *contact },
+    };
+    queue(&COLLISIONS, map, hit);
+}
+
+fn write_contact(contact: &Contact, props: &[Prop], out: *mut c_void) {
+    for p in props {
+        let (n, v) = (contact.normal, contact.position);
+        let field: &[f32] = match p.name.as_slice() {
+            b"mfMaxContactNormalSpeed" => &[contact.normal_speed],
+            b"mfMaxContactTangentSpeed" => &[contact.tangent_speed],
+            b"mvContactNormal" => &[n.x, n.y, n.z],
+            b"mvContactPosition" => &[v.x, v.y, v.z],
+            _ => continue,
+        };
+        let at = out.wrapping_byte_offset(p.offset as isize).cast::<f32>();
+        unsafe { std::ptr::copy_nonoverlapping(field.as_ptr(), at, field.len()) };
+    }
+}
+
+fn on_physics_collision(hit: &Collision) {
+    let ent = hit.ent as *mut c_void;
+    let c = core_at(ent);
+    if !c.mbScriptCollision || !c.mbActive {
+        return;
+    }
+    let engine = script_engine();
+    let Some(ty) = engine.type_by_name(b"cPhysicsContactData") else {
+        return;
+    };
+    let data = engine.create_object(ty);
+    write_contact(&hit.contact, &ty.props(), data);
+    script_call(
+        ent,
+        "void OnPhysicsCollision(iPhysicsBody @apBody, iPhysicsBody @apCollideBody, cPhysicsContactData&in apContactData)",
+        &[
+            Arg::address(hit.body as *mut c_void),
+            Arg::address(hit.other as *mut c_void),
+            Arg::address(data),
+        ],
+        std::ptr::null_mut(),
+    );
+    engine.release_object(data, ty);
+}
+
+pub(crate) fn flush_pending(map: usize) {
+    for hit in take_queued(&COLLISIONS, map) {
+        on_physics_collision(&hit);
+    }
+    for ent in take_queued(&BREAKS, map) {
         do_break(ent as *mut c_void);
     }
 }
@@ -336,7 +439,8 @@ fn do_break(ent: *mut c_void) {
 }
 
 pub(crate) fn forget_map(map: usize) {
-    take_breaks(map);
+    take_queued(&COLLISIONS, map);
+    take_queued(&BREAKS, map);
 }
 
 #[cfg(test)]
@@ -347,11 +451,13 @@ mod tests {
     use crate::math::IDENTITY;
     use crate::physics::character::CharState;
     use crate::somaent::driver::tests::take;
+    use crate::somaent::ent_core::Core;
     use crate::somaent::fake::{FakeEnt, spawn_next};
     use crate::somaent::names::ohpl_se_names_set;
     use crate::somaent::procanim::{TrackDef, ohpl_se_proc_add};
     use crate::somalux::roster::Roster;
     use crate::somalux::s5d_player;
+    use crate::somalux::s9_map::advance_time;
     use crate::somaui::s8d::ImGui;
     use crate::somaui::s8d_tests::detached_im;
 
@@ -527,10 +633,10 @@ mod tests {
         set_health(other.ptr(), 5.0);
         assert!(e.core.mbBroken && !other.core.mbBroken);
         assert_eq!(take(), ["call void OnHealthChange()"; 3]);
-        flush_breaks(102);
+        flush_pending(102);
         assert!(take().is_empty());
-        flush_breaks(101);
-        flush_breaks(101);
+        flush_pending(101);
+        flush_pending(101);
         assert_eq!(take(), ["destroy 101 "]);
     }
 
@@ -566,7 +672,7 @@ mod tests {
         unsafe { break_from_contact(e.ptr()) };
         assert!(e.core.mbBroken);
         crate::somalux::s9_map::ohpl_s9_map_free(105);
-        flush_breaks(105);
+        flush_pending(105);
         assert!(take().is_empty());
     }
 
@@ -603,7 +709,7 @@ mod tests {
         pieces.bodies = vec![body_at("piece", 3.0, 7.0)];
         spawn_next(&mut pieces);
         break_entity(e.ptr());
-        flush_breaks(110);
+        flush_pending(110);
         let want = [
             "create 110 vase_broken vase_broken.ent at 7 scale 1.5",
             "sound 110 vase_BreakSound smash at 7",
@@ -622,7 +728,7 @@ mod tests {
         let mut e = breakable("vase", 111, &vars);
         e.bodies = vec![body_at("vase_a", 0.0, 4.0), body_at("vase_b", 0.0, 7.0)];
         break_entity(e.ptr());
-        flush_breaks(111);
+        flush_pending(111);
         let sound = "sound 111 vase_BreakSound smash at 4";
         assert_eq!(take(), [sound, "destroy 111 vase"]);
     }
@@ -633,7 +739,7 @@ mod tests {
         let mut e = breakable("chain", 112, &vars);
         e.bodies = vec![fake_body("chain_a")];
         break_entity(e.ptr());
-        flush_breaks(112);
+        flush_pending(112);
         assert_eq!(take(), ["break joints", "destroy 112 chain"]);
     }
 
@@ -646,6 +752,113 @@ mod tests {
             v3(0.5, 1.0, -2.0),
         );
         assert_eq!(got, v3(0.5, 4.0, -2.0));
+    }
+
+    #[test]
+    fn bodies_get_the_callback_once_with_the_time_of_the_own_map() {
+        advance_time(113, 2.5);
+        let mut e = breakable("vase", 113, &[]);
+        e.own_map = 113;
+        e.bodies = vec![fake_body("a"), fake_body("b")];
+        make_breakable(e.ptr());
+        assert!(e.core.mbBreakable);
+        advance_time(113, 1.0);
+        make_breakable(e.ptr());
+        assert_eq!(e.armed_at, Some(2.5));
+        assert_eq!(nt::take(), ["add callback 77"; 2]);
+
+        let mut loading = breakable("vase", 113, &[]);
+        make_breakable(loading.ptr());
+        assert_eq!(loading.armed_at, Some(0.0));
+        take();
+    }
+
+    const CONTACT: Contact = Contact {
+        normal_speed: 1.0,
+        tangent_speed: 2.0,
+        normal: v3(3.0, 4.0, 5.0),
+        position: v3(6.0, 7.0, 8.0),
+        force: v3(9.0, 9.0, 9.0),
+    };
+
+    fn hit(e: &mut FakeEnt, body: usize) {
+        let (body, other) = (body as *mut c_void, 3 as *mut c_void);
+        unsafe { collide_from_contact(e.ptr(), body, other, &CONTACT) };
+    }
+
+    fn script_collider(map: usize) -> FakeEnt {
+        let mut e = FakeEnt::on_map(map);
+        e.core.mbActive = true;
+        e.core.mbScriptCollision = true;
+        e
+    }
+
+    fn calls_to_bodies(log: &[String]) -> Vec<&str> {
+        let bodies = |l: &String| l.starts_with("call void OnPhysicsCollision(");
+        log.iter()
+            .filter(|l| bodies(l))
+            .filter_map(|l| l.split(" @").nth(3))
+            .collect()
+    }
+
+    #[test]
+    fn collision_passes_the_contact_by_script_property_name() {
+        let mut e = script_collider(114);
+        hit(&mut e, 2);
+        assert!(take().is_empty());
+        flush_pending(114);
+        flush_pending(114);
+        let log = take();
+        assert_eq!(log.len(), 2);
+        let decl = "call void OnPhysicsCollision(iPhysicsBody @apBody, iPhysicsBody @apCollideBody, cPhysicsContactData&in apContactData) @2 @3 @";
+        assert!(log[0].starts_with(decl));
+        let want = "release 5 [1.0, 6.0, 7.0, 8.0, 3.0, 4.0, 5.0, 2.0, -1.0, -1.0, -1.0]";
+        assert_eq!(log[1], want);
+    }
+
+    #[test]
+    fn collisions_run_in_order_before_the_breaks_of_the_same_map() {
+        let (mut e, mut other) = (script_collider(115), script_collider(116));
+        break_entity(e.ptr());
+        hit(&mut e, 2);
+        hit(&mut other, 4);
+        hit(&mut e, 7);
+        flush_pending(115);
+        let log = take();
+        assert_eq!(calls_to_bodies(&log), ["2", "7"]);
+        assert_eq!(log.last().map(String::as_str), Some("destroy 115 "));
+        flush_pending(116);
+        assert_eq!(calls_to_bodies(&take()), ["4"]);
+    }
+
+    #[test]
+    fn collisions_need_the_script_flag_a_map_and_an_active_entity() {
+        let mut unmapped = script_collider(0);
+        hit(&mut unmapped, 2);
+        flush_pending(0);
+        let mut silent = script_collider(117);
+        silent.core.mbScriptCollision = false;
+        hit(&mut silent, 2);
+        silent.core.mbScriptCollision = true;
+        flush_pending(117);
+        assert!(take().is_empty());
+        let changes: [fn(&mut Core); 2] = [|c| c.mbActive = false, |c| c.mbScriptCollision = false];
+        for change in changes {
+            let mut e = script_collider(117);
+            hit(&mut e, 2);
+            change(&mut e.core);
+            flush_pending(117);
+            assert!(take().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_freed_map_drops_its_collisions() {
+        let mut e = script_collider(118);
+        hit(&mut e, 2);
+        crate::somalux::s9_map::ohpl_s9_map_free(118);
+        flush_pending(118);
+        assert!(take().is_empty());
     }
 
     #[test]

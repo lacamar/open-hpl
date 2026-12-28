@@ -125,6 +125,11 @@ fn with_map<R>(map: usize, f: impl FnOnce(&mut MapTimers) -> R) -> R {
     MAPS.with(|m| f(m.borrow_mut().entry(map).or_default()))
 }
 
+#[cfg(test)]
+pub(crate) fn advance_time(map: usize, seconds: f64) {
+    with_map(map, |m| m.time += seconds);
+}
+
 fn dump(o: &dyn Ops, line: &str) {
     if o.go(op::DUMP_ENABLED, Io::new()).0 != 0 {
         send(o, op::DUMP_LOG, format!("s9 {line}").as_bytes());

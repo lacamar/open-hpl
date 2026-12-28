@@ -45,10 +45,6 @@ struct OhplGs1Vars
 	void *ctx;
 };
 
-// kind: 0 interact callback (s0, b0 auto remove), 1 look-at (s0, b0 auto remove, b1 check centre, b2 check ray, f0 max
-// distance, f1 delay), 2 collide callback (s0 child, s1 func, b0 on the player), 3 user var (s0), 4 connection callback
-// (s0), 5 connection (s0 entity, b0 invert, i0 states used), 6 health (f0), 7 breakable, 8 max interact distance (f0),
-// 9 interaction disabled
 struct OhplGs1Op
 {
 	unsigned kind;
@@ -117,7 +113,7 @@ extern "C" {
 	float ohpl_gs1_liquid_wave_height(float surface_y, float amp, float freq, float time, float cx, float cz);
 	float ohpl_gs1_liquid_surface(const OhplGs1Obb *b);
 
-	void ohpl_gs1_apply_instance_vars(const OhplGs1Vars *inst, const OhplGs1Vars *vars, void (*sink)(void *, const OhplGs1Op *), void *sink_ctx);
+	void ohpl_gs1_apply_instance_vars(void *ent, const OhplGs1Vars *inst, const OhplGs1Vars *vars, void (*sink)(void *, const OhplGs1Op *), void *sink_ctx);
 }
 
 #endif

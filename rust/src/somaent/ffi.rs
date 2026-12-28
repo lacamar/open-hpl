@@ -1,5 +1,6 @@
 //! C ABI for the Lux entity layer, mirrored in `soma/src/game/RustSomaEntity.h`.
 
+use super::actions;
 use super::effects;
 use super::geom::{self, Obb};
 use super::logic;
@@ -536,8 +537,8 @@ impl OpOut {
     }
 }
 
-fn to_out(op: &Op) -> OpOut {
-    match *op {
+fn to_out(op: &Op) -> Option<OpOut> {
+    Some(match *op {
         Op::InteractCallback { func, auto_remove } => OpOut {
             b0: auto_remove,
             ..OpOut::new(0).s0(func)
@@ -580,32 +581,94 @@ fn to_out(op: &Op) -> OpOut {
             f0: f,
             ..OpOut::new(6)
         },
-        Op::Breakable => OpOut::new(7),
+        Op::Breakable => return None,
         Op::MaxInteractDistance(f) => OpOut {
             f0: f,
             ..OpOut::new(8)
         },
         Op::InteractionDisabled => OpOut::new(9),
-    }
+    })
 }
 
-/// Parses the instance variables of an entity; each op reaches `sink` in order, with strings valid
-/// for the call only.
-///
-/// # Safety
-/// `inst` and `vars` are live for the call; `sink` accepts `sink_ctx` and an `OpOut`.
+#[allow(clippy::missing_safety_doc)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_gs1_apply_instance_vars(
+    ent: *mut c_void,
     inst: *const VarsRef,
     vars: *const VarsRef,
     sink: unsafe extern "C" fn(*mut c_void, *const OpOut),
     sink_ctx: *mut c_void,
 ) {
-    // SAFETY: caller contract.
     let (inst, vars) = unsafe { (&*inst, &*vars) };
-    props::apply_instance_vars(inst, vars, &mut |op| {
-        let out = to_out(&op);
-        // SAFETY: caller contract; `out` outlives the call.
-        unsafe { sink(sink_ctx, &out) };
+    props::apply_instance_vars(inst, vars, &mut |op| match to_out(&op) {
+        Some(out) => unsafe { sink(sink_ctx, &out) },
+        None => actions::make_breakable(ent),
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::resources::vars::Vars;
+    use crate::somaent::fake::FakeEnt;
+
+    fn var<'a>(ctx: *mut c_void, name: *const u8, n: usize) -> (&'a Vars, &'a [u8]) {
+        unsafe { (&*ctx.cast::<Vars>(), units(name, n)) }
+    }
+
+    unsafe extern "C" fn get_string(
+        ctx: *mut c_void,
+        name: *const u8,
+        n: usize,
+        out: unsafe extern "C" fn(*mut c_void, *const u8, usize),
+        out_ctx: *mut c_void,
+    ) {
+        let (vars, name) = var(ctx, name, n);
+        let s = vars.get(name).unwrap_or_default();
+        unsafe { out(out_ctx, s.as_ptr(), s.len()) };
+    }
+
+    unsafe extern "C" fn get_bool(ctx: *mut c_void, p: *const u8, n: usize, def: bool) -> bool {
+        let (vars, name) = var(ctx, p, n);
+        vars.get_bool(name, def)
+    }
+
+    unsafe extern "C" fn get_float(ctx: *mut c_void, p: *const u8, n: usize, def: f32) -> f32 {
+        let (vars, name) = var(ctx, p, n);
+        vars.get_float(name, def)
+    }
+
+    unsafe extern "C" fn get_int(ctx: *mut c_void, p: *const u8, n: usize, def: i32) -> i32 {
+        let (vars, name) = var(ctx, p, n);
+        vars.get_int(name, def)
+    }
+
+    const OPS: VarsOps = VarsOps {
+        get_string,
+        get_bool,
+        get_float,
+        get_int,
+    };
+
+    unsafe extern "C" fn collect_kind(kinds: *mut c_void, op: *const OpOut) {
+        unsafe { (*kinds.cast::<Vec<u32>>()).push((*op).kind) };
+    }
+
+    #[test]
+    fn active_break_arms_the_entity_and_skips_the_host_replay() {
+        for (active, armed) in [("true", Some(0.0)), ("false", None)] {
+            let mut e = FakeEnt::new();
+            e.vars.set(b"BreakActive", active.as_bytes());
+            let of = |v: &mut Vars| VarsRef {
+                ops: &OPS,
+                ctx: std::ptr::from_mut(v).cast(),
+            };
+            let (inst, vars) = (of(&mut e.instance), of(&mut e.vars));
+            let mut kinds: Vec<u32> = Vec::new();
+            let out = (&raw mut kinds).cast();
+            unsafe { ohpl_gs1_apply_instance_vars(e.ptr(), &inst, &vars, collect_kind, out) };
+            assert_eq!((e.core.mbBreakable, e.armed_at), (armed.is_some(), armed));
+            assert_eq!(kinds, [4, 6]);
+        }
+    }
 }

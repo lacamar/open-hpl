@@ -238,8 +238,6 @@ public:
 
 	std::vector<cColor> mvEffectDefaults;
 
-	void AddBodyCallback();
-	void OnPhysicsCollision(iPhysicsBody *apBody, iPhysicsBody *apCollideBody, const cPhysicsContactData &aData);
 	class cBreakBodyCallback : public iPhysicsBodyCallback
 	{
 	public:
