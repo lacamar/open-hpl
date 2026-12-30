@@ -66,6 +66,7 @@ pub struct Hooks {
         *mut f32,
     ) -> bool,
     pub point_in_obb: unsafe extern "C" fn(*const Obb, *const Vector3f) -> bool,
+    pub entity_boxes: unsafe extern "C" fn(P, bool, PushBox, P),
     pub shape_boxes: unsafe extern "C" fn(P, *const Matrixf, PushBox, P),
     pub create_liquid: unsafe extern "C" fn(P, P),
     pub place_liquid: unsafe extern "C" fn(P),
@@ -84,6 +85,15 @@ pub struct Hooks {
     pub entities_collide: unsafe extern "C" fn(P, P) -> bool,
     pub closest_body_callback:
         unsafe extern "C" fn(P, usize, Text, *const Vector3f, *const Vector3f, f32),
+    pub closest_body: unsafe extern "C" fn(
+        *const Vector3f,
+        *const Vector3f,
+        f32,
+        *mut f32,
+        *mut Vector3f,
+    ) -> usize,
+    pub for_matching: unsafe extern "C" fn(Text, unsafe extern "C" fn(P, P), P),
+    pub find_entity: unsafe extern "C" fn(Text) -> P,
 }
 
 pub(super) static HOOKS: Hooks = Hooks {
@@ -92,6 +102,9 @@ pub(super) static HOOKS: Hooks = Hooks {
     player_looks_at: rays::player_looks_at_hook,
     entities_collide: rays::entities_collide_hook,
     closest_body_callback: rays::closest_body_callback_hook,
+    closest_body: rays::closest_body_hook,
+    for_matching: rays::for_matching_hook,
+    find_entity: rays::find_entity_hook,
     on_interact: on_interact_hook,
     create_area_body: create_area_body_hook,
     clear_ids,
@@ -100,6 +113,7 @@ pub(super) static HOOKS: Hooks = Hooks {
     object_from_id: object_from_id_hook,
     closest_entity: closest_entity_hook,
     point_in_obb: point_in_obb_hook,
+    entity_boxes: entity_boxes_hook,
     shape_boxes: shape_boxes_hook,
     create_liquid: liquid::create_liquid,
     place_liquid: liquid::place_liquid,
@@ -502,6 +516,12 @@ unsafe extern "C" fn shape_boxes_hook(shape: P, m: *const Matrixf, push: PushBox
     let mut out = Vec::new();
     shape_boxes(shape, unsafe { &*m }, &mut out);
     for b in out {
+        unsafe { push(user, &b) };
+    }
+}
+
+unsafe extern "C" fn entity_boxes_hook(ent: P, shapes: bool, push: PushBox, user: P) {
+    for b in entity_boxes(ent, shapes) {
         unsafe { push(user, &b) };
     }
 }

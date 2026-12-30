@@ -2,8 +2,8 @@ use super::driver::Text;
 use super::driver::tests::take;
 use super::fake::{FakeEnt, PHYSICS, Physics};
 use super::geom::Obb;
+use super::interaction::on_interact;
 use super::interaction::{HOOKS, SHAPE_COMPOUND, SHAPE_NULL, Shape, change_connection_state};
-use super::interaction::{entity_boxes, on_interact};
 use super::s3::OhplS3Id;
 use crate::engine_api::body::Body;
 use crate::engine_api::tests::fake_body;
@@ -226,9 +226,7 @@ unsafe extern "C" fn push(user: *mut c_void, b: *const Obb) {
 
 fn boxes(ent: &mut FakeEnt, shapes: bool) -> Vec<(f32, f32)> {
     let mut out: Vec<(f32, f32)> = Vec::new();
-    for b in entity_boxes(ent.ptr(), shapes) {
-        unsafe { push((&raw mut out).cast(), &b) };
-    }
+    unsafe { (HOOKS.entity_boxes)(ent.ptr(), shapes, push, (&raw mut out).cast()) };
     out
 }
 

@@ -157,3 +157,23 @@ fn closest_body_reports_the_nearest_solid_hit_to_the_script() {
     hits(&[(1.0, ghost)]);
     assert!(call(map).concat().contains(" false 0 "));
 }
+
+#[test]
+fn script_lookups_search_the_current_map() {
+    let (roster, _) = map();
+    let (mut door, mut lamp) = (FakeEnt::named("door_1"), FakeEnt::named("lamp"));
+    door.join(roster);
+    lamp.join(roster);
+    let find = |name: &[u8]| unsafe { (HOOKS.find_entity)(super::driver::Text::new(name)) };
+    assert_eq!(find(b"LAMP"), lamp.ptr());
+    assert!(find(b"nothing").is_null());
+    unsafe extern "C" fn push(ent: super::interaction::P, user: super::interaction::P) {
+        unsafe { &mut *user.cast::<Vec<super::interaction::P>>() }.push(ent);
+    }
+    let mut seen: Vec<super::interaction::P> = Vec::new();
+    let pattern = super::driver::Text::new(b"door_*");
+    unsafe { (HOOKS.for_matching)(pattern, push, (&raw mut seen).cast()) };
+    assert_eq!(seen, [door.ptr()]);
+    PHYSICS.with_borrow_mut(|p| p.current_map = 0);
+    assert!(find(b"lamp").is_null());
+}

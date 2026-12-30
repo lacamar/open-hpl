@@ -205,6 +205,7 @@ struct OhplSeHooks
 	size_t (*object_from_id)(const cSomaID &, OhplSeText type);
 	bool (*closest_entity)(size_t map, const cVector3f &start, const cVector3f &dir, float len, int type, void **ent, size_t *body, float *dist);
 	bool (*point_in_obb)(const OhplGs1Obb &, const cVector3f &);
+	void (*entity_boxes)(void *, bool shapes, void (*push)(void *, const OhplGs1Obb *), void *);
 	void (*shape_boxes)(void *shape, const cMatrixf &, OhplSePushBox, void *);
 	void (*create_liquid)(void *, void *world);
 	void (*place_liquid)(void *);
@@ -220,6 +221,9 @@ struct OhplSeHooks
 	bool (*player_looks_at)(void *);
 	bool (*entities_collide)(void *, void *);
 	void (*closest_body_callback)(void *, size_t map, OhplSeText func, const cVector3f *from, const cVector3f *dir, float len);
+	size_t (*closest_body)(const cVector3f *from, const cVector3f *dir, float len, float *dist, cVector3f *normal);
+	void (*for_matching)(OhplSeText name, void (*each)(void *ent, void *user), void *user);
+	void *(*find_entity)(OhplSeText name);
 };
 
 extern OhplSeHooks gSomaSeHooks;

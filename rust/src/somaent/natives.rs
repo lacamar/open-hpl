@@ -66,7 +66,7 @@ pub(super) fn stop_move(c: &mut Core) {
     c.mRotate.stop();
 }
 
-fn for_matching<F: FnMut(*mut c_void)>(name: &[u8], mut each: F) {
+pub(super) fn for_matching<F: FnMut(*mut c_void)>(name: &[u8], mut each: F) {
     let map = unsafe { (host().map_or_current)(std::ptr::null_mut()) };
     if map == 0 {
         return;

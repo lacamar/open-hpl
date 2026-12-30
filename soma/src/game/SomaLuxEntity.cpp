@@ -451,6 +451,17 @@ static void RunMoveCallback(cSomaLuxEntity *apEnt, cSomaLuxEntity::eSeStr aWhich
 }
 
 
+template <class F> static void ForMatching(const tString &asName, F aFunc)
+{
+	gSomaSeHooks.for_matching({(const unsigned char *)asName.data(), asName.size()},
+							  [](void *ent, void *func) { (*(F *)func)((cSomaLuxEntity *)ent); }, &aFunc);
+}
+
+static cSomaLuxEntity *Find(const tString &asName)
+{
+	return (cSomaLuxEntity *)gSomaSeHooks.find_entity({(const unsigned char *)asName.data(), asName.size()});
+}
+
 static void SetScriptArgs(asIScriptContext *apCtx, const OhplSeArg *apArgs, size_t alNum, std::vector<tString> &avStrings)
 {
 	avStrings.reserve(alNum);
@@ -1155,6 +1166,15 @@ static void *CastEntity3D(iEntity3D *e, const tString &asType)
 	return NULL;
 }
 
+typedef OhplGs1Obb cSomaOBB;
+
+static void PushBox(void *apOut, const cSomaOBB *apBox) { ((std::vector<cSomaOBB> *)apOut)->push_back(*apBox); }
+
+static void EntityBoxes(cSomaLuxEntity *apEnt, std::vector<cSomaOBB> &avOut, bool abShapes = true)
+{
+	gSomaSeHooks.entity_boxes(apEnt, abShapes, PushBox, &avOut);
+}
+
 static void RegisterEntityMethods(asIScriptEngine *e, const char *T)
 {
 	typedef cSomaLuxEntity E;
@@ -1389,11 +1409,11 @@ static void RegisterEntityMethods(asIScriptEngine *e, const char *T)
 	SOMA_METHOD_NEW(e, T, "void SetVarVector2f(const tString&in asName, const cVector2f&in avX)", +[](E *p, S n, const cVector2f &v) { p->SetVar(n, v.ToFileString()); });
 	SOMA_METHOD_NEW(e, T, "void SetVarVector3f(const tString&in asName, const cVector3f&in avX)", +[](E *p, S n, const cVector3f &v) { p->SetVar(n, v.ToFileString()); });
 	SOMA_METHOD_NEW(e, T, "void SetVarColor(const tString&in asName, const cColor&in aX)", +[](E *p, S n, const cColor &v) { p->SetVar(n, v.ToFileString()); });
-	SOMA_METHOD_NEW(e, T, "void IncVarVector2f(const tString&in asName, const cVector2f&in avX)", +[](E *p, S n, const cVector2f &v) { p->SetVar(n, (cString::ToVector2f(VarGet(p, n).c_str(), 0) + v).ToFileString()); });
-	SOMA_METHOD_NEW(e, T, "void IncVarVector3f(const tString&in asName, const cVector3f&in avX)", +[](E *p, S n, const cVector3f &v) { p->SetVar(n, (cString::ToVector3f(VarGet(p, n).c_str(), 0) + v).ToFileString()); });
-	SOMA_METHOD_NEW(e, T, "cVector2f GetVarVector2f(const tString&in asName)", +[](E *p, S n) { return cString::ToVector2f(VarGet(p, n).c_str(), 0); });
-	SOMA_METHOD_NEW(e, T, "cVector3f GetVarVector3f(const tString&in asName)", +[](E *p, S n) { return cString::ToVector3f(VarGet(p, n).c_str(), 0); });
-	SOMA_METHOD_NEW(e, T, "cColor GetVarColor(const tString&in asName)", +[](E *p, S n) { return cString::ToColor(VarGet(p, n).c_str(), cColor(0, 0)); });
+	SOMA_METHOD_NEW(e, T, "void IncVarVector2f(const tString&in asName, const cVector2f&in avX)", +[](E *p, S n, const cVector2f &v) { p->SetVar(n, (cString::ToVector2f(p->VarValue(n).c_str(), 0) + v).ToFileString()); });
+	SOMA_METHOD_NEW(e, T, "void IncVarVector3f(const tString&in asName, const cVector3f&in avX)", +[](E *p, S n, const cVector3f &v) { p->SetVar(n, (cString::ToVector3f(p->VarValue(n).c_str(), 0) + v).ToFileString()); });
+	SOMA_METHOD_NEW(e, T, "cVector2f GetVarVector2f(const tString&in asName)", +[](E *p, S n) { return cString::ToVector2f(p->VarValue(n).c_str(), 0); });
+	SOMA_METHOD_NEW(e, T, "cVector3f GetVarVector3f(const tString&in asName)", +[](E *p, S n) { return cString::ToVector3f(p->VarValue(n).c_str(), 0); });
+	SOMA_METHOD_NEW(e, T, "cColor GetVarColor(const tString&in asName)", +[](E *p, S n) { return cString::ToColor(p->VarValue(n).c_str(), cColor(0, 0)); });
 
 	cSomaLuxScriptable::RegisterTimerNatives(e, T);
 }
@@ -1841,7 +1861,8 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 				  }
 				  return bFound;
 			  });
-	SOMA_FUNC(e, "iPhysicsBody@ cLux_GetClosestBody(const cVector3f&in avStart,const cVector3f&in avDir, float afRayLength, float &out afDistance, cVector3f &out avSurfaceNormal)", SomaClosestBody);
+	SOMA_FUNC(e, "iPhysicsBody@ cLux_GetClosestBody(const cVector3f&in avStart,const cVector3f&in avDir, float afRayLength, float &out afDistance, cVector3f &out avSurfaceNormal)",
+			  +[](const cVector3f &st, const cVector3f &dir, float len, float &fDist, cVector3f &vNormal) { return (iPhysicsBody *)gSomaSeHooks.closest_body(&st, &dir, len, &fDist, &vNormal); });
 	SOMA_METHOD(e, "cLuxMap", "void GetClosestBody(const tString&in asCallbackFunc, const cVector3f&in avStart,const cVector3f&in avDir, float afRayLength)",
 				+[](cSomaLuxMap *m, const tString &f, const cVector3f &st, const cVector3f &dir, float len) { gSomaSeHooks.closest_body_callback(NULL, (size_t)m, {(const unsigned char *)f.data(), f.size()}, &st, &dir, len); });
 	SOMA_FUNC(e, "bool cLux_GetClosestCharCollider(const cVector3f&in avStart,const cVector3f&in avDir, float afRayLength, bool abCheckDynamic, cLuxClosestCharCollider @apOutput)",
@@ -1922,7 +1943,7 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 	});
 	SOMA_FUNC(e, "bool Entity_GetCollide(const tString &in asEntityA, const tString &in asEntityB)", +[](S a, S b) {
 		cSomaLuxEntity *pA = Find(a), *pB = Find(b);
-		return pA && pB && SomaEntitiesCollide(pA, pB);
+		return pA && pB && gSomaSeHooks.entities_collide(pA, pB);
 	});
 	SOMA_FUNC(e, "cSubMeshEntity@ cScene_ToSubMeshEntity(iEntity3D@ apEntity)", +[](iEntity3D *p) { return dynamic_cast<cSubMeshEntity *>(p); });
 	SOMA_FUNC(e, "cMeshEntity@ cScene_ToMeshEntity(iEntity3D@ apEntity)", +[](iEntity3D *p) { return dynamic_cast<cMeshEntity *>(p); });
@@ -2021,13 +2042,13 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 	SOMA_FUNC(e, "void Entity_SetVarFloat(const tString&in asEntityName, const tString&in asVarName, float afX)",
 			  +[](S n, S v, float x) { ForMatching(n, [&](cSomaLuxEntity *p) { p->SetVar(v, cString::ToString(x)); }); });
 	SOMA_FUNC(e, "void Entity_IncVarInt(const tString&in asEntityName, const tString&in asVarName, int alX)",
-			  +[](S n, S v, int x) { ForMatching(n, [&](cSomaLuxEntity *p) { p->SetVar(v, cString::ToString(cString::ToInt(VarGet(p, v).c_str(), 0) + x)); }); });
+			  +[](S n, S v, int x) { ForMatching(n, [&](cSomaLuxEntity *p) { p->SetVar(v, cString::ToString(cString::ToInt(p->VarValue(v).c_str(), 0) + x)); }); });
 	SOMA_FUNC(e, "void Entity_IncVarFloat(const tString&in asEntityName, const tString&in asVarName, float afX)",
-			  +[](S n, S v, float x) { ForMatching(n, [&](cSomaLuxEntity *p) { p->SetVar(v, cString::ToString(cString::ToFloat(VarGet(p, v).c_str(), 0) + x)); }); });
-	SOMA_FUNC(e, "tString Entity_GetVarString(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? VarGet(p, v) : tString(); });
-	SOMA_FUNC(e, "bool Entity_GetVarBool(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p && cString::ToBool(VarGet(p, v).c_str(), false); });
-	SOMA_FUNC(e, "int Entity_GetVarInt(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? cString::ToInt(VarGet(p, v).c_str(), 0) : 0; });
-	SOMA_FUNC(e, "float Entity_GetVarFloat(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? cString::ToFloat(VarGet(p, v).c_str(), 0) : 0.0f; });
+			  +[](S n, S v, float x) { ForMatching(n, [&](cSomaLuxEntity *p) { p->SetVar(v, cString::ToString(cString::ToFloat(p->VarValue(v).c_str(), 0) + x)); }); });
+	SOMA_FUNC(e, "tString Entity_GetVarString(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? p->VarValue(v) : tString(); });
+	SOMA_FUNC(e, "bool Entity_GetVarBool(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p && cString::ToBool(p->VarValue(v).c_str(), false); });
+	SOMA_FUNC(e, "int Entity_GetVarInt(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? cString::ToInt(p->VarValue(v).c_str(), 0) : 0; });
+	SOMA_FUNC(e, "float Entity_GetVarFloat(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? cString::ToFloat(p->VarValue(v).c_str(), 0) : 0.0f; });
 	SOMA_FUNC(e, "void Entity_SetVarVector2f(const tString&in asEntityName, const tString&in asVarName, const cVector2f&in avX)",
 			  +[](S n, S v, const cVector2f &x) { ForMatching(n, [&](cSomaLuxEntity *p) { p->SetVar(v, x.ToFileString()); }); });
 	SOMA_FUNC(e, "void Entity_SetVarVector3f(const tString&in asEntityName, const tString&in asVarName, const cVector3f&in avX)",
@@ -2035,12 +2056,12 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 	SOMA_FUNC(e, "void Entity_SetVarColor(const tString&in asEntityName, const tString&in asVarName, const cColor&in aX)",
 			  +[](S n, S v, const cColor &x) { ForMatching(n, [&](cSomaLuxEntity *p) { p->SetVar(v, x.ToFileString()); }); });
 	SOMA_FUNC(e, "void Entity_IncVarVector2f(const tString&in asEntityName, const tString&in asVarName, const cVector2f&in avX)",
-			  +[](S n, S v, const cVector2f &x) { ForMatching(n, [&](cSomaLuxEntity *p) { p->SetVar(v, (cString::ToVector2f(VarGet(p, v).c_str(), 0) + x).ToFileString()); }); });
+			  +[](S n, S v, const cVector2f &x) { ForMatching(n, [&](cSomaLuxEntity *p) { p->SetVar(v, (cString::ToVector2f(p->VarValue(v).c_str(), 0) + x).ToFileString()); }); });
 	SOMA_FUNC(e, "void Entity_IncVarVector3f(const tString&in asEntityName, const tString&in asVarName, const cVector3f&in avX)",
-			  +[](S n, S v, const cVector3f &x) { ForMatching(n, [&](cSomaLuxEntity *p) { p->SetVar(v, (cString::ToVector3f(VarGet(p, v).c_str(), 0) + x).ToFileString()); }); });
-	SOMA_FUNC(e, "cVector2f Entity_GetVarVector2f(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? cString::ToVector2f(VarGet(p, v).c_str(), 0) : cVector2f(0); });
-	SOMA_FUNC(e, "cVector3f Entity_GetVarVector3f(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? cString::ToVector3f(VarGet(p, v).c_str(), 0) : cVector3f(0); });
-	SOMA_FUNC(e, "cColor Entity_GetVarColor(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? cString::ToColor(VarGet(p, v).c_str(), cColor(0, 0)) : cColor(0, 0); });
+			  +[](S n, S v, const cVector3f &x) { ForMatching(n, [&](cSomaLuxEntity *p) { p->SetVar(v, (cString::ToVector3f(p->VarValue(v).c_str(), 0) + x).ToFileString()); }); });
+	SOMA_FUNC(e, "cVector2f Entity_GetVarVector2f(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? cString::ToVector2f(p->VarValue(v).c_str(), 0) : cVector2f(0); });
+	SOMA_FUNC(e, "cVector3f Entity_GetVarVector3f(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? cString::ToVector3f(p->VarValue(v).c_str(), 0) : cVector3f(0); });
+	SOMA_FUNC(e, "cColor Entity_GetVarColor(const tString&in asEntityName, const tString&in asVarName)", +[](S n, S v) { cSomaLuxEntity *p = Find(n); return p ? cString::ToColor(p->VarValue(v).c_str(), cColor(0, 0)) : cColor(0, 0); });
 	SOMA_FUNC(e, "void Prop_MoveLinearTo(const tString &in asName, const tString &in asTargetEntity, float afAcceleration, float afMaxSpeed, float afSlowDownDist, bool abResetSpeed, const tString&in asCallback=\"\")",
 			  +[](S n, S t, float a, float m, float d, bool r, S cb) {
 				  cSomaLuxEntity *pTarget = Find(t);

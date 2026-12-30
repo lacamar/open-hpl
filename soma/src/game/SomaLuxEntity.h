@@ -154,6 +154,12 @@ public:
 	}
 	mutable tString mvSeStrCache[eSeStr_LastEnum];
 	std::map<tString, tString> mmapVarCache;
+	tString VarValue(const tString &asKey)
+	{
+		tString sOut;
+		VarFind(asKey, sOut);
+		return sOut;
+	}
 	bool VarFind(const tString &asKey, tString &asOut)
 	{
 		size_t l;

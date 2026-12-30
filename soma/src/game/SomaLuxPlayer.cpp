@@ -262,7 +262,7 @@ int32_t cSomaLuxPlayer::HostCall(void *, uint32_t alOp, OhplS5Io *io)
 	case kOhplS5d_CHECK_COLLIDE:
 	{
 		cSomaLuxEntity *pEnt = PlayerEntity();
-		return pEnt && SomaEntitiesCollide(pEnt, (cSomaLuxEntity *)io->p[1]);
+		return pEnt && gSomaSeHooks.entities_collide(pEnt, io->p[1]);
 	}
 	case kOhplS5d_DEAD_BROADCAST:
 		if (cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent())

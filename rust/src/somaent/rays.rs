@@ -2,7 +2,7 @@ use super::actions::script_call;
 use super::driver::Arg;
 use super::geom;
 use super::interaction::{P, bodies_of, call_map, entities, entity_boxes};
-use super::natives::{core_at, host};
+use super::natives::{core_at, for_matching, host};
 use crate::engine_api::body::Body;
 use crate::luxmap::helper::SubMesh;
 use crate::math::{add3, len3, mul3, sub3, v3};
@@ -232,4 +232,37 @@ pub(super) unsafe extern "C" fn player_looks_at_hook(ent: P) -> bool {
 
 pub(super) unsafe extern "C" fn entities_collide_hook(a: P, b: P) -> bool {
     entities_collide(a, b)
+}
+
+pub(super) unsafe extern "C" fn closest_body_hook(
+    from: *const Vector3f,
+    dir: *const Vector3f,
+    len: f32,
+    dist: *mut f32,
+    normal: *mut Vector3f,
+) -> usize {
+    let (body, at, out) = closest_body(unsafe { *from }, unsafe { *dir }, len).unwrap_or_default();
+    unsafe {
+        dist.write(at);
+        normal.write(out);
+    }
+    body
+}
+
+pub(super) unsafe extern "C" fn for_matching_hook(
+    name: super::driver::Text,
+    each: unsafe extern "C" fn(P, P),
+    user: P,
+) {
+    let name = unsafe { crate::string_ffi::units(name.p, name.n) };
+    for_matching(name, |ent| unsafe { each(ent, user) });
+}
+
+pub(super) unsafe extern "C" fn find_entity_hook(name: super::driver::Text) -> P {
+    let name = unsafe { crate::string_ffi::units(name.p, name.n) };
+    let map = current_map();
+    if map == 0 {
+        return std::ptr::null_mut();
+    }
+    unsafe { &*(host().roster)(map) }.by_name(name) as P
 }
