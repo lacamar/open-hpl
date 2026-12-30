@@ -203,7 +203,7 @@ mod tests {
     use crate::gui::g1_set::create;
     use crate::scene::cxx_camera::ohpl_h10_cam_init;
     use crate::somaent::driver::tests::take;
-    use crate::somaent::fake::{FakeEnt, SUB, new_material, use_materials};
+    use crate::somaent::fake::{FakeEnt, SUB, name_own_material, new_material, use_materials};
     use crate::somaui::s8d_tests::detached_im;
     use std::ptr::{from_mut, null_mut};
 
@@ -259,14 +259,17 @@ mod tests {
             made.starts_with(built) && made.contains("buffer SomaScreen_tv 5"),
             "{made}"
         );
-        assert!(made.contains("tex 3 2 0; tex 4 8 0"), "{made}");
+        let [w, h] = e.names.screen.size;
+        let sized = format!("tex 2 {w} {h}; tex 3 2 0; tex 4 8 0");
+        assert!(made.contains(&sized), "{made}");
         e.core.mlGuiCalls = 1;
         assert!(!frame(&mut e, true).contains("texture"));
         e.names.screen.size = [1, 1];
         let rebuilt = frame(&mut e, true);
         assert!(rebuilt.starts_with("destroy 5 8; texture"), "{rebuilt}");
+        assert_eq!(unsafe { (*e.materials[1]).textures[DIFFUSE] } as usize, 6);
         drop(e);
-        assert_eq!(take(), ["destroy 5 8"]);
+        assert_eq!(take(), ["destroy 6 8"]);
     }
 
     #[test]
@@ -277,18 +280,25 @@ mod tests {
             (*original).textures[3] = 9 as P;
             (*original).alpha = 1;
             (*original).depth_test = false;
+            (*original).blend = 2;
         }
-        assert!(frame(&mut e, true).contains("new material SomaScreen_tv; set material"));
+        let first = frame(&mut e, true);
+        assert!(first.contains("new material SomaScreen_tv; free vars; set material"));
         let own = unsafe { &*own };
         assert_eq!(
             (own.textures[DIFFUSE] as usize, own.textures[3] as usize),
             (5, 9)
         );
         assert_eq!((own.alpha, own.auto_destroy_textures), (1, false));
+        assert_eq!((own.blend, own.depth_test), (2, false));
         e.names.screen.size = [1, 1];
         assert!(!frame(&mut e, true).contains("new material"));
+        name_own_material("lamp glass");
+        e.names.screen.size = [1, 1];
+        assert!(frame(&mut e, true).contains("new material"));
         let mut bare = screen(-5.0);
         bare.materials[0] = null_mut();
+        name_own_material("lamp glass");
         assert!(!frame(&mut bare, true).contains("new material"));
     }
 

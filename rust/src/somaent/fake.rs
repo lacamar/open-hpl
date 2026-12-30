@@ -9,7 +9,7 @@ use crate::somalux::roster::{Roster, ohpl_so_roster_add};
 use crate::somaui::ffi_s8d::ohpl_s8d_current;
 use crate::somaui::s8d::ImGui;
 use crate::types::{Matrixf, Vector3f};
-use std::cell::{Cell, UnsafeCell};
+use std::cell::{Cell, RefCell, UnsafeCell};
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::mem::offset_of;
 
@@ -128,7 +128,8 @@ const OWN: usize = 2;
 
 thread_local! {
     static MATERIALS: Cell<[*mut MatState; 2]> = const { Cell::new([std::ptr::null_mut(); 2]) };
-    static OWN_SET: Cell<bool> = const { Cell::new(false) };
+    static OWN_NAME: RefCell<Option<String>> = const { RefCell::new(None) };
+    static TEXTURES_MADE: Cell<usize> = const { Cell::new(0) };
 }
 
 pub fn new_material() -> *mut MatState {
@@ -141,7 +142,8 @@ pub fn use_materials(e: &FakeEnt) {
 
 pub unsafe extern "C" fn screen_texture(name: Text) -> usize {
     log(format!("texture {}", show(name)));
-    5
+    TEXTURES_MADE.set(TEXTURES_MADE.get() + 1);
+    4 + TEXTURES_MADE.get()
 }
 
 pub unsafe extern "C" fn screen_texture_set(_: usize, op: i32, x: i32, y: i32) {
@@ -159,7 +161,7 @@ pub unsafe extern "C" fn screen_destroy(texture: usize, buffer: usize) {
 
 pub unsafe extern "C" fn material(_: P, own: bool) -> P {
     let id = match own {
-        true if !OWN_SET.get() => 0,
+        true if OWN_NAME.with_borrow(Option::is_none) => 0,
         true => OWN,
         false if MATERIALS.get()[0].is_null() => 0,
         false => ORIGINAL,
@@ -167,12 +169,17 @@ pub unsafe extern "C" fn material(_: P, own: bool) -> P {
     id as P
 }
 
-pub unsafe extern "C" fn material_named(_: P, _: Text) -> bool {
-    true
+pub fn name_own_material(name: &str) {
+    OWN_NAME.set(Some(name.into()));
+}
+
+pub unsafe extern "C" fn material_named(_: P, name: Text) -> bool {
+    OWN_NAME.with_borrow(|own| own.as_deref() == Some(show(name).as_str()))
 }
 
 pub unsafe extern "C" fn material_new(name: Text, _: P) -> P {
     log(format!("new material {}", show(name)));
+    name_own_material(&show(name));
     OWN as P
 }
 
@@ -181,11 +188,12 @@ pub unsafe extern "C" fn material_state(mat: P) -> *mut MatState {
 }
 
 pub unsafe extern "C" fn material_set(_: P, _: P) {
-    OWN_SET.set(true);
     log("set material".into());
 }
 
-pub unsafe extern "C" fn free_vars(_: P) {}
+pub unsafe extern "C" fn free_vars(_: P) {
+    log("free vars".into());
+}
 
 pub unsafe extern "C" fn screen_bounds(e: P) -> *mut crate::math::bv::Bv {
     unsafe { &raw mut (*e.cast::<FakeEnt>()).bounds }
