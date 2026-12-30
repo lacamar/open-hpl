@@ -1,4 +1,5 @@
 use super::h4_res::{RULE, Res};
+use super::searcher::Searcher;
 use crate::hplmap::abi::{LogKind, engine_log_taken};
 use crate::physics::cxx::{CxxStr, CxxView};
 use crate::string::{utf8_to_wide, wide_to_utf8};
@@ -49,6 +50,8 @@ unsafe fn construct_or_free(name: &str, this: Ptr) {
 unsafe extern "C" {
     #[link_name = "_ZdlPv"]
     fn operator_delete(obj: Ptr);
+    #[link_name = "_ZN3hpl13cFileSearcherC1Ev"]
+    fn file_searcher_new(this: Ptr);
     #[link_name = "_ZN3hpl10cResources7H4SetupEv"]
     fn setup(this: *mut usize);
     #[link_name = "_ZN3hpl10cResources4InitEPNS_9cGraphicsEPNS_7cSystemEPNS_6cSoundEPNS_6cSceneEPNS_4cGuiEPNS_8cPhysicsE"]
@@ -132,7 +135,7 @@ struct Doc {
 
 static ELEMENTS: [Element; 4] = [
     Element {
-        path: Some(c"a"),
+        path: Some(c"src"),
         sub_dirs: Some(c"True"),
     },
     Element {
@@ -144,7 +147,7 @@ static ELEMENTS: [Element; 4] = [
         sub_dirs: None,
     },
     Element {
-        path: Some(c"b"),
+        path: Some(c"tests/golden/H2"),
         sub_dirs: None,
     },
 ];
@@ -204,29 +207,6 @@ unsafe extern "C" fn get_attribute(el: *const Element, name: *const CxxStr) -> *
     value.map_or(std::ptr::null(), CStr::as_ptr)
 }
 
-#[unsafe(export_name = "_ZN3hpl13cFileSearcher11GetFilePathERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPi")]
-unsafe extern "C" fn get_file_path(
-    searcher: *const CxxView<u32>,
-    name: *const CxxStr,
-    count: *mut i32,
-) -> *const CxxStr {
-    assert!(count.is_null());
-    let known = unsafe { CxxStr::bytes(name) } != b"missing";
-    let bad = unsafe { CxxStr::bytes(name) } == b"bad";
-    unsafe { (*searcher.add(usize::from(known) + usize::from(bad))).as_cxx() }
-}
-
-#[unsafe(export_name = "_ZN3hpl13cFileSearcher12AddDirectoryERKNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEEERKNS2_IcS3_IcESaIcEEEb")]
-unsafe extern "C" fn add_directory(_: Ptr, dir: *const CxxStr, mask: *const CxxStr, sub: bool) {
-    let (dir, mask) = unsafe { (text(CxxStr::wide(dir)), CxxStr::bytes(mask)) };
-    note(format!("dir {dir} {} {sub}", String::from_utf8_lossy(mask)));
-}
-
-#[unsafe(export_name = "_ZN3hpl13cFileSearcher16ClearDirectoriesEv")]
-unsafe extern "C" fn clear_directories(_: Ptr) {
-    note("clear".to_string());
-}
-
 #[unsafe(export_name = "_ZN3hpl13cBinaryBufferC1ERKNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEEE")]
 unsafe extern "C" fn binary_buffer_new(buffer: *mut bool, file: *const CxxStr) {
     let file = text(unsafe { CxxStr::wide(file) });
@@ -260,7 +240,6 @@ unsafe extern "C" fn dump_state(manager: Ptr, when: *const c_char) {
 }
 
 fakes! {
-    "_ZN3hpl13cFileSearcherD1Ev" file_searcher_destruct();
     "_ZN3hpl13cLanguageFileD1Ev" language_file_destruct();
     "_ZN3hpl22iResourceLoaderHandler9AddLoaderEPNS_15iResourceLoaderE" add_loader(a);
     "_ZN3hpl18cWorldLoaderHplMapC1Ev" hpl_map_loader_new();
@@ -329,10 +308,19 @@ fn heap(bytes: usize) -> usize {
         .expose_provenance()
 }
 
+fn real_searcher() -> (usize, &'static mut Searcher) {
+    let handle = heap(8);
+    let slot = std::ptr::with_exposed_provenance_mut::<*mut Searcher>(handle);
+    unsafe {
+        file_searcher_new(slot.cast());
+        (handle, &mut **slot)
+    }
+}
+
 #[test]
 fn init_constructs_members_with_the_cpp_arguments_and_destroy_deletes_them() {
     let low = LOW_LEVEL_VTABLE.0.as_ptr();
-    let searcher = heap(8);
+    let (searcher, _) = real_searcher();
     let mut obj = fake_resources(&low, searcher);
     let this = obj.as_mut_ptr();
     let res = this.addr();
@@ -428,7 +416,6 @@ fn init_constructs_members_with_the_cpp_arguments_and_destroy_deletes_them() {
             "animation_manager_delete",
             "video_manager_delete",
             "ent_file_manager_delete",
-            "file_searcher_destruct",
             "mesh_loader_handler_delete",
             "bitmap_loader_handler_delete",
             "world_loader_handler_delete",
@@ -437,8 +424,7 @@ fn init_constructs_members_with_the_cpp_arguments_and_destroy_deletes_them() {
         ]
     );
     assert_eq!(calls[13].1, [member(120)]);
-    assert_eq!(calls[26].1, [searcher]);
-    assert_eq!(calls[31].1, [language]);
+    assert_eq!(calls[30].1, [language]);
     let log = engine_log_taken();
     assert_eq!(
         log[0],
@@ -458,8 +444,15 @@ fn destroy_without_init_skips_null_members() {
 #[test]
 fn documents_buffers_and_dir_files_go_through_the_cpp_objects() {
     let low = LOW_LEVEL_VTABLE.0.as_ptr();
-    let paths = ["", "/g/ok", "/g/bad"].map(|p| CxxView::new(&utf8_to_wide(p.as_bytes())));
-    let mut obj = fake_resources(&low, paths.as_ptr().expose_provenance());
+    let dir = std::env::temp_dir().join(format!("ohpl-h4-ops-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for file in ["ok", "bad"] {
+        std::fs::write(dir.join(file), "").unwrap();
+    }
+    let root = dir.to_str().unwrap();
+    let (handle, searcher) = real_searcher();
+    searcher.add_directory(&utf8_to_wide(root.as_bytes()), b"*", false);
+    let mut obj = fake_resources(&low, handle);
     let this = obj.as_mut_ptr();
     let (ok, bad, missing) = (
         CxxView::new(b"ok"),
@@ -469,18 +462,24 @@ fn documents_buffers_and_dir_files_go_through_the_cpp_objects() {
     unsafe {
         let doc = load_xml(this, ok.as_cxx());
         assert!(!doc.is_null());
-        assert_eq!(TEXT.take(), ["parse /g/ok"]);
+        assert_eq!(TEXT.take(), [format!("parse {root}/ok")]);
         assert!(load_xml(this, bad.as_cxx()).is_null());
-        assert_eq!(TEXT.take(), ["parse /g/bad", "doc delete"]);
+        assert_eq!(
+            TEXT.take(),
+            [format!("parse {root}/bad"), "doc delete".into()]
+        );
         assert!(load_xml(this, missing.as_cxx()).is_null());
         destroy_xml(this, doc);
         assert_eq!(TEXT.take(), ["doc delete"]);
 
         let buffer = load_bin(this, ok.as_cxx());
         assert!(!buffer.is_null());
-        assert_eq!(TEXT.take(), ["buffer /g/ok"]);
+        assert_eq!(TEXT.take(), [format!("buffer {root}/ok")]);
         assert!(load_bin(this, bad.as_cxx()).is_null());
-        assert_eq!(TEXT.take(), ["buffer /g/bad", "buffer destruct"]);
+        assert_eq!(
+            TEXT.take(),
+            [format!("buffer {root}/bad"), "buffer destruct".into()]
+        );
         assert!(load_bin(this, missing.as_cxx()).is_null());
         destroy_bin(this, buffer);
         assert_eq!(TEXT.take(), ["buffer destruct"]);
@@ -488,24 +487,24 @@ fn documents_buffers_and_dir_files_go_through_the_cpp_objects() {
         let errors = engine_log_taken();
         assert!(errors.iter().all(|(kind, _)| *kind == LogKind::Error));
         assert_eq!(errors.len(), 4);
-        assert_eq!(errors[0].1, b"Could not parse/load XML from /g/bad\n");
+        assert_eq!(
+            errors[0].1,
+            format!("Could not parse/load XML from {root}/bad\n").into_bytes()
+        );
 
         let res = &*std::ptr::with_exposed_provenance::<Res>(*this.add(RES));
         assert!(res.load_resource_dirs_file(b"/g/dirs.cfg", &[]));
-        assert_eq!(
-            TEXT.take(),
-            [
-                "parse /g/dirs.cfg",
-                "dir a *.* true",
-                "dir b *.* false",
-                "doc delete"
-            ]
-        );
+        assert_eq!(TEXT.take(), ["parse /g/dirs.cfg", "doc delete"]);
+        let found = |name: &[u8]| searcher.get(name, false).is_some();
+        assert!(found(b"searcher.rs"));
+        assert!(found(b"readme.txt"));
+        assert!(!found(b"res_probe.cpp"));
         assert!(!res.load_resource_dirs_file(b"/g/bad.cfg", &[]));
         assert_eq!(TEXT.take(), ["parse /g/bad.cfg", "doc delete"]);
         res.clear_dirs();
-        assert_eq!(TEXT.take(), ["clear"]);
+        assert!(!found(b"searcher.rs"));
 
+        searcher.add_directory(&utf8_to_wide(root.as_bytes()), b"*", false);
         load_xml(this, ok.as_cxx());
         load_bin(this, ok.as_cxx());
         TEXT.take();
@@ -513,4 +512,5 @@ fn documents_buffers_and_dir_files_go_through_the_cpp_objects() {
         destroy(this);
     }
     assert_eq!(TEXT.take(), ["doc delete", "buffer destruct"]);
+    std::fs::remove_dir_all(dir).unwrap();
 }

@@ -1,10 +1,11 @@
 use super::h3_ops::{ERROR, Str, WARNING, WStr};
 use super::h4_ffi::{FILE_SEARCHER, INIT, LOW_LEVEL_RESOURCES, slot};
 use super::h4_res::{EachDir, ResOps, w};
+use super::searcher::Searcher;
 use super::vars::{attribute, for_each_child};
 use crate::backend::sdl::fs;
 use crate::hplmap::abi::{LogKind, engine_log};
-use crate::physics::cxx::{CxxStr, CxxView, val_member};
+use crate::physics::cxx::{CxxStr, CxxView, ptr_member, val_member};
 use crate::string;
 use crate::string_ffi::units;
 use std::ffi::{c_char, c_void};
@@ -41,12 +42,6 @@ unsafe extern "C" {
 unsafe extern "C" {
     #[link_name = "_ZN3hpl13cFileSearcherD1Ev"]
     fn file_searcher_destruct(searcher: Ptr);
-    #[link_name = "_ZN3hpl13cFileSearcher11GetFilePathERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPi"]
-    fn get_file_path(searcher: Ptr, name: *const CxxStr, equal_count: *mut i32) -> *const CxxStr;
-    #[link_name = "_ZN3hpl13cFileSearcher12AddDirectoryERKNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEEERKNS2_IcS3_IcESaIcEEEb"]
-    fn add_directory(searcher: Ptr, dir: *const CxxStr, mask: *const CxxStr, sub_dirs: bool);
-    #[link_name = "_ZN3hpl13cFileSearcher16ClearDirectoriesEv"]
-    fn clear_directories(searcher: Ptr);
     #[link_name = "_ZN3hpl13cLanguageFileD1Ev"]
     fn language_file_destruct(language: Ptr);
     #[link_name = "_ZN3hpl13cBinaryBufferC1ERKNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEEE"]
@@ -107,6 +102,10 @@ init_args! {
     scene => 3;
     gui => 4;
     physics => 5;
+}
+
+unsafe fn searcher<'a>(this: Ptr) -> &'a mut Searcher {
+    unsafe { ptr_member(file_searcher(this).cast_const().cast(), 0) }
 }
 
 unsafe fn virtual_fn<F: Copy>(obj: Ptr, index: usize) -> F {
@@ -296,9 +295,7 @@ unsafe extern "C" fn file_path(
     len: *mut usize,
 ) -> *const u32 {
     unsafe {
-        let name = CxxView::new(units(name, n));
-        let path = get_file_path(file_searcher(this), name.as_cxx(), std::ptr::null_mut());
-        let path = CxxStr::wide(path);
+        let path = CxxStr::wide(searcher(this).file_path(units(name, n), None));
         *len = path.len();
         path.as_ptr()
     }
@@ -306,14 +303,12 @@ unsafe extern "C" fn file_path(
 
 unsafe extern "C" fn add_dir(this: Ptr, dir: WStr, mask: Str, sub_dirs: bool) {
     unsafe {
-        let dir = CxxView::new(units(dir.p, dir.n));
-        let mask = CxxView::new(units(mask.p, mask.n));
-        add_directory(file_searcher(this), dir.as_cxx(), mask.as_cxx(), sub_dirs);
+        searcher(this).add_directory(units(dir.p, dir.n), units(mask.p, mask.n), sub_dirs);
     }
 }
 
 unsafe extern "C" fn clear_dirs(this: Ptr) {
-    unsafe { clear_directories(file_searcher(this)) };
+    unsafe { searcher(this).clear() };
 }
 
 unsafe extern "C" fn read_dirs(this: Ptr, file: Str, each: EachDir, ctx: Ptr) -> bool {
