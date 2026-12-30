@@ -200,7 +200,6 @@ public:
 	cMatrixf GetMatrix();
 	void SetMatrix(const cMatrixf &a_mtx, bool abMainBodyOnly = false);
 	iPhysicsBody *GetMainBody() { return mpMainBody ? mpMainBody : mvBodies.empty() ? NULL : mvBodies[0]; }
-	void RemoveCollideCallbacks(const tString &asChild);
 
 	struct cConnection
 	{
@@ -210,7 +209,6 @@ public:
 		int mlStatesUsed;
 	};
 	std::vector<cConnection> mvConnections;
-	void ChangeConnectionState(int alState);
 
 	std::vector<cColor> mvEffectDefaults;
 
@@ -245,9 +243,7 @@ public:
 	void SetupGuiScreen(const tString &asSubMesh);
 	void UpdateGuiScreen();
 	std::vector<std::pair<tString, bool>> mvAnimQueue;
-	bool OnInteract(int alType, iPhysicsBody *apBody, const cVector3f &avFocusPos, const tString &asData);
 	// HPL3 areas are raycastable bodies that collide with nothing
-	void CreateAreaBody(iPhysicsWorld *apWorld);
 	const char *GetBaseTypeName() const;
 
 	// Created by the loaders while a world loads; the next cSomaLuxMap takes them
@@ -258,10 +254,6 @@ public:
 
 // tIDs for engine objects that have none in HPL2 (bodies, lights...)
 // tIDs of engine objects, typed by their script type; lookups check the type and liveness
-cSomaID SomaObjectID(void *apObj, const tString &asType);
-void *SomaObjectFromID(const cSomaID &aID, const tString &asType);
-void SomaClearObjectIDs();
-void SomaRegisterBodyIDs(const std::vector<cSomaLuxEntity *> &avEnts);
 
 // Oriented boxes of bodies, areas and the player's character body
 bool SomaEntitiesCollide(cSomaLuxEntity *apA, cSomaLuxEntity *apB);

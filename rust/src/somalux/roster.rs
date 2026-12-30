@@ -76,7 +76,7 @@ impl Roster {
         self.entry(i)
     }
 
-    pub(super) fn snapshot(&self) -> Vec<(usize, *mut Core, *const Names)> {
+    pub(crate) fn snapshot(&self) -> Vec<(usize, *mut Core, *const Names)> {
         (0..self.len()).filter_map(|i| self.entry(i)).collect()
     }
 

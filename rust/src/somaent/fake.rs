@@ -1,6 +1,7 @@
 use super::driver::tests::{HOST, log};
 use super::driver::{ARG_ADDRESS, ARG_FLOAT, ARG_INT, ARG_STRING, Arg, Contact, Gui, Text};
 use super::ent_core::Core;
+use super::interaction::{Hooks, PushConnection, PushHit, Shape};
 use super::names::Names;
 use super::natives::install;
 use crate::material::h7::MatState;
@@ -41,6 +42,116 @@ pub struct FakeEnt {
     pub sub_mesh_rendered: bool,
     pub collides: bool,
     pub bounds: crate::math::bv::Bv,
+    pub connections: Vec<(&'static str, i32, bool)>,
+}
+
+#[derive(Default)]
+pub struct Physics {
+    pub shapes: Vec<(Shape, Vec<usize>)>,
+    pub body_shapes: Vec<(usize, usize)>,
+    pub hits: Option<Vec<(f32, usize)>>,
+    pub owners: Vec<(usize, usize)>,
+    pub player: Option<(Vector3f, Vector3f)>,
+    pub mesh: Option<(Vector3f, Vector3f)>,
+}
+
+thread_local! {
+    pub static PHYSICS: RefCell<Physics> = RefCell::default();
+}
+
+impl Physics {
+    pub fn add_shape(&mut self, shape: Shape, subs: Vec<usize>) -> usize {
+        self.shapes.push((shape, subs));
+        self.shapes.len()
+    }
+}
+
+pub unsafe extern "C" fn connections(e: P, push: PushConnection, user: P) {
+    for &(name, used, invert) in unsafe { &(*e.cast::<FakeEnt>()).connections } {
+        unsafe { push(user, Text::new(name.as_bytes()), used, invert) };
+    }
+}
+
+pub unsafe extern "C" fn create_area_body(_: P, w: P, m: *const Matrixf, s: *const Vector3f) {
+    let (x, size) = unsafe { ((*m).m[0][3], *s) };
+    log(format!(
+        "area {} at {x} size {} {} {}",
+        w as usize, size.x, size.y, size.z
+    ));
+}
+
+pub unsafe extern "C" fn object_alive(_: usize, _: Text, _: i32) -> bool {
+    true
+}
+
+pub unsafe extern "C" fn sound_creation_id(_: usize) -> i32 {
+    1
+}
+
+pub unsafe extern "C" fn cast_object(obj: usize, _: Text) -> usize {
+    obj
+}
+
+pub unsafe extern "C" fn shape(s: P, out: *mut Shape) {
+    PHYSICS.with_borrow(|p| unsafe { *out = p.shapes[s as usize - 1].0 });
+}
+
+pub unsafe extern "C" fn sub_shape(s: P, i: i32) -> P {
+    PHYSICS.with_borrow(|p| p.shapes[s as usize - 1].1[i as usize] as P)
+}
+
+pub unsafe extern "C" fn body_shape(body: usize) -> P {
+    PHYSICS.with_borrow(|p| {
+        p.body_shapes
+            .iter()
+            .find(|e| e.0 == body)
+            .map_or(std::ptr::null_mut(), |e| e.1 as P)
+    })
+}
+
+pub unsafe extern "C" fn body_bounds(_: usize, min: *mut Vector3f, max: *mut Vector3f) {
+    unsafe {
+        *min = crate::math::v3(1.0, 1.0, 1.0);
+        *max = crate::math::v3(3.0, 3.0, 3.0);
+    }
+}
+
+fn give(pair: Option<(Vector3f, Vector3f)>, a: *mut Vector3f, b: *mut Vector3f) -> bool {
+    if let Some((x, y)) = pair {
+        unsafe { (*a, *b) = (x, y) };
+    }
+    pair.is_some()
+}
+
+pub unsafe extern "C" fn mesh_bounds(_: P, min: *mut Vector3f, max: *mut Vector3f) -> bool {
+    give(PHYSICS.with_borrow(|p| p.mesh), min, max)
+}
+
+pub unsafe extern "C" fn player_box(centre: *mut Vector3f, size: *mut Vector3f) -> bool {
+    give(PHYSICS.with_borrow(|p| p.player), centre, size)
+}
+
+pub unsafe extern "C" fn cast_ray(
+    _: usize,
+    _: *const Vector3f,
+    _: *const Vector3f,
+    push: PushHit,
+    user: P,
+) -> bool {
+    let hits = PHYSICS.with_borrow(|p| p.hits.clone());
+    for &(dist, body) in hits.iter().flatten() {
+        unsafe { push(user, dist, body) };
+    }
+    hits.is_some()
+}
+
+pub unsafe extern "C" fn character_owner(body: usize) -> P {
+    PHYSICS.with_borrow(|p| {
+        p.owners
+            .iter()
+            .find(|e| e.0 == body)
+            .map_or(std::ptr::null_mut(), |e| e.1 as P)
+    })
 }
 
 impl FakeEnt {
@@ -286,7 +397,11 @@ pub unsafe extern "C" fn arm_contacts(e: P, start: f64) -> bool {
     first
 }
 
-pub unsafe extern "C" fn set_contact_hooks(_: unsafe extern "C" fn(P, P, P, *const Contact, f64)) {}
+pub unsafe extern "C" fn set_hooks(
+    _: unsafe extern "C" fn(P, P, P, *const Contact, f64),
+    _: *const Hooks,
+) {
+}
 
 const CONTACT_TYPE: usize = 5;
 const CONTACT_PROPS: [(&CStr, usize); 5] = [

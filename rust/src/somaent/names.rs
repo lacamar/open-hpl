@@ -23,6 +23,17 @@ impl Names {
     pub(crate) fn str_at(&self, i: usize) -> &[u8] {
         self.s.get(i).map_or(&[], Vec::as_slice)
     }
+    pub(super) fn clear_str(&mut self, i: usize) {
+        if let Some(s) = self.s.get_mut(i) {
+            s.clear();
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn set_str(&mut self, i: usize, v: &[u8]) {
+        if let Some(s) = self.s.get_mut(i) {
+            *s = v.to_vec();
+        }
+    }
     #[cfg(test)]
     pub(crate) fn set_name(&mut self, n: &[u8]) {
         self.s[0] = n.to_vec();

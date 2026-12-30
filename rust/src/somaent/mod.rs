@@ -13,6 +13,9 @@ pub(crate) mod ffi;
 pub mod geom;
 mod gui_screen;
 mod interact;
+mod interaction;
+#[cfg(test)]
+mod interaction_tests;
 pub mod logic;
 pub mod motion;
 pub mod names;

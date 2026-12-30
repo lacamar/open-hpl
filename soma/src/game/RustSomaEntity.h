@@ -94,15 +94,10 @@ extern "C" {
 
 	int ohpl_gs1_anim_update_action(bool has_mesh, int current, bool playing, bool queued, bool has_callback);
 	int ohpl_gs1_play_plan(bool has_mesh, int idx, bool name_empty, int num_states, float fade);
-	bool ohpl_gs1_connection_state(int state, int states_used, bool invert, int *out);
 	bool ohpl_gs1_body_name_matches(const unsigned char *body, size_t body_len, const unsigned char *want, size_t want_len);
 
-	void ohpl_gs1_aabb_to_obb(const hpl::cVector3f *min, const hpl::cVector3f *max, OhplGs1Obb *out);
-	void ohpl_gs1_matrix_obb(const hpl::cMatrixf *m, const hpl::cVector3f *min, const hpl::cVector3f *max, OhplGs1Obb *out);
-	bool ohpl_gs1_point_in_obb(const OhplGs1Obb *b, const hpl::cVector3f *p);
 	bool ohpl_gs1_obb_overlap(const OhplGs1Obb *a, const OhplGs1Obb *b);
 	bool ohpl_gs1_ray_hits_obb(const OhplGs1Obb *b, const hpl::cVector3f *start, const hpl::cVector3f *dir, float max_dist, float *t);
-	void ohpl_gs1_area_body(const hpl::cMatrixf *m, const hpl::cVector3f *size, hpl::cMatrixf *out, hpl::cVector3f *out_size);
 	void ohpl_gs1_relative_matrix(const hpl::cMatrixf *base, const hpl::cMatrixf *m, hpl::cMatrixf *out);
 	bool ohpl_gs1_attachment_step(const hpl::cMatrixf *parent, const hpl::cMatrixf *prev, const hpl::cMatrixf *offset, const hpl::cMatrixf *cur,
 								  bool use_rotation, bool locked, hpl::cMatrixf *out);

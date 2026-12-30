@@ -108,7 +108,8 @@ size_t WorldSoundByCreation(size_t w, int alID)
 
 void ObjectId(size_t p, unsigned char *o)
 {
-	cSomaID id = SomaObjectID((void *)p, "cSoundEntity");
+	cSomaID id;
+	gSomaSeHooks.object_id(p, {(const unsigned char *)"cSoundEntity", 12}, &id);
 	memcpy(o, &id, sizeof(id));
 }
 

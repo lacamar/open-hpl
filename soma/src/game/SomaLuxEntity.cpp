@@ -14,7 +14,6 @@
 
 #include <cmath>
 #include <memory>
-#include <random>
 #include <set>
 #include "SomaLux.h"
 #include "SomaScriptBind.h"
@@ -497,6 +496,10 @@ static void *NewScreenMaterial(OhplSeText aName, void *apOriginal)
 	return pNew;
 }
 
+static void *CastEntity3D(iEntity3D *e, const tString &asType);
+
+OhplSeHooks gSomaSeHooks = {};
+
 static const OhplSeHost gSeHost = {
 	+[](void *c, cMatrixf *m) { *m = ((cSomaLuxEntity *)c)->GetMatrix(); },
 	+[](void *c, const cMatrixf *m) { ((cSomaLuxEntity *)c)->SetMatrix(*m, true); },
@@ -565,7 +568,10 @@ static const OhplSeHost gSeHost = {
 		b.mfStartTime = t;
 		return true;
 	},
-	+[](void (*c)(void *, void *, void *, const cPhysicsContactData *, double)) { gpSeCollide = c; },
+	+[](void (*c)(void *, void *, void *, const cPhysicsContactData *, double), const OhplSeHooks *h) {
+		gpSeCollide = c;
+		gSomaSeHooks = *h;
+	},
 	+[](void *c) { return ((cSomaLuxEntity *)c)->mpNames; },
 	+[](void *c) { ((cSomaLuxEntity *)c)->UpdateGuiScreen(); },
 	+[](void *c, OhplSeGui *g) {
@@ -600,6 +606,96 @@ static const OhplSeHost gSeHost = {
 	+[](cRendererCallbackFunctions *f, cGuiSet *s) { f->GetLowLevelGfx()->SetCullActive(false); s->Render(f->GetFrustum()); },
 	+[](iTexture *t) { t->AutoGenerateMipmaps(); },
 	+[](cRendererCallbackFunctions *f) { f->SetFlatProjection(); f->SetNormalFrustumProjection(); },
+	+[](void *c, void (*push)(void *, OhplSeText, int, bool), void *u) {
+		for (const cSomaLuxEntity::cConnection &conn : ((cSomaLuxEntity *)c)->mvConnections)
+			push(u, {(const unsigned char *)conn.msEntity.data(), conn.msEntity.size()}, conn.mlStatesUsed, conn.mbInvert);
+	},
+	+[](void *c, void *w, const cMatrixf *m, const cVector3f *size) {
+		cSomaLuxEntity *p = (cSomaLuxEntity *)c;
+		iPhysicsWorld *pWorld = (iPhysicsWorld *)w;
+		iPhysicsBody *pBody = pWorld->CreateBody(p->GetName(), pWorld->CreateBoxShape(*size, NULL));
+		pBody->SetMass(0);
+		pBody->SetCollide(false);
+		pBody->SetCollideCharacter(false);
+		pBody->SetBlocksSound(false);
+		pBody->SetBlocksLight(false);
+		pBody->SetMatrix(*m);
+		pBody->SetActive(p->mpCore->mbActive);
+		p->mvBodies.push_back(pBody);
+	},
+	+[](size_t o, OhplSeText t, int creation) {
+		cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
+		cWorld *pWorld = pMap ? pMap->GetWorld() : NULL;
+		if (t.Str() == "cSoundEntity")
+			return pWorld && pWorld->SoundEntityExists((cSoundEntity *)o, creation);
+		if (t.Str() == "cParticleSystem")
+			return pWorld && pWorld->ParticleSystemExists((cParticleSystem *)o);
+		return true;
+	},
+	+[](size_t o) { return ((cSoundEntity *)o)->GetCreationID(); },
+	+[](size_t o, OhplSeText t) { return (size_t)CastEntity3D((iEntity3D *)o, t.Str()); },
+	+[](size_t o, OhplSeText t) {
+		tString sType = t.Str();
+		iPhysicsJoint *j = (iPhysicsJoint *)o;
+		if (sType == "iPhysicsJointHinge") return (size_t)dynamic_cast<iPhysicsJointHinge *>(j);
+		if (sType == "iPhysicsJointSlider") return (size_t)dynamic_cast<iPhysicsJointSlider *>(j);
+		if (sType == "iPhysicsJointBall") return (size_t)dynamic_cast<iPhysicsJointBall *>(j);
+		return (size_t)0;
+	},
+	+[](void *s, OhplSeShape *out) {
+		iCollideShape *pShape = (iCollideShape *)s;
+		out->kind = pShape->GetType() == eCollideShapeType_Compound ? 1 : pShape->GetType() == eCollideShapeType_Null ? 2 : 0;
+		out->subs = pShape->GetSubShapeNum();
+		out->offset = pShape->GetOffset();
+		out->min = pShape->GetBoundingVolume().GetLocalMin();
+		out->max = pShape->GetBoundingVolume().GetLocalMax();
+		out->size = pShape->GetSize();
+	},
+	+[](void *s, int i) { return (void *)((iCollideShape *)s)->GetSubShape(i); },
+	+[](size_t b) { return (void *)((iPhysicsBody *)b)->GetShape(); },
+	+[](size_t b, cVector3f *min, cVector3f *max) {
+		*min = ((iPhysicsBody *)b)->GetBoundingVolume()->GetMin();
+		*max = ((iPhysicsBody *)b)->GetBoundingVolume()->GetMax();
+	},
+	+[](void *c, cVector3f *min, cVector3f *max) {
+		cMeshEntity *pMesh = ((cSomaLuxEntity *)c)->mpMesh;
+		if (pMesh == NULL)
+			return false;
+		*min = pMesh->GetBoundingVolume()->GetMin();
+		*max = pMesh->GetBoundingVolume()->GetMax();
+		return true;
+	},
+	+[](cVector3f *center, cVector3f *size) {
+		iCharacterBody *pBody = cSomaLuxPlayer::Get() ? cSomaLuxPlayer::Get()->GetCharacterBody() : NULL;
+		if (pBody == NULL)
+			return false;
+		*center = pBody->GetPosition();
+		*size = pBody->GetSize();
+		return true;
+	},
+	+[](size_t m, const cVector3f *from, const cVector3f *to, void (*push)(void *, float, size_t), void *u) {
+		iPhysicsWorld *pWorld = ((cSomaLuxMap *)m)->GetWorld()->GetPhysicsWorld();
+		if (pWorld == NULL)
+			return false;
+		struct cRay : iPhysicsRayCallback
+		{
+			void (*mpPush)(void *, float, size_t);
+			void *mpUser;
+			bool OnIntersect(iPhysicsBody *apBody, cPhysicsRayParams *apParams) override
+			{
+				mpPush(mpUser, apParams->mfDist, (size_t)apBody);
+				return true;
+			}
+		} ray;
+		ray.mpPush = push;
+		ray.mpUser = u;
+		pWorld->CastRay(&ray, *from, *to, true, false, false);
+		return true;
+	},
+	+[](size_t b) {
+		iCharacterBody *pChar = ((iPhysicsBody *)b)->GetCharacterBody();
+		return pChar ? pChar->GetUserData() : NULL;
+	},
 };
 
 void cSomaLuxEntity::UpdateStaticMoveSound()
@@ -891,314 +987,43 @@ void cSomaLuxEntity::cBreakBodyCallback::OnBodyCollide(iPhysicsBody *apBody, iPh
 	gpSeCollide(mpEntity, apBody, apCollideBody, apContactData, mfStartTime);
 }
 
-// iLuxEntity::ChangeConnectionState: the map callback, then every connected entity's script
-void cSomaLuxEntity::ChangeConnectionState(int alState)
-{
-	cSomaLuxMap *pMap = mpMap ? mpMap : cSomaLuxMap::GetCurrent();
-	if (pMap == NULL)
-		return;
-	tString sArgName4 = GetName();
-	if (GetConnectionCallback() != "" && pMap->GetScript())
-		cSomaScriptRuntime::Get()->Call(pMap->GetScript(), "void " + GetConnectionCallback() + "(const tString &in, int)", [&](asIScriptContext *c) {
-			c->SetArgObject(0, &sArgName4);
-			c->SetArgDWord(1, alState);
-		});
-	std::vector<cConnection> vConnections = mvConnections;
-	for (const cConnection &conn : vConnections)
-	{
-		int lState;
-		if (ohpl_gs1_connection_state(alState, conn.mlStatesUsed, conn.mbInvert, &lState) == false)
-			continue;
-		for (cSomaLuxEntity *pEnt : pMap->GetEntities())
-			if (pEnt != this && cString::MatchesWildcard(conn.msEntity, pEnt->GetName()))
-				pEnt->Call("void OnConnectionStateChange(iLuxEntity@ apEntity, int alState)", [&](asIScriptContext *c) {
-					c->SetArgAddress(0, this);
-					c->SetArgDWord(1, lState);
-				});
-	}
-}
-
-// iLuxEntity::OnInteract: the map's player interact callback first, then the entity script
-bool cSomaLuxEntity::OnInteract(int alType, iPhysicsBody *apBody, const cVector3f &avFocusPos, const tString &asData)
-{
-	if (GetInteractCallback() != "")
-	{
-		tString sFunc = GetInteractCallback();
-		if (mpCore->mbInteractCallbackAutoRemove)
-			SetInteractCallback("");
-		cSomaLuxMap *pMap = mpMap ? mpMap : cSomaLuxMap::GetCurrent();
-		tString sArgName5 = GetName();
-		if (pMap && pMap->GetScript())
-			cSomaScriptRuntime::Get()->Call(pMap->GetScript(), "void " + sFunc + "(const tString &in)",
-											[&](asIScriptContext *c) { c->SetArgObject(0, &sArgName5); });
-	}
-	return CallBool("bool OnInteract(int, iPhysicsBody@, const cVector3f &in, const tString&in)", [&](asIScriptContext *c) {
-		c->SetArgDWord(0, alType);
-		c->SetArgAddress(1, apBody);
-		c->SetArgObject(2, (void *)&avFocusPos);
-		c->SetArgObject(3, (void *)&asData);
-	}, false);
-}
-
-void cSomaLuxEntity::CreateAreaBody(iPhysicsWorld *apWorld)
-{
-	if (apWorld == NULL || mvBodies.empty() == false)
-		return;
-	cMatrixf mtxBody;
-	cVector3f vSize;
-	ohpl_gs1_area_body(&mpCore->m_mtxOnLoad, &mpCore->mvSize, &mtxBody, &vSize);
-	iPhysicsBody *pBody = apWorld->CreateBody(GetName(), apWorld->CreateBoxShape(vSize, NULL));
-	pBody->SetMass(0);
-	pBody->SetCollide(false);
-	pBody->SetCollideCharacter(false);
-	pBody->SetBlocksSound(false);
-	pBody->SetBlocksLight(false);
-	pBody->SetMatrix(mtxBody);
-	pBody->SetActive(mpCore->mbActive);
-	mvBodies.push_back(pBody);
-}
-
 namespace
 {
-	struct cObjectEntry
-	{
-		void *mpObj;
-		tString msType;
-		int mlCreationID;
-	};
-
 	void SetLimitSound(cJointLimitEffect *apLimit, const tString &asSound, float afMinSpeed)
 	{
 		apLimit->msSound = asSound;
 		apLimit->mfMinSpeed = afMinSpeed;
 		if (apLimit->mfMaxSpeed <= afMinSpeed) apLimit->mfMaxSpeed = afMinSpeed + 10.0f;
 	}
-	bool IsEntity3DType(const tString &asType) { return asType != "iPhysicsJoint" && asType.compare(0, 13, "iPhysicsJoint") != 0 && asType != "iCharacterBody"; }
-
-	// Script type -> the object as that HPL2 class, NULL when it is not one
-	void *CastEntity3D(iEntity3D *e, const tString &asType)
-	{
-		if (asType == "iEntity3D") return e;
-		if (asType == "cMeshEntity") return dynamic_cast<cMeshEntity *>(e);
-		if (asType == "cSubMeshEntity") return dynamic_cast<cSubMeshEntity *>(e);
-		if (asType == "iLight") return dynamic_cast<iLight *>(e);
-		if (asType == "cLightPoint") return dynamic_cast<cLightPoint *>(e);
-		if (asType == "cLightSpot") return dynamic_cast<cLightSpot *>(e);
-		if (asType == "cLightBox") return dynamic_cast<cLightBox *>(e);
-		if (asType == "cBillboard") return dynamic_cast<cBillboard *>(e);
-		if (asType == "cLensFlare") return dynamic_cast<cLensFlare *>(e);
-		if (asType == "cBeam") return dynamic_cast<cBeam *>(e);
-		if (asType == "cParticleSystem") return dynamic_cast<cParticleSystem *>(e);
-		if (asType == "cGuiSetEntity") return dynamic_cast<cGuiSetEntity *>(e);
-		if (asType == "cFogArea") return dynamic_cast<cFogArea *>(e);
-		if (asType == "cSoundEntity") return dynamic_cast<cSoundEntity *>(e);
-		if (asType == "iPhysicsBody") return dynamic_cast<iPhysicsBody *>(e);
-		return NULL;
-	}
-
-	bool IsAlive(const cObjectEntry &aEntry)
-	{
-		cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-		cWorld *pWorld = pMap ? pMap->GetWorld() : NULL;
-		if (aEntry.msType == "cSoundEntity")
-			return pWorld && pWorld->SoundEntityExists((cSoundEntity *)aEntry.mpObj, aEntry.mlCreationID);
-		if (aEntry.msType == "cParticleSystem")
-			return pWorld && pWorld->ParticleSystemExists((cParticleSystem *)aEntry.mpObj);
-		return true;
-	}
 }
 
-static OhplS3Ids *S3Ids()
+static void *CastEntity3D(iEntity3D *e, const tString &asType)
 {
-	// Saved tIDs of runtime objects must not alias this session's objects
-	static OhplS3Ids *pIds = ohpl_s3_ids_new((int32_t)(std::random_device{}() & 0x3fffffff) + 1);
-	return pIds;
-}
-
-static OhplS3IdHost S3IdHost()
-{
-	return OhplS3IdHost{
-		NULL,
-		[](void *, size_t o, const unsigned char *t, size_t n, int c) { return IsAlive(cObjectEntry{(void *)o, tString((const char *)t, n), c}); },
-		[](void *, size_t o) { return ((cSoundEntity *)o)->GetCreationID(); },
-		[](void *, size_t o, const unsigned char *t, size_t n) { return (size_t)CastEntity3D((iEntity3D *)o, tString((const char *)t, n)); },
-		[](void *, size_t o, const unsigned char *t, size_t n) {
-			tString sType((const char *)t, n);
-			iPhysicsJoint *j = (iPhysicsJoint *)o;
-			if (sType == "iPhysicsJointHinge") return (size_t)dynamic_cast<iPhysicsJointHinge *>(j);
-			if (sType == "iPhysicsJointSlider") return (size_t)dynamic_cast<iPhysicsJointSlider *>(j);
-			if (sType == "iPhysicsJointBall") return (size_t)dynamic_cast<iPhysicsJointBall *>(j);
-			return (size_t)0;
-		}};
-}
-
-void SomaClearObjectIDs()
-{
-	ohpl_s3_ids_clear(S3Ids());
-}
-
-// Saved script vars hold body tIDs: same map, same ids
-void SomaRegisterBodyIDs(const std::vector<cSomaLuxEntity *> &avEnts)
-{
-	std::vector<size_t> vBodies;
-	for (cSomaLuxEntity *p : avEnts)
-		for (iPhysicsBody *b : p->mvBodies)
-			vBodies.push_back((size_t)b);
-	ohpl_s3_ids_register_bodies(S3Ids(), vBodies.data(), vBodies.size());
-}
-
-cSomaID SomaObjectID(void *apObj, const tString &asType)
-{
-	static_assert(sizeof(cSomaID) == sizeof(OhplS3Id), "layout");
-	cSomaID id;
-	OhplS3IdHost host = S3IdHost();
-	ohpl_s3_object_id(S3Ids(), &host, (size_t)apObj, (const unsigned char *)asType.data(), asType.size(), (OhplS3Id *)&id);
-	return id;
-}
-
-void *SomaObjectFromID(const cSomaID &aID, const tString &asType)
-{
-	OhplS3IdHost host = S3IdHost();
-	return (void *)ohpl_s3_object_from_id(S3Ids(), &host, (const OhplS3Id *)&aID, (const unsigned char *)asType.data(), asType.size());
-}
-
-// cLuxMapHelper::GetClosestEntity: nearest entity along the ray, blocked by colliding world geometry
-
-class cSomaClosestRay : public iPhysicsRayCallback
-{
-public:
-	std::vector<std::pair<float, iPhysicsBody *>> mvHits;
-	bool OnIntersect(iPhysicsBody *apBody, cPhysicsRayParams *apParams) override
-	{
-		mvHits.push_back(std::make_pair(apParams->mfDist, apBody));
-		return true;
-	}
-};
-
-static bool SomaGetClosestEntity(const cVector3f &avStart, const cVector3f &avDir, float afLength, int alType, cSomaLuxEntity *&apEntOut,
-								 iPhysicsBody *&apBodyOut, float &afDistOut)
-{
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	if (pMap == NULL || pMap->GetWorld()->GetPhysicsWorld() == NULL)
-		return false;
-	cSomaClosestRay ray;
-	pMap->GetWorld()->GetPhysicsWorld()->CastRay(&ray, avStart, avStart + avDir * afLength, true, false, false);
-	for (cSomaLuxEntity *pEnt : pMap->GetEntities())
-		if (pEnt->mpCore->meType == eSomaLuxEntityType_Area && pEnt->mpCore->mbActive)
-			for (iPhysicsBody *pBody : pEnt->mvBodies)
-			{
-				// Rays starting inside an area hit it at once (whole-room tool use areas)
-				if (pBody->GetShape() == NULL)
-					continue;
-				cVector3f vLocal = cMath::MatrixMul(cMath::MatrixInverse(pBody->GetWorldMatrix()), avStart);
-				cVector3f vHalf = pBody->GetShape()->GetSize() * 0.5f;
-				if (std::abs(vLocal.x) <= vHalf.x && std::abs(vLocal.y) <= vHalf.y && std::abs(vLocal.z) <= vHalf.z)
-					ray.mvHits.push_back(std::make_pair(0.0f, pBody));
-			}
-	std::sort(ray.mvHits.begin(), ray.mvHits.end(), [](auto &a, auto &b) { return a.first < b.first; });
-	for (auto &hit : ray.mvHits)
-	{
-		cSomaLuxEntity *pEnt = NULL;
-		if (hit.second->IsCharacter())
-		{
-			iCharacterBody *pChar = hit.second->GetCharacterBody();
-			if (pChar == NULL || pChar->GetUserData() == NULL)
-				continue;
-			pEnt = (cSomaLuxEntity *)pChar->GetUserData();
-		}
-		else
-			for (cSomaLuxEntity *pOwner : pMap->GetEntities())
-				if (std::find(pOwner->mvBodies.begin(), pOwner->mvBodies.end(), hit.second) != pOwner->mvBodies.end())
-				{
-					pEnt = pOwner;
-					break;
-				}
-		// Static props are world geometry in the original, not lux entities
-		bool bWorld = pEnt == NULL || pEnt->GetClassName() == "StaticProp" || pEnt->GetClassName() == "StaticCollider";
-		if (bWorld)
-		{
-			if (hit.second->GetCollide() == false)
-				continue;
-			apBodyOut = hit.second;
-			afDistOut = hit.first;
-			return false;
-		}
-		if (pEnt->mpCore->mbActive == false)
-			continue;
-		if (hit.second->GetCollide() == false && (pEnt->mpCore->mbInteractionDisabled || ohpl_se_can_interact(pEnt, alType, hit.second) == false))
-			continue;
-		apEntOut = pEnt;
-		apBodyOut = hit.second;
-		afDistOut = hit.first;
-		return true;
-	}
-	return false;
-}
-
-void cSomaLuxEntity::RemoveCollideCallbacks(const tString &asChild)
-{
-	std::erase_if(mvCollideCallbacks, [&](const cCollideCallback &c) { return cString::MatchesWildcard(asChild, c.msChild) || cString::MatchesWildcard(c.msChild, asChild); });
+	if (asType == "iEntity3D") return e;
+	if (asType == "cMeshEntity") return dynamic_cast<cMeshEntity *>(e);
+	if (asType == "cSubMeshEntity") return dynamic_cast<cSubMeshEntity *>(e);
+	if (asType == "iLight") return dynamic_cast<iLight *>(e);
+	if (asType == "cLightPoint") return dynamic_cast<cLightPoint *>(e);
+	if (asType == "cLightSpot") return dynamic_cast<cLightSpot *>(e);
+	if (asType == "cLightBox") return dynamic_cast<cLightBox *>(e);
+	if (asType == "cBillboard") return dynamic_cast<cBillboard *>(e);
+	if (asType == "cLensFlare") return dynamic_cast<cLensFlare *>(e);
+	if (asType == "cBeam") return dynamic_cast<cBeam *>(e);
+	if (asType == "cParticleSystem") return dynamic_cast<cParticleSystem *>(e);
+	if (asType == "cGuiSetEntity") return dynamic_cast<cGuiSetEntity *>(e);
+	if (asType == "cFogArea") return dynamic_cast<cFogArea *>(e);
+	if (asType == "cSoundEntity") return dynamic_cast<cSoundEntity *>(e);
+	if (asType == "iPhysicsBody") return dynamic_cast<iPhysicsBody *>(e);
+	return NULL;
 }
 
 typedef OhplGs1Obb cSomaOBB;
 
-static cSomaOBB AABBToOBB(const cVector3f &avMin, const cVector3f &avMax)
-{
-	cSomaOBB box;
-	ohpl_gs1_aabb_to_obb(&avMin, &avMax, &box);
-	return box;
-}
-
-static cSomaOBB MatrixOBB(const cMatrixf &am, const cVector3f &avMin, const cVector3f &avMax)
-{
-	cSomaOBB box;
-	ohpl_gs1_matrix_obb(&am, &avMin, &avMax, &box);
-	return box;
-}
-
-// iLuxCollideCallbackContainer::CheckEntityCollision tests the body shapes, not their AABBs
-static void ShapeBoxes(iCollideShape *apShape, const cMatrixf &am, std::vector<cSomaOBB> &avOut)
-{
-	if (apShape->GetType() == eCollideShapeType_Compound)
-	{
-		for (int i = 0; i < apShape->GetSubShapeNum(); ++i)
-			ShapeBoxes(apShape->GetSubShape(i), am, avOut);
-		return;
-	}
-	if (apShape->GetType() == eCollideShapeType_Null)
-		return;
-	cBoundingVolume &bv = apShape->GetBoundingVolume();
-	avOut.push_back(MatrixOBB(cMath::MatrixMul(am, apShape->GetOffset()), bv.GetLocalMin(), bv.GetLocalMax()));
-}
+static void PushBox(void *apOut, const cSomaOBB *apBox) { ((std::vector<cSomaOBB> *)apOut)->push_back(*apBox); }
 
 static void EntityBoxes(cSomaLuxEntity *apEnt, std::vector<cSomaOBB> &avOut, bool abShapes = true)
 {
-	if (apEnt->mpCore->meType == eSomaLuxEntityType_Player)
-	{
-		iCharacterBody *pBody = cSomaLuxPlayer::Get() ? cSomaLuxPlayer::Get()->GetCharacterBody() : NULL;
-		if (pBody)
-			avOut.push_back(AABBToOBB(pBody->GetPosition() - pBody->GetSize() * 0.5f, pBody->GetPosition() + pBody->GetSize() * 0.5f));
-		return;
-	}
-	if (apEnt->mpCore->meType == eSomaLuxEntityType_Area || apEnt->mpCore->meType == eSomaLuxEntityType_LiquidArea)
-	{
-		avOut.push_back(MatrixOBB(apEnt->GetMatrix(), apEnt->mpCore->mvSize * -0.5f, apEnt->mpCore->mvSize * 0.5f));
-		return;
-	}
-	for (iPhysicsBody *pBody : apEnt->mvBodies)
-		if (pBody->IsActive() == false)
-			continue;
-		else if (abShapes && pBody->GetShape())
-			ShapeBoxes(pBody->GetShape(), pBody->GetLocalMatrix(), avOut);
-		else
-			avOut.push_back(AABBToOBB(pBody->GetBoundingVolume()->GetMin(), pBody->GetBoundingVolume()->GetMax()));
-	if (avOut.empty() && apEnt->mpMesh)
-		avOut.push_back(AABBToOBB(apEnt->mpMesh->GetBoundingVolume()->GetMin(), apEnt->mpMesh->GetBoundingVolume()->GetMax()));
-}
-
-static bool PointInOBB(const cSomaOBB &b, const cVector3f &avPos)
-{
-	return ohpl_gs1_point_in_obb(&b, &avPos);
+	gSomaSeHooks.entity_boxes(apEnt, abShapes, PushBox, &avOut);
 }
 
 // cMeshCreator::CreateGridPlane: upper submesh faces +y, lower (reversed winding) faces -y
@@ -1337,7 +1162,7 @@ static void LiquidPlayer(cSomaLuxEntity *apArea, const cSomaOBB &aBox, float afS
 	iCharacterBody *pBody = cSomaLuxPlayer::Get() ? cSomaLuxPlayer::Get()->GetCharacterBody() : NULL;
 	if (pBody == NULL)
 		return;
-	cSomaOBB player = AABBToOBB(pBody->GetPosition() - pBody->GetSize() * 0.5f, pBody->GetPosition() + pBody->GetSize() * 0.5f);
+	cSomaOBB player = gSomaSeHooks.aabb_to_obb(pBody->GetPosition() - pBody->GetSize() * 0.5f, pBody->GetPosition() + pBody->GetSize() * 0.5f);
 	bool bInside = OBBOverlap(aBox, player);
 	if (bInside && apArea->mpCore->mbPlayerInLiquid == false)
 		LiquidSplash(apArea, pBody->GetCurrentBody(), pBody->GetVelocity(afTimeStep), afSurfaceY);
@@ -1355,7 +1180,7 @@ static void LiquidBodyPlanned(cSomaLuxEntity *apArea, iPhysicsBody *pBody, const
 	if (p.skip)
 		return;
 	std::vector<cSomaOBB> vShape;
-	ShapeBoxes(pBody->GetShape(), pBody->GetLocalMatrix(), vShape);
+	gSomaSeHooks.shape_boxes(pBody->GetShape(), pBody->GetLocalMatrix(), PushBox, &vShape);
 	for (const cSomaOBB &b : vShape)
 		in.inside = in.inside || OBBOverlap(aBox, b);
 	in.no_gravity_underwater = pBody->GetNoGravityWhenUnderwater();
@@ -1450,7 +1275,7 @@ void cSomaLuxEntity::UpdateLiquid(float afTimeStep)
 		mpCore->mfLiquidSurfaceY = fSurfaceY;
 	}
 	// ponytail: camera point, not cLuxPlayer::GetCameraCollideShape vs the area shape
-	bool bInside = pCam && PointInOBB(v[0], pCam->GetPosition());
+	bool bInside = pCam && gSomaSeHooks.point_in_obb(v[0], pCam->GetPosition());
 	if (bInside == mpCore->mbCameraInLiquid)
 		return;
 	mpCore->mbCameraInLiquid = bInside;
@@ -1484,7 +1309,7 @@ bool SomaEntityIsOnScreen(cSomaLuxEntity *apEnt, bool abRayCast)
 	std::vector<cSomaOBB> vBoxes;
 	EntityBoxes(apEnt, vBoxes);
 	if (vBoxes.empty())
-		vBoxes.push_back(AABBToOBB(apEnt->GetPosition(), apEnt->GetPosition()));
+		vBoxes.push_back(gSomaSeHooks.aabb_to_obb(apEnt->GetPosition(), apEnt->GetPosition()));
 	for (const cSomaOBB &box : vBoxes)
 	{
 		cVector3f vHalf;
@@ -1530,7 +1355,7 @@ static bool BodyInArea(cSomaLuxEntity *apArea, iPhysicsBody *apBody, bool abCent
 		return false;
 	const cSomaOBB &box = vBoxes[0];
 	if (abCenter == false)
-		return OBBOverlap(box, AABBToOBB(apBody->GetBoundingVolume()->GetMin(), apBody->GetBoundingVolume()->GetMax()));
+		return OBBOverlap(box, gSomaSeHooks.aabb_to_obb(apBody->GetBoundingVolume()->GetMin(), apBody->GetBoundingVolume()->GetMax()));
 	cVector3f vDelta = cMath::MatrixMul(apBody->GetLocalMatrix(), apBody->GetMassCentre()) - box.center;
 	for (int i = 0; i < 3; ++i)
 		if (std::fabs(cMath::Vector3Dot(vDelta, box.axis[i])) > box.half.v[i])
@@ -1722,7 +1547,7 @@ bool SomaEntityCollidesAABB(cSomaLuxEntity *apEnt, const cVector3f &avMin, const
 {
 	std::vector<cSomaOBB> vA;
 	EntityBoxes(apEnt, vA);
-	cSomaOBB b = AABBToOBB(avMin, avMax);
+	cSomaOBB b = gSomaSeHooks.aabb_to_obb(avMin, avMax);
 	for (const cSomaOBB &a : vA)
 		if (OBBOverlap(a, b))
 			return true;
@@ -1899,8 +1724,6 @@ static void RegisterEntityMethods(asIScriptEngine *e, const char *T)
 	SOMA_METHOD_NEW(e, T, "cMaterial@ GetBaseMaterial()", +[](E *p) {
 		return p->mpMesh && p->mpMesh->GetSubMeshEntityNum() > 0 ? p->mpMesh->GetSubMeshEntity(0)->GetMaterial() : (cMaterial *)NULL;
 	});
-	SOMA_METHOD_NEW(e, T, "bool OnInteract(int alType, iPhysicsBody@ apBody, const cVector3f &in avFocusPos, const tString&in asData)",
-					+[](E *p, int t, iPhysicsBody *b, const cVector3f &v, S d) { return p->OnInteract(t, b, v, d); });
 	SOMA_METHOD_NEW(e, T, "int GetInteractIconId(int alType, iPhysicsBody@ apBody)", +[](E *p, int t, iPhysicsBody *b) {
 		int lRet = 0;
 		if (p->GetScript())
@@ -1974,7 +1797,6 @@ static void RegisterEntityMethods(asIScriptEngine *e, const char *T)
 	SOMA_METHOD_NEW(e, T, "void SetAnimationMessageEventCallback(const tString&in asFunc, bool abAutoRemove)",
 					+[](E *p, S f, bool r) { p->SetAnimMessageCallback(f); p->mpCore->mbAnimMessageCallbackAutoRemove = r; });
 	SOMA_METHOD_NEW(e, T, "bool HasPlayerInteractCallback()", +[](E *p) { return p->GetInteractCallback() != ""; });
-	SOMA_METHOD_NEW(e, T, "void ChangeConnectionState(int alState)", +[](E *p, int l) { p->ChangeConnectionState(l); });
 	SOMA_METHOD_NEW(e, T, "void SetConnectionStateChangeCallback(const tString &in asCallbackFunc)", +[](E *p, S f) { p->SetConnectionCallback(f); });
 	SOMA_METHOD_NEW(e, T, "void AddConnection(const tString&in asName, iLuxEntity @apEntity, bool abInvertStateSent, int alStatesUsed)",
 					+[](E *p, S n, E *c, bool i, int l) { if (c) p->mvConnections.push_back(E::cConnection{n, c->GetName(), i, l}); });
@@ -2487,15 +2309,15 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 					});
 	SOMA_FUNC(e, "bool cLux_GetClosestEntity(const cVector3f&in avStart,const cVector3f&in avDir, float afRayLength, int alIteractType, bool abCheckLineOfSight, cLuxClosestEntityData @apOutput)",
 			  +[](const cVector3f &st, const cVector3f &dir, float len, int type, bool, char *out) {
-				  cSomaLuxEntity *pEnt = NULL;
-				  iPhysicsBody *pBody = NULL;
+				  void *pEnt = NULL;
+				  size_t pBody = 0;
 				  float fDist = 0;
-				  bool bFound = SomaGetClosestEntity(st, dir, len, type, pEnt, pBody, fDist);
+				  bool bFound = gSomaSeHooks.closest_entity((size_t)cSomaLuxMap::GetCurrent(), st, dir, len, type, &pEnt, &pBody, &fDist);
 				  if (out && (bFound || pBody))
 				  {
 					  *(float *)(out + 16) = fDist;
-					  *(iPhysicsBody **)(out + 24) = pBody;
-					  *(cSomaLuxEntity **)(out + 32) = pEnt;
+					  *(size_t *)(out + 24) = pBody;
+					  *(void **)(out + 32) = pEnt;
 				  }
 				  return bFound;
 			  });
@@ -2545,7 +2367,8 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 		if (pInfo->GetMethodByDecl("tID GetID()") == NULL)
 			e->RegisterObjectMethod(pType, "tID GetID()", asFUNCTION(+[](asIScriptGeneric *g) {
 				// Placeholder objects get IDs too, so cLux_ID_* hands them back
-				new (g->GetAddressOfReturnLocation()) cSomaID(SomaObjectID(g->GetObject(), g->GetFunction()->GetObjectType()->GetName()));
+				tString sType = g->GetFunction()->GetObjectType()->GetName();
+				gSomaSeHooks.object_id((size_t)g->GetObject(), {(const unsigned char *)sType.data(), sType.size()}, new (g->GetAddressOfReturnLocation()) cSomaID);
 			}), asCALL_GENERIC);
 	}
 	const char *vIdFuncs[] = {"iEntity3D@ cLux_ID_Entity3D(tID aID)", "cMeshEntity@ cLux_ID_MeshEntity(tID aID)", "cSubMeshEntity@ cLux_ID_SubMeshEntity(tID aID)",
@@ -2560,7 +2383,8 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 		if (std::string sDecl = cSomaScriptApi::NativeDecl(NULL, pNativeDecl); e->GetGlobalFunctionByDecl(sDecl.c_str()) == NULL)
 			e->RegisterGlobalFunction(sDecl.c_str(), asFUNCTION(+[](asIScriptGeneric *g) {
 				asITypeInfo *pRet = g->GetEngine()->GetTypeInfoById(g->GetFunction()->GetReturnTypeId());
-				*(void **)g->GetAddressOfReturnLocation() = SomaObjectFromID(*(cSomaID *)g->GetArgObject(0), pRet ? pRet->GetName() : "");
+				tString sType = pRet ? pRet->GetName() : "";
+				*(size_t *)g->GetAddressOfReturnLocation() = gSomaSeHooks.object_from_id(*(cSomaID *)g->GetArgObject(0), {(const unsigned char *)sType.data(), sType.size()});
 			}), asCALL_GENERIC);
 
 	SOMA_FUNC(e, "cLuxProp@ cLux_ID_Prop(tID aID)", +[](cSomaID id) { cSomaLuxEntity *p = cSomaLuxMap::GetCurrent() ? cSomaLuxMap::GetCurrent()->GetEntity(id) : NULL; return p && p->mpCore->meType == eSomaLuxEntityType_Prop ? p : (cSomaLuxEntity *)NULL; });
@@ -2607,7 +2431,7 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 						  if (body != "" && (b->GetName() == body || b->GetName().ends_with("_" + body)))
 							  pBody = b;
 					  cVector3f vPos = (pBody ? pBody->GetWorldPosition() : p->GetPosition()) + off;
-					  p->OnInteract(0, pBody, vPos, data);
+					  gSomaSeHooks.on_interact(p, 0, pBody, vPos, {(const unsigned char *)data.data(), data.size()});
 				  });
 			  });
 	static auto FindBody = [](S n) -> iPhysicsBody * {

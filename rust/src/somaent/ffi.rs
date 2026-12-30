@@ -214,27 +214,6 @@ pub extern "C" fn ohpl_gs1_play_plan(
     logic::play_plan(has_mesh, idx, name_empty, num_states, fade)
 }
 
-/// Writes the state to send; false when the connection does not take `state`.
-///
-/// # Safety
-/// `out` is writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_connection_state(
-    state: i32,
-    states_used: i32,
-    invert: bool,
-    out: *mut i32,
-) -> bool {
-    match logic::connection_state(state, states_used, invert) {
-        Some(s) => {
-            // SAFETY: caller contract.
-            unsafe { wr(out, s) };
-            true
-        }
-        None => false,
-    }
-}
-
 /// # Safety
 /// The strings hold their lengths in bytes.
 #[unsafe(no_mangle)]
@@ -246,39 +225,6 @@ pub unsafe extern "C" fn ohpl_gs1_body_name_matches(
 ) -> bool {
     // SAFETY: caller contract.
     unsafe { logic::body_name_matches(units(body, body_len), units(want, want_len)) }
-}
-
-/// # Safety
-/// Pointers are valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_aabb_to_obb(
-    min: *const Vector3f,
-    max: *const Vector3f,
-    out: *mut Obb,
-) {
-    // SAFETY: caller contract.
-    unsafe { wr(out, geom::aabb_to_obb(rd(min), rd(max))) }
-}
-
-/// # Safety
-/// Pointers are valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_matrix_obb(
-    m: *const Matrixf,
-    min: *const Vector3f,
-    max: *const Vector3f,
-    out: *mut Obb,
-) {
-    // SAFETY: caller contract.
-    unsafe { wr(out, geom::matrix_obb(&rd(m), rd(min), rd(max))) }
-}
-
-/// # Safety
-/// Pointers are valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_point_in_obb(b: *const Obb, p: *const Vector3f) -> bool {
-    // SAFETY: caller contract.
-    geom::point_in_obb(&unsafe { rd(b) }, unsafe { rd(p) })
 }
 
 /// # Safety
@@ -312,23 +258,6 @@ pub unsafe extern "C" fn ohpl_gs1_ray_hits_obb(
             true
         }
         None => false,
-    }
-}
-
-/// # Safety
-/// Pointers are valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_area_body(
-    m: *const Matrixf,
-    size: *const Vector3f,
-    out: *mut Matrixf,
-    out_size: *mut Vector3f,
-) {
-    // SAFETY: caller contract.
-    unsafe {
-        let (mtx, sz) = geom::area_body(&rd(m), rd(size));
-        wr(out, mtx);
-        wr(out_size, sz);
     }
 }
 

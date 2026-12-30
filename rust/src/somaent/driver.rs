@@ -1,5 +1,6 @@
 use super::effects::{self, LIQUID_MOVED, LIQUID_SNAP};
 use super::ent_core::Core;
+use super::interaction::{Hooks, PushConnection, PushHit, Shape};
 use super::logic::{self, STOP_CLEAR_CURRENT, STOP_FADE, STOP_OFF};
 use super::names::Names;
 use crate::material::h7::MatState;
@@ -141,7 +142,7 @@ pub struct Host {
     pub play_particles: unsafe extern "C" fn(usize, Text, Text, *const Matrixf),
     pub own_map: unsafe extern "C" fn(*mut c_void) -> usize,
     pub arm_contacts: unsafe extern "C" fn(*mut c_void, f64) -> bool,
-    pub set_contact_hooks: unsafe extern "C" fn(CollideFn),
+    pub set_hooks: unsafe extern "C" fn(CollideFn, *const Hooks),
     pub names: unsafe extern "C" fn(*mut c_void) -> *mut Names,
     pub update_gui_screen: unsafe extern "C" fn(*mut c_void),
     pub gui: unsafe extern "C" fn(*mut c_void, *mut Gui),
@@ -164,6 +165,22 @@ pub struct Host {
     pub render_set: unsafe extern "C" fn(*mut c_void, *mut crate::gui::g1_set::Pub),
     pub mipmaps: unsafe extern "C" fn(*mut c_void),
     pub reset_projection: unsafe extern "C" fn(*mut c_void),
+    pub(super) connections: unsafe extern "C" fn(*mut c_void, PushConnection, *mut c_void),
+    pub create_area_body:
+        unsafe extern "C" fn(*mut c_void, *mut c_void, *const Matrixf, *const Vector3f),
+    pub object_alive: unsafe extern "C" fn(usize, Text, i32) -> bool,
+    pub sound_creation_id: unsafe extern "C" fn(usize) -> i32,
+    pub cast_entity: unsafe extern "C" fn(usize, Text) -> usize,
+    pub cast_joint: unsafe extern "C" fn(usize, Text) -> usize,
+    pub(super) shape: unsafe extern "C" fn(*mut c_void, *mut Shape),
+    pub sub_shape: unsafe extern "C" fn(*mut c_void, i32) -> *mut c_void,
+    pub body_shape: unsafe extern "C" fn(usize) -> *mut c_void,
+    pub body_bounds: unsafe extern "C" fn(usize, *mut Vector3f, *mut Vector3f),
+    pub mesh_bounds: unsafe extern "C" fn(*mut c_void, *mut Vector3f, *mut Vector3f) -> bool,
+    pub player_box: unsafe extern "C" fn(*mut Vector3f, *mut Vector3f) -> bool,
+    pub(super) cast_ray:
+        unsafe extern "C" fn(usize, *const Vector3f, *const Vector3f, PushHit, *mut c_void) -> bool,
+    pub character_owner: unsafe extern "C" fn(usize) -> *mut c_void,
 }
 
 pub(super) struct Ent<'a> {
@@ -368,9 +385,11 @@ pub(crate) mod tests {
     use super::*;
     use crate::math::IDENTITY;
     use crate::somaent::fake::{
-        arm_contacts, bodies, box_collides, break_callback, break_joints, call_entity, call_map,
-        create_entity, destroy_entity, entities_collide, gui, map_or_current, names, own_map,
-        play_particles, play_sound, roster, set_contact_hooks, update_gui_screen, vars,
+        arm_contacts, bodies, body_bounds, body_shape, box_collides, break_callback, break_joints,
+        call_entity, call_map, cast_object, cast_ray, character_owner, connections,
+        create_area_body, create_entity, destroy_entity, entities_collide, gui, map_or_current,
+        mesh_bounds, names, object_alive, own_map, play_particles, play_sound, player_box, roster,
+        set_hooks, shape, sound_creation_id, sub_shape, update_gui_screen, vars,
     };
     use crate::somaent::fake::{
         bind, free_vars, material, material_named, material_new, material_set, material_state,
@@ -467,7 +486,7 @@ pub(crate) mod tests {
         play_particles,
         own_map,
         arm_contacts,
-        set_contact_hooks,
+        set_hooks,
         names,
         update_gui_screen,
         gui,
@@ -490,6 +509,20 @@ pub(crate) mod tests {
         render_set,
         mipmaps: nop,
         reset_projection: nop,
+        connections,
+        create_area_body,
+        object_alive,
+        sound_creation_id,
+        cast_entity: cast_object,
+        cast_joint: cast_object,
+        shape,
+        sub_shape,
+        body_shape,
+        body_bounds,
+        mesh_bounds,
+        player_box,
+        cast_ray,
+        character_owner,
     };
 
     pub fn take() -> Vec<String> {

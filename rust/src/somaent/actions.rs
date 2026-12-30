@@ -164,16 +164,6 @@ pub(super) fn can_interact(ent: *mut c_void, kind: i32, body: *mut c_void) -> bo
     ret
 }
 
-#[allow(clippy::missing_safety_doc)]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_can_interact(
-    ent: *mut c_void,
-    kind: i32,
-    body: *mut c_void,
-) -> bool {
-    can_interact(ent, kind, body)
-}
-
 pub(super) fn collides_with_player(ent: *mut c_void) -> bool {
     let h = host();
     let map = unsafe { (h.map_or_current)(ent) };

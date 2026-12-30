@@ -257,7 +257,7 @@ int32_t cSomaLuxPlayer::HostCall(void *, uint32_t alOp, OhplS5Io *io)
 	}
 	case kOhplS5d_REMOVE_COLLIDE:
 		if (cSomaLuxEntity *pEnt = PlayerEntity())
-			pEnt->RemoveCollideCallbacks(Str(io));
+			std::erase_if(pEnt->mvCollideCallbacks, [sChild = Str(io)](const cSomaLuxEntity::cCollideCallback &c) { return cString::MatchesWildcard(sChild, c.msChild) || cString::MatchesWildcard(c.msChild, sChild); });
 		return 0;
 	case kOhplS5d_CHECK_COLLIDE:
 	{

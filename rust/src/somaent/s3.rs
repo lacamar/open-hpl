@@ -2,7 +2,6 @@
 
 use super::geom::liquid_body_under;
 use std::collections::BTreeMap;
-use std::ffi::c_void;
 
 const FOREIGN: u8 = 0xfe;
 const JOINT: &[u8] = b"iPhysicsJoint";
@@ -229,114 +228,6 @@ pub fn liquid_body_plan(i: &OhplS3LiquidBodyIn) -> OhplS3LiquidBodyPlan {
 }
 
 // ---- C ABI (mirrored in soma/src/game/RustSomaEntS3.h) ----
-
-#[repr(C)]
-pub struct OhplS3IdHost {
-    ctx: *mut c_void,
-    alive: unsafe extern "C" fn(*mut c_void, usize, *const u8, usize, i32) -> bool,
-    creation_id: unsafe extern "C" fn(*mut c_void, usize) -> i32,
-    cast_entity: unsafe extern "C" fn(*mut c_void, usize, *const u8, usize) -> usize,
-    cast_joint: unsafe extern "C" fn(*mut c_void, usize, *const u8, usize) -> usize,
-}
-
-impl IdHost for OhplS3IdHost {
-    fn alive(&mut self, obj: usize, ty: &[u8], creation: i32) -> bool {
-        // SAFETY: host table supplied by the C++ caller.
-        unsafe { (self.alive)(self.ctx, obj, ty.as_ptr(), ty.len(), creation) }
-    }
-    fn creation_id(&mut self, obj: usize) -> i32 {
-        // SAFETY: host table supplied by the C++ caller.
-        unsafe { (self.creation_id)(self.ctx, obj) }
-    }
-    fn cast_entity(&mut self, obj: usize, ty: &[u8]) -> usize {
-        // SAFETY: host table supplied by the C++ caller.
-        unsafe { (self.cast_entity)(self.ctx, obj, ty.as_ptr(), ty.len()) }
-    }
-    fn cast_joint(&mut self, obj: usize, ty: &[u8]) -> usize {
-        // SAFETY: host table supplied by the C++ caller.
-        unsafe { (self.cast_joint)(self.ctx, obj, ty.as_ptr(), ty.len()) }
-    }
-}
-
-use crate::ffi::slice as ty;
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_s3_ids_new(seed: i32) -> *mut Ids {
-    Box::into_raw(Box::new(Ids::new(seed)))
-}
-
-/// # Safety
-/// `ids` valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s3_ids_clear(ids: *mut Ids) {
-    // SAFETY: caller contract.
-    if let Some(i) = unsafe { ids.as_mut() } {
-        i.clear();
-    }
-}
-
-/// # Safety
-/// `ids` valid; `bodies` valid for `n`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s3_ids_register_bodies(
-    ids: *mut Ids,
-    bodies: *const usize,
-    n: usize,
-) {
-    // SAFETY: caller contract.
-    if let Some(i) = unsafe { ids.as_mut() } {
-        let b = if bodies.is_null() {
-            &[][..]
-        } else {
-            // SAFETY: caller contract.
-            unsafe { std::slice::from_raw_parts(bodies, n) }
-        };
-        i.register_bodies(b);
-    }
-}
-
-/// # Safety
-/// All pointers valid; `host` callbacks must not re-enter the registry.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s3_object_id(
-    ids: *mut Ids,
-    host: *mut OhplS3IdHost,
-    obj: usize,
-    ty_p: *const u8,
-    ty_n: usize,
-    out: *mut OhplS3Id,
-) {
-    // SAFETY: caller contract.
-    let (Some(i), Some(h), Some(o)) = (unsafe { ids.as_mut() }, unsafe { host.as_mut() }, unsafe {
-        out.as_mut()
-    }) else {
-        return;
-    };
-    // SAFETY: caller contract.
-    *o = i.object_id(h, obj, unsafe { ty(ty_p, ty_n) });
-}
-
-/// # Safety
-/// All pointers valid; `host` callbacks must not re-enter the registry.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s3_object_from_id(
-    ids: *mut Ids,
-    host: *mut OhplS3IdHost,
-    id: *const OhplS3Id,
-    ty_p: *const u8,
-    ty_n: usize,
-) -> usize {
-    // SAFETY: caller contract.
-    let (Some(i), Some(h), Some(id)) =
-        (unsafe { ids.as_mut() }, unsafe { host.as_mut() }, unsafe {
-            id.as_ref()
-        })
-    else {
-        return 0;
-    };
-    // SAFETY: caller contract.
-    i.object_from_id(h, *id, unsafe { ty(ty_p, ty_n) })
-}
 
 /// # Safety
 /// Pointers valid.

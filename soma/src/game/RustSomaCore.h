@@ -167,6 +167,34 @@ static_assert(sizeof(OhplSeGui) == 24, "OhplSeGui layout");
 
 static_assert(sizeof(hpl::cPhysicsContactData) == 44 && offsetof(hpl::cPhysicsContactData, mfMaxContactTangentSpeed) == 4 && offsetof(hpl::cPhysicsContactData, mvContactNormal) == 8 && offsetof(hpl::cPhysicsContactData, mvContactPosition) == 20, "driver.rs Contact layout");
 
+typedef void (*OhplSePushBox)(void *, const OhplGs1Obb *);
+
+struct OhplSeShape
+{
+	int kind, subs;
+	cMatrixf offset;
+	cVector3f min, max, size;
+};
+
+static_assert(sizeof(OhplSeShape) == 108, "OhplSeShape layout");
+
+struct OhplSeHooks
+{
+	bool (*on_interact)(void *, int type, void *body, const cVector3f &focus, OhplSeText data);
+	void (*create_area_body)(void *, void *world);
+	void (*clear_ids)();
+	void (*register_bodies)(void *const *ents, size_t n);
+	void (*object_id)(size_t obj, OhplSeText type, cSomaID *);
+	size_t (*object_from_id)(const cSomaID &, OhplSeText type);
+	bool (*closest_entity)(size_t map, const cVector3f &start, const cVector3f &dir, float len, int type, void **ent, size_t *body, float *dist);
+	OhplGs1Obb (*aabb_to_obb)(const cVector3f &min, const cVector3f &max);
+	bool (*point_in_obb)(const OhplGs1Obb &, const cVector3f &);
+	void (*entity_boxes)(void *, bool shapes, OhplSePushBox, void *);
+	void (*shape_boxes)(void *shape, const cMatrixf &, OhplSePushBox, void *);
+};
+
+extern OhplSeHooks gSomaSeHooks;
+
 struct OhplSeHost
 {
 	void (*get_matrix)(void *, cMatrixf *);
@@ -197,7 +225,7 @@ struct OhplSeHost
 	void (*play_particles)(size_t map, OhplSeText name, OhplSeText file, const cMatrixf *);
 	size_t (*own_map)(void *);
 	bool (*arm_contacts)(void *, double start);
-	void (*set_contact_hooks)(void (*collide)(void *, void *body, void *other, const hpl::cPhysicsContactData *, double armed_at));
+	void (*set_hooks)(void (*collide)(void *, void *body, void *other, const hpl::cPhysicsContactData *, double armed_at), const OhplSeHooks *);
 	struct OhplSeNames *(*names)(void *);
 	void (*update_gui_screen)(void *);
 	void (*gui)(void *, OhplSeGui *);
@@ -220,6 +248,20 @@ struct OhplSeHost
 	void (*render_set)(hpl::cRendererCallbackFunctions *, hpl::cGuiSet *);
 	void (*mipmaps)(hpl::iTexture *);
 	void (*reset_projection)(hpl::cRendererCallbackFunctions *);
+	void (*connections)(void *, void (*push)(void *, OhplSeText name, int states_used, bool invert), void *);
+	void (*create_area_body)(void *, void *world, const cMatrixf *, const cVector3f *size);
+	bool (*object_alive)(size_t obj, OhplSeText type, int creation);
+	int (*sound_creation_id)(size_t obj);
+	size_t (*cast_entity)(size_t obj, OhplSeText type);
+	size_t (*cast_joint)(size_t obj, OhplSeText type);
+	void (*shape)(void *, OhplSeShape *);
+	void *(*sub_shape)(void *, int);
+	void *(*body_shape)(size_t body);
+	void (*body_bounds)(size_t body, cVector3f *min, cVector3f *max);
+	bool (*mesh_bounds)(void *, cVector3f *min, cVector3f *max);
+	bool (*player_box)(cVector3f *center, cVector3f *size);
+	bool (*cast_ray)(size_t map, const cVector3f *from, const cVector3f *to, void (*push)(void *, float dist, size_t body), void *);
+	void *(*character_owner)(size_t body);
 };
 
 extern "C"
@@ -227,7 +269,6 @@ extern "C"
 	void ohpl_se_update_move(OhplSeCore *, void *ent, const OhplSeHost *, float dt);
 	void ohpl_se_register_entity(void *engine, const char *type, size_t core_offset, const OhplSeHost *);
 	void ohpl_se_register_props(void *engine, size_t core_offset, const OhplSeHost *);
-	bool ohpl_se_can_interact(void *ent, int type, void *body);
 	void ohpl_se_draw_screens(const void *ents, size_t, const hpl::cCamera *, const hpl::cFrustum *, void *functions, hpl::OhplRenderState *, const hpl::OhplRfBackend *);
 	OhplSeCore *ohpl_se_core_new();
 	void ohpl_se_core_free(OhplSeCore *);

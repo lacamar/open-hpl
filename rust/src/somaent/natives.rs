@@ -2,6 +2,7 @@ use super::actions;
 use super::driver::{Ent, Host};
 use super::ent_core::Core;
 use super::interact;
+use super::interaction;
 use crate::somascript::s2_as::{Engine, Frame, Soma};
 use crate::types::Color;
 use std::ffi::{c_char, c_void};
@@ -156,6 +157,23 @@ fn register_entity(e: Engine, t: &str) {
         t,
         "void SetGuiActive(bool abX, float afFadeTime=0.0f)",
         |f| set_gui_active(core(f), f.arg(0), f.arg(1)),
+    );
+    s.method_new(t, "void ChangeConnectionState(int alState)", |f| {
+        interaction::change_connection_state(f.this, f.arg(0))
+    });
+    s.method_new(
+        t,
+        "bool OnInteract(int alType, iPhysicsBody@ apBody, const cVector3f &in avFocusPos, const tString&in asData)",
+        |f| {
+            f.ret(interaction::on_interact(
+                f.this,
+                f.arg(0),
+                f.handle_arg(1),
+                f.rf(2),
+                f.str_arg(3),
+            ));
+            f.release_handles();
+        },
     );
     s.method_new(t, "void SetDisableBreakable(bool abX)", |f| {
         if f.arg::<bool>(0) {
@@ -387,7 +405,7 @@ pub unsafe extern "C" fn ohpl_se_register_props(
     CORE_OFFSET.store(core_offset, Ordering::Relaxed);
     HOST.store(host.cast_mut(), Ordering::Relaxed);
     ENGINE.store(engine, Ordering::Relaxed);
-    unsafe { ((*host).set_contact_hooks)(actions::collide_from_contact) };
+    unsafe { ((*host).set_hooks)(actions::collide_from_contact, &interaction::HOOKS) };
     register_props(Engine(engine));
 }
 

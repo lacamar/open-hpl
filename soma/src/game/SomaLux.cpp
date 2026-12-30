@@ -160,7 +160,7 @@ cSomaLuxMap::cSomaLuxMap(cWorld *apWorld, const tString &asFileName)
 cSomaLuxMap::~cSomaLuxMap()
 {
 	ohpl_s9_map_free((size_t)this);
-	SomaClearObjectIDs();
+	gSomaSeHooks.clear_ids();
 	cSomaSoundscape::Get()->Forget(this);
 	size_t lDead;
 	cSomaLuxEntity *const *ppDead = ohpl_so_roster_destroyed(mpRoster, &lDead);
@@ -232,7 +232,7 @@ bool cSomaLuxMap::CreateScript(cSomaScriptRuntime *apRuntime, const tString &asS
 	int lScripted = 0;
 	for (cSomaLuxEntity *pEnt : GetEntities())
 		lScripted += SetupEntityScript(pEnt) ? 1 : 0;
-	SomaRegisterBodyIDs(GetEntities().Vec());
+	gSomaSeHooks.register_bodies((void *const *)GetEntities().Vec().data(), GetEntities().size());
 	Log("SOMA script: %d map entities, %d with a script class\n", (int)GetEntities().size(), lScripted);
 	for (cSomaLuxEntity *pEnt : GetEntities())
 	{
@@ -293,7 +293,7 @@ bool cSomaLuxMap::SetupEntityScript(cSomaLuxEntity *apEnt)
 			c->SetArgAddress(2, &apEnt->mInstanceVars);
 		});
 	if (apEnt->mpCore->meType == eSomaLuxEntityType_Area)
-		apEnt->CreateAreaBody(mpWorld->GetPhysicsWorld());
+		gSomaSeHooks.create_area_body(apEnt, mpWorld->GetPhysicsWorld());
 	else if (apEnt->mpCore->meType == eSomaLuxEntityType_LiquidArea)
 		apEnt->CreateLiquidGraphics(mpWorld);
 	return true;
@@ -1104,7 +1104,7 @@ static void RegisterSomaScriptIterators(asIScriptEngine *e)
 	SOMA_FUNC(e, "iXmlDocument@ cResources_LoadXmlDocument(const tString&in asFile)", +[](const tString &f) { return gpSomaBase->mpEngine->GetResources()->LoadXmlDocument(f); });
 	SOMA_FUNC(e, "void cResources_DestroyXmlDocument(iXmlDocument@ apDoc)", +[](iXmlDocument *d) { if (d) gpSomaBase->mpEngine->GetResources()->DestroyXmlDocument(d); });
 
-	SOMA_METHOD(e, "cWorld", "iLight@ GetLightFromID(tID aID)", +[](cWorld *, cSomaID id) { return (iLight *)SomaObjectFromID(id, "iLight"); });
+	SOMA_METHOD(e, "cWorld", "iLight@ GetLightFromID(tID aID)", +[](cWorld *, cSomaID id) { return (iLight *)gSomaSeHooks.object_from_id(id, {(const unsigned char *)"iLight", 6}); });
 	SOMA_METHOD(e, "iCharacterBody", "float GetRoll()", +[](iCharacterBody *) { return 0.0f; });
 	SOMA_METHOD(e, "cWorld", "cLightListIterator@ GetLightIterator()", +[](cWorld *w) { return SomaPooledIterator(w->GetLightIterator()); });
 	// ponytail: HPL2 rope is a camera-facing strip, no eRopeType_3D tube with ring segments
@@ -1436,7 +1436,7 @@ void RegisterSomaScriptLuxNatives(asIScriptEngine *e)
 	SOMA_FUNC(e, "float cLux_GetLightLevelAtPos(const cVector3f&in avPos, iLight @apSkipLight, float afRadiusAdd)", SomaLightLevelAtPos);
 	SOMA_FUNC(e, "void cLux_ClearIgnoredLights()", +[]() { gvIgnoredLights.clear(); });
 	SOMA_FUNC(e, "void cLux_AddIgnoredLight(tID aLightID)", +[](cSomaID id) {
-		if (void *p = SomaObjectFromID(id, "iLight")) gvIgnoredLights.push_back((iLight *)p);
+		if (size_t p = gSomaSeHooks.object_from_id(id, {(const unsigned char *)"iLight", 6})) gvIgnoredLights.push_back((iLight *)p);
 	});
 	SOMA_FUNC(e, "float cLux_GetLightLeveAtPosWithoutIgnoredLights(const cVector3f&in avPos, float afRadiusAdd)",
 			  +[](const cVector3f &p, float fAdd) { return SomaLightLevelAtPos(p, NULL, fAdd); });
