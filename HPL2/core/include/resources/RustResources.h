@@ -40,14 +40,6 @@ extern "C" {
 	void ohpl_exts_free(OhplExtList*);
 	void ohpl_exts_add(OhplExtList*, const char* s, size_t n);
 	bool ohpl_exts_supports(const OhplExtList*, const char* s, size_t n);
-	size_t ohpl_exts_len(const OhplExtList*);
-	const char* ohpl_exts_at(const OhplExtList*, size_t i, size_t* n);
-
-	OhplLoaderTable* ohpl_loaders_new();
-	void ohpl_loaders_free(OhplLoaderTable*);
-	void ohpl_loaders_add(OhplLoaderTable*, void* loader, const OhplExtList* exts);
-	size_t ohpl_loaders_len(const OhplLoaderTable*);
-	void* ohpl_loaders_at(const OhplLoaderTable*, size_t i);
 
 	void ohpl_resmeta_dec_user(OhplResMeta*);
 }

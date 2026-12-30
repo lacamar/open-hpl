@@ -127,19 +127,6 @@ unsafe fn load_mesh(t: &LoaderTable, ops: &HandlerOps, file: &[u32], flags: i64)
 }
 
 /// # Safety
-/// `t`, `ops` live; every extension list registered in `t` is live; `name` valid for `n` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_h4_handler_find(
-    t: *const LoaderTable,
-    ops: *const HandlerOps,
-    name: *const u8,
-    n: usize,
-) -> *mut c_void {
-    // SAFETY: caller contract.
-    unsafe { find(&*t, &*ops, units(name, n)) }
-}
-
-/// # Safety
 /// `t`, `ops` live; every extension list registered in `t` is live; `file` valid for `n` wide units.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_h4_handler_run(

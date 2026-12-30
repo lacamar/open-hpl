@@ -25,7 +25,6 @@ struct OhplH4HandlerOps
 };
 
 extern "C" {
-	void* ohpl_h4_handler_find(const OhplLoaderTable*, const OhplH4HandlerOps*, const uint8_t* name, size_t n);
 	void* ohpl_h4_handler_run(const OhplLoaderTable*, const OhplH4HandlerOps*, int32_t what, const uint32_t* file, size_t n, int64_t a, void* b);
 
 	bool ohpl_h4_res_add_dir(const OhplH4Res*, const uint32_t* dir, size_t dn, bool sub, const uint8_t* mask, size_t mn);

@@ -1,7 +1,7 @@
 #ifndef HPL_RUST_RESOURCES_H3_H
 #define HPL_RUST_RESOURCES_H3_H
 
-// C ABI of rust/src/resources/manager_ffi.rs and h3_ffi.rs.
+// C ABI of rust/src/resources/h3_ffi.rs.
 
 #include <cstddef>
 #include <cstdint>
@@ -78,22 +78,10 @@ struct OhplH3Ops
 };
 
 extern "C" {
-	OhplH3Mgr* ohpl_h3_mgr_new();
-	void ohpl_h3_mgr_free(OhplH3Mgr*);
-	OhplResMap* ohpl_h3_mgr_map(OhplH3Mgr*);
-	bool ohpl_h3_mgr_remove(OhplH3Mgr*, void* res);
-	void* ohpl_h3_mgr_get(const OhplH3Mgr*, const uint32_t* path, size_t n);
 
 	bool ohpl_h3_log_create_get();
 	void ohpl_h3_log_create_set(bool);
 
-	void ohpl_h3f_begin(OhplH3Mgr*, const OhplH3Ops*, const uint8_t*, size_t);
-	void ohpl_h3f_end(OhplH3Mgr*, const OhplH3Ops*);
-	void ohpl_h3f_add(OhplH3Mgr*, const OhplH3Ops*, void* res, bool log, bool toSet);
-	void ohpl_h3f_tabs(OhplH3Mgr*, const OhplH3Ops*, void (*sink)(void*, const uint8_t*, size_t), void* ctx);
-	void* ohpl_h3f_find_loaded(OhplH3Mgr*, const OhplH3Ops*, const uint8_t*, size_t, int32_t* count, void (*sink)(void*, const uint32_t*, size_t), void* ctx);
-	void ohpl_h3f_destroy_all(OhplH3Mgr*, const OhplH3Ops*);
-	void ohpl_h3f_destroy_unused(OhplH3Mgr*, const OhplH3Ops*, int64_t keep);
 	void ohpl_h3f_shutdown(OhplH3Mgr*, const OhplH3Ops*, int32_t which);
 	void ohpl_h3f_for_each(OhplH3Mgr*, const OhplH3Ops*, int32_t what, int64_t arg);
 	void ohpl_h3f_destroy_standard(OhplH3Mgr*, const OhplH3Ops*, void* res);

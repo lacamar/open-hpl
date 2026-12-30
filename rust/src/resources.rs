@@ -22,10 +22,11 @@ mod h4_ops;
 #[cfg(test)]
 mod h4_ops_tests;
 pub mod h4_res;
+mod handler_cxx;
 pub mod lang;
 pub mod lang_ffi;
 pub mod manager;
-pub mod manager_ffi;
+mod manager_cxx;
 #[cfg(test)]
 mod manager_golden;
 pub mod searcher;

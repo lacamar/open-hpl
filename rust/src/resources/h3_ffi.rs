@@ -47,43 +47,6 @@ macro_rules! ffi {
     };
 }
 
-ffi!(fn ohpl_h3f_begin(m, o, name: *const u8, n: usize) {
-    flow(m, o).begin(units(name, n));
-});
-
-ffi!(fn ohpl_h3f_end(m, o) {
-    flow(m, o).end();
-});
-
-ffi!(fn ohpl_h3f_add(m, o, res: *mut c_void, log: bool, to_set: bool) {
-    flow(m, o).add(res, log, to_set);
-});
-
-ffi!(fn ohpl_h3f_tabs(m, o, sink: Sink<u8>, ctx: *mut c_void) {
-    emit(sink, ctx, &flow(m, o).tabs());
-});
-
-ffi!(fn ohpl_h3f_find_loaded(m, o, name: *const u8, n: usize, count: *mut i32, sink: Sink<u32>, ctx: *mut c_void) -> *mut c_void {
-    let mut f = flow(m, o);
-    if !count.is_null() {
-        f.seed = *count;
-    }
-    let lk = f.find_loaded(units(name, n), !count.is_null());
-    if !count.is_null() {
-        *count = lk.count;
-    }
-    emit(sink, ctx, &lk.path);
-    lk.res
-});
-
-ffi!(fn ohpl_h3f_destroy_all(m, o) {
-    flow(m, o).destroy_all();
-});
-
-ffi!(fn ohpl_h3f_destroy_unused(m, o, keep: i64) {
-    flow(m, o).destroy_unused(keep);
-});
-
 ffi!(fn ohpl_h3f_shutdown(m, o, which: i32) {
     flow(m, o).shutdown(which);
 });

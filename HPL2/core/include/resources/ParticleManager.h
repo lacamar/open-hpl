@@ -36,7 +36,11 @@ namespace hpl {
 	{
 	public:
 		cParticleManager(cGraphics* apGraphics,cResources *apResources);
-		~cParticleManager();
+		~cParticleManager()
+		{
+			static_assert(offsetof(cParticleManager, mpGraphics) == 136 && offsetof(cParticleManager, mpResources) == 144, "rust/src/resources/manager_cxx.rs");
+			ohpl_h3f_shutdown(mpRs, H3Ops(), OHPL_H3S_PARTICLE);
+		}
 
 		cParticleSystem* CreatePS(const tString& asName,const tString& asType, cVector3f avSize)
 		{
@@ -51,7 +55,7 @@ namespace hpl {
 		void AddData(cParticleSystemData *apData){ ohpl_h3f_particle_add_data(mpRs, H3Ops(), static_cast<iResourceBase*>(apData)); }
 		void Preload(const tString& asFile){ ohpl_h3f_particle_preload(mpRs, H3Ops(), RM_STR(asFile)); }
 		void Destroy(iResourceBase* apResource){ ohpl_h3f_particle_destroy(mpRs, H3Ops(), apResource); }
-		void Unload(iResourceBase* apResource){}
+		void Unload(iResourceBase* apResource);
 	protected:
 		void* H3Create(OhplH3Create &aCreate) override
 		{

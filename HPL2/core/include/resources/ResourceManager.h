@@ -21,6 +21,7 @@
 #define HPL_RESOURCEMANAGER_H
 
 #include <map>
+#include <cstddef>
 #include <cstring>
 #include "resources/ResourceBase.h"
 #include "system/SystemTypes.h"
@@ -49,17 +50,20 @@ namespace hpl {
 	public:
 		iResourceManager(cFileSearcher *apFileSearcher, iLowLevelResources *apLowLevelResources,
 						iLowLevelSystem *apLowLevelSystem);
-		virtual ~iResourceManager();
+		virtual ~iResourceManager()
+		{
+			static_assert(offsetof(iResourceManager, mpRs) == 8 && offsetof(iResourceManager, mOps) == 16 && sizeof(OhplH3Ops) == 80, "rust/src/resources/manager_cxx.rs");
+			static_assert(offsetof(iResourceManager, m_mapResources) == 96 && offsetof(iResourceManager, mpFileSearcher) == 112 && sizeof(iResourceManager) == 136, "rust/src/resources/manager_cxx.rs");
+			FreeState();
+		}
 
-		iResourceBase* GetResource(const tWString& asFullPath);
-		
-		cResourceBaseIterator GetResourceBaseIterator();
+		cResourceBaseIterator GetResourceBaseIterator(){ return cResourceBaseIterator(&m_mapResources); }
 
 		void DestroyUnused(int alMaxToKeep);
 		void DumpState(const char *apWhen);
 
 		virtual void Destroy(iResourceBase* apResource)=0;
-		virtual void DestroyAll();
+		virtual void DestroyAll(){ DestroyAllResources(); }
 
 		virtual void Unload(iResourceBase* apResource)=0;
 		
@@ -86,20 +90,9 @@ namespace hpl {
 		iLowLevelResources *mpLowLevelResources;
 		iLowLevelSystem *mpLowLevelSystem;
 
-		void BeginLoad(const tString& asFile);
-		void EndLoad();
-		
-		/**
-		 * Checks if a resource alllready is in the manager, else searches the resources.
-		 * \param &asName Name of the resource.
-		 * \param &asFilePath If the file is not in the manager, the path is put here. "" if there is no such file.
-		 * \return A pointer to the resource. NULL if not in manager.
-		 */
-		iResourceBase* FindLoadedResource(const tString &asName, tWString &asFilePath, int *apEqualCount=NULL);
-		void AddResource(iResourceBase* apResource, bool abLog=true, bool abAddToSet=true);
-		void RemoveResource(iResourceBase* apResource);
-
-		tString GetTabs();
+	private:
+		void FreeState();
+		void DestroyAllResources();
 
 	};
 

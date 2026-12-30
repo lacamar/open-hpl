@@ -5,7 +5,7 @@ use crate::hplmap::abi::{LogKind, engine_log};
 use crate::physics::cxx::{CxxStr, cxx};
 use crate::resources::h3_ffi::ohpl_h3_log_create_get;
 use crate::resources::h3_ops::unix_time;
-use crate::resources::{ExtList, LoaderTable, MapEntry, ResMap, ResMeta};
+use crate::resources::{ExtList, MapEntry, ResMap, ResMeta};
 use crate::string_ffi::units;
 use std::ffi::c_void;
 
@@ -100,68 +100,6 @@ pub unsafe extern "C" fn ohpl_exts_add(e: *mut ExtList, s: *const u8, n: usize) 
 pub unsafe extern "C" fn ohpl_exts_supports(e: *const ExtList, s: *const u8, n: usize) -> bool {
     // SAFETY: caller contract.
     unsafe { &*e }.supports(unsafe { units(s, n) })
-}
-
-/// # Safety
-/// `e` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_exts_len(e: *const ExtList) -> usize {
-    // SAFETY: caller contract.
-    unsafe { &*e }.0.len()
-}
-
-/// Extension `i` as (pointer, length), valid until the list changes.
-///
-/// # Safety
-/// `e` live; `n` writable. Out-of-range `i` yields length 0.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_exts_at(e: *const ExtList, i: usize, n: *mut usize) -> *const u8 {
-    // SAFETY: caller contract.
-    let s = unsafe { &*e }.0.get(i).map_or(&[][..], Vec::as_slice);
-    // SAFETY: caller contract.
-    unsafe { *n = s.len() };
-    s.as_ptr()
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_loaders_new() -> *mut LoaderTable {
-    Box::into_raw(Box::default())
-}
-
-/// # Safety
-/// `t` comes from `ohpl_loaders_new` and is not used afterwards.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_loaders_free(t: *mut LoaderTable) {
-    // SAFETY: caller contract.
-    drop(unsafe { Box::from_raw(t) });
-}
-
-/// # Safety
-/// `t` live; `exts` outlives the table's lookups.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_loaders_add(
-    t: *mut LoaderTable,
-    loader: *mut c_void,
-    exts: *const ExtList,
-) {
-    // SAFETY: caller contract.
-    unsafe { (&mut *t).add(loader, exts) };
-}
-
-/// # Safety
-/// `t` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_loaders_len(t: *const LoaderTable) -> usize {
-    // SAFETY: caller contract.
-    unsafe { &*t }.len()
-}
-
-/// # Safety
-/// `t` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_loaders_at(t: *const LoaderTable, i: usize) -> *mut c_void {
-    // SAFETY: caller contract.
-    unsafe { &*t }.at(i)
 }
 
 #[unsafe(no_mangle)]
@@ -336,20 +274,5 @@ mod tests {
         engine_log_taken();
         unsafe { log_destroyed(r.this()) };
         assert!(engine_log_taken().is_empty());
-    }
-
-    #[test]
-    fn exts_at_out_of_range_is_empty() {
-        let e = ohpl_exts_new();
-        let mut n = 7;
-        // SAFETY: `e` is live and `n` is a local.
-        unsafe {
-            ohpl_exts_add(e, b"png".as_ptr(), 3);
-            assert!(!ohpl_exts_at(e, 0, &mut n).is_null());
-            assert_eq!(n, 3);
-            ohpl_exts_at(e, 1, &mut n);
-            assert_eq!(n, 0);
-            ohpl_exts_free(e);
-        }
     }
 }

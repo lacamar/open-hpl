@@ -19,6 +19,8 @@
 #include "resources/Resources.h"
 #include "resources/FileSearcher.h"
 #include "resources/ResourceBase.h"
+#include "resources/ResourceManager.h"
+#include "resources/ResourceLoaderHandler.h"
 #include "resources/XmlDocument.h"
 #include "graphics/Color.h"
 
@@ -287,6 +289,106 @@ static void TestResourceBase()
 	SetLogMessageCallback(NULL);
 }
 
+static int gDestroyed, gUnloadedLoaders;
+
+class cTestManager : public iResourceManager
+{
+public:
+	cTestManager() : iResourceManager(NULL, NULL, NULL) {}
+	void Destroy(iResourceBase* apResource) override { gDestroyed += apResource == NULL ? 100 : 1; }
+	void Unload(iResourceBase*) override {}
+	const OhplH3Ops& Ops() { return *H3Ops(); }
+	void Insert(iResourceBase* apResource) { m_mapResources.insert(1, apResource); }
+	void Erase(iResourceBase* apResource) { m_mapResources.erase(1, apResource); }
+protected:
+	void* H3Create(OhplH3Create &aCreate) override { return &aCreate; }
+	int64_t H3Call(int alWhat, void*, int64_t alArg) override { return alWhat * 1000 + alArg; }
+	void H3Text(int alWhat, void*, const OhplH3WStr &aPath, void (*apSink)(void*, const uint8_t*, size_t), void *apCtx) override
+	{
+		tString sText = std::to_string(alWhat) + ":" + std::to_string(aPath.n);
+		apSink(apCtx, reinterpret_cast<const uint8_t*>(sText.data()), sText.size());
+	}
+};
+
+static int gLoadTicks;
+
+static void TestResourceManagerDispatch()
+{
+	const char *pDump = "ohpl_mgr_dump.txt";
+	std::remove(pDump);
+	setenv("OHPL_RS_MGRDUMP", pDump, 1);
+	{
+		cTestManager manager;
+		const OhplH3Ops &ops = manager.Ops();
+		OhplH3Create create{};
+		CHECK(ops.create(ops.ctx, &create) == &create);
+		CHECK(ops.call(ops.ctx, 7, NULL, 5) == 7005);
+		CHECK(ops.call(ops.ctx, OHPL_H3C_DESTROY_VIRTUAL, NULL, 0) == 0);
+		CHECK(gDestroyed == 100);
+		tString sText;
+		ops.text(ops.ctx, 3, NULL, OhplH3WStr{NULL, 4}, [](void *c, const uint8_t *p, size_t n){ static_cast<tString*>(c)->assign(reinterpret_cast<const char*>(p), n); }, &sText);
+		CHECK(sText == "3:4");
+		CHECK(manager.GetResourceBaseIterator().HasNext() == false);
+		cTestResource resource("zed", _W("/z"), 0);
+		resource.IncUserCount();
+		OhplH3Info info{};
+		ops.info(ops.ctx, static_cast<iResourceBase*>(&resource), &info);
+		CHECK(tString(reinterpret_cast<const char*>(info.name.p), info.name.n) == "zed");
+		CHECK(tWString(reinterpret_cast<const wchar_t*>(info.path.p), info.path.n) == _W("/z"));
+		CHECK(info.meta == resource.GetMeta());
+		ops.destroy(ops.ctx, static_cast<iResourceBase*>(new cTestResource("gone", _W(""), 0)));
+		iResourceManager::mpLoadTickCallback = [] { ++gLoadTicks; };
+		ops.load_done(ops.ctx, reinterpret_cast<const uint8_t*>("m"), 1, 2);
+		iResourceManager::mpLoadTickCallback = NULL;
+		CHECK(gLoadTicks == 1);
+		manager.Insert(&resource);
+		manager.DumpState("one");
+		manager.Erase(&resource);
+		manager.DestroyAll();
+	}
+	unsetenv("OHPL_RS_MGRDUMP");
+	std::ifstream dump(pDump);
+	tString sLine;
+	std::getline(dump, sLine);
+	CHECK(sLine == "one 12cTestManager 1");
+	std::getline(dump, sLine);
+	CHECK(sLine == "  zed\t1");
+	std::getline(dump, sLine);
+	CHECK(sLine == "all 12cTestManager 0");
+	std::remove(pDump);
+}
+
+class cTestLoader : public iResourceLoader
+{
+public:
+	~cTestLoader() { ++gUnloadedLoaders; }
+};
+
+class cTestHandler : public iResourceLoaderHandler
+{
+protected:
+	void SetupLoader(iResourceLoader *apLoader) override { apLoader->AddSupportedExtension("late"); }
+	void* H4Call(int alWhat, void *apLoader, const OhplH3WStr &aFile, int64_t alArg, void *apArg) override
+	{
+		return alWhat == 6 && aFile.n == 3 && alArg == 9 ? apLoader : apArg;
+	}
+public:
+	void* Call(void *apLoader) { return mHOps.call(mHOps.ctx, 6, apLoader, OhplH3WStr{NULL, 3}, 9, NULL); }
+};
+
+static void TestResourceLoaderHandler()
+{
+	{
+		cTestHandler handler;
+		cTestLoader *pLoader = new cTestLoader();
+		pLoader->AddSupportedExtension("early");
+		handler.AddLoader(pLoader);
+		CHECK((*handler.GetSupportedTypes() == tStringVec{"early", "late"}));
+		CHECK(handler.Call(pLoader) == pLoader);
+	}
+	CHECK(gUnloadedLoaders == 1);
+}
+
 static void TestFileSearcher()
 {
 	namespace fs = std::filesystem;
@@ -353,6 +455,8 @@ int hplMain(const tString&)
 	TestMatchesWildcard();
 	TestResourceVars();
 	TestResourceBase();
+	TestResourceManagerDispatch();
+	TestResourceLoaderHandler();
 	TestFileSearcher();
 
 	if (gFailures > 0)

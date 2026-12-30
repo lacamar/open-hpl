@@ -108,12 +108,12 @@ unsafe fn searcher<'a>(this: Ptr) -> &'a mut Searcher {
     unsafe { ptr_member(file_searcher(this).cast_const().cast(), 0) }
 }
 
-unsafe fn virtual_fn<F: Copy>(obj: Ptr, index: usize) -> F {
+pub(super) unsafe fn virtual_fn<F: Copy>(obj: Ptr, index: usize) -> F {
     const { assert!(size_of::<F>() == size_of::<usize>()) };
     unsafe { obj.cast::<*const F>().read().add(index).read() }
 }
 
-unsafe fn delete_virtual(obj: Ptr) {
+pub(super) unsafe fn delete_virtual(obj: Ptr) {
     if !obj.is_null() {
         unsafe { virtual_fn::<unsafe extern "C" fn(Ptr)>(obj, DELETING_DESTRUCTOR)(obj) };
     }
