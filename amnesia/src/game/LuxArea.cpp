@@ -267,6 +267,7 @@ bool cLuxAreaRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 cVector3f cLuxAreaRs::GetStartRotation()
 {
 	OhplA13A io = AreaCall(kOhplA7mStartRotation, this, mpA7Area);
+	if(io.i[0]) Error("Error in GetAngle 3D code! ARGHHH run in terror\n");
 	return cVector3f(io.f[0], io.f[1], io.f[2]);
 }
 

@@ -328,7 +328,7 @@ fn on_interact(a: *mut A7Area, shell: usize) -> bool {
     }
 }
 
-fn start_rotation(a: *mut A7Area) -> Vector3f {
+fn start_rotation(a: *mut A7Area) -> (Vector3f, bool) {
     let f = match unsafe { (*a).pod } {
         Pod::Ladder(l) => l.forward,
         _ => Vector3f::default(),
@@ -338,7 +338,7 @@ fn start_rotation(a: *mut A7Area) -> Vector3f {
         y: -f.y,
         z: -f.z,
     };
-    angle_from_points_3d(Vector3f::default(), back).0
+    angle_from_points_3d(Vector3f::default(), back)
 }
 
 #[unsafe(no_mangle)]
@@ -377,7 +377,11 @@ pub unsafe extern "C" fn ohpl_a7_area_call(
                 io.rs = [S::of(&s.strs[st::TEXT_CAT]), S::of(&s.strs[st::TEXT_ENTRY])];
             }
             ON_INTERACT => io.i[0] = result(on_interact(a, shell)),
-            START_ROTATION => put(io, start_rotation(a)),
+            START_ROTATION => {
+                let (angle, degenerate) = start_rotation(a);
+                put(io, angle);
+                io.i[0] = result(degenerate);
+            }
             STR => {
                 let s = &*a;
                 let i = io.i[0] as usize;

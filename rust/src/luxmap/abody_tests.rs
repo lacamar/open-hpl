@@ -77,7 +77,7 @@ fn at(size: Vector3f, mtx: Matrixf) -> Placement {
 }
 
 #[test]
-fn loader_creates_the_area_and_body_then_vars_add_active_setup() {
+fn loader_creates_the_area_and_body_then_vars_add_active() {
     let mut a = Box::new(A7Area::new(T_STICKY).unwrap());
     let _g = setup(9, &raw mut *a as usize);
     let mut mtx = Matrixf::default();

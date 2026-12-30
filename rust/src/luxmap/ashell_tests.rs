@@ -1,9 +1,13 @@
-use super::a7_area::{A7Area, Pod, T_EXAMINE, T_LADDER, T_LIQUID, T_ROPE, T_SIGN, T_STICKY, st};
+use super::a7_area::{
+    A7Area, Pod, T_EXAMINE, T_LADDER, T_LIQUID, T_ROPE, T_SCRIPT, T_SIGN, T_STICKY, st,
+};
+use super::a7_shell_tests as shell;
 use super::abody::{self, ADD, NEW, Placement, ROPE_TYPE};
 use super::ashell::{self, doc, ent, ladder, ui, var};
 use super::aupd::aop;
 use super::mhost::{self, A, S};
 use crate::engine_api::tests::fake_body;
+use crate::luxsave::layout_ar as lay;
 use crate::types::{Matrixf, Vector3f};
 use std::sync::{Mutex, MutexGuard};
 
@@ -55,6 +59,7 @@ unsafe extern "C" fn fake(o: i32, a: *mut A) {
         (aop::MATERIAL, 0) => a.r = 77,
         (aop::CFG, 0) => a.f[0] = 2.5,
         (aop::DOC, doc::OPEN) => a.i[1] = 1,
+        (aop::DOC, doc::FLOAT) => a.f[0] = 7.0,
         _ => {}
     }
 }
@@ -111,6 +116,7 @@ fn ladder_climb_enters_above_the_first_fitting_position() {
     let enter = ladder_ops.last().unwrap();
     let last_fit = &ladder_ops[ladder_ops.len() - 2];
     assert_eq!((enter.sub, enter.p[0]), (ladder::ENTER, 5));
+    assert_eq!((enter.f[0], enter.f[2]), (last_fit.f[0], last_fit.f[2]));
     assert!(last_fit.f[1] >= 1.15);
     assert!((enter.f[1] - last_fit.f[1] - 0.1).abs() < 1e-5);
 }
@@ -249,9 +255,51 @@ fn rope_loader_reads_the_file_and_creates_no_body() {
             z: 3.0
         }
     );
+    assert_eq!(logged(aop::SET_ACTIVE)[0].i[0], 0);
+    assert_eq!((r.segment_length, r.radius), (7.0, 7.0));
     let docs: Vec<i32> = logged(aop::DOC).iter().map(|c| c.sub).collect();
     assert_eq!(
         (docs.first(), docs.last()),
         (Some(&doc::OPEN), Some(&doc::CLOSE))
+    );
+}
+
+#[test]
+fn script_areas_interact_only_with_a_callback() {
+    let _g = start();
+    let mut a = area(T_SCRIPT);
+    assert_eq!(ask(ashell::ON_INTERACT, &mut a).i[0], 0);
+    assert_eq!(ask(ashell::CAN_INTERACT, &mut a).i[0], 0);
+    *CALLBACK.lock().unwrap() = true;
+    assert_eq!(ask(ashell::ON_INTERACT, &mut a).i[0], 1);
+    assert_eq!(ask(ashell::CAN_INTERACT, &mut a).i[0], 1);
+}
+
+#[test]
+fn strings_and_save_data_go_through_the_entry() {
+    let _g = start();
+    let mut a = area(T_SIGN);
+    a.strs[st::TEXT_ENTRY] = b"entry".to_vec();
+    let mut io = A::new();
+    io.i[0] = st::TEXT_ENTRY as i32;
+    call(ashell::STR, &mut a, &mut io);
+    assert_eq!(mhost::slice_of(io.rs[0].p, io.rs[0].n), b"entry");
+
+    let mut d = shell::zeroed::<lay::cLuxArea_Sign_SaveData>();
+    io = A::new();
+    io.p[0] = std::ptr::from_mut(&mut *d) as usize;
+    io.p[1] = 8;
+    a.base.body_id = 7;
+    call(ashell::SAVE, &mut a, &mut io);
+    let mut b = area(T_SIGN);
+    call(ashell::LOAD, &mut b, &mut io);
+    assert_eq!(
+        (b.base.body_id, b.strs[st::TEXT_ENTRY].as_slice()),
+        (7, &b"entry"[..])
+    );
+    let body = logged(aop::AREA);
+    assert_eq!(
+        (body[0].sub, body[0].p[0], body[0].p[1]),
+        (abody::BODY, 5, 8)
     );
 }
