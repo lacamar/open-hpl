@@ -144,8 +144,9 @@ pub(super) unsafe extern "C" fn create_liquid(ent: P, world: P) {
     let vars = vars_of(ent);
     let h = host();
     let name = name_of(ent);
+    let mesh = create_mesh(ent, vars);
     let core = core_at(ent);
-    if let Some(mesh) = create_mesh(ent, vars) {
+    if let Some(mesh) = mesh {
         core.mpLiquidMesh = unsafe { (h.mesh_entity)(world, Text::new(&name), mesh) };
     }
     let mut color = [1.0; 4];
