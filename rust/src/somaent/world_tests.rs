@@ -1,11 +1,14 @@
 use super::driver::tests::take;
 use super::fake::{FakeEnt, PHYSICS, Physics};
-use super::interaction::HOOKS;
+use super::interaction::{HOOKS, Shape};
 use super::liquid::{grid, grid_indices};
 use super::sight::{in_player_los, is_on_screen, ray_hits_entity};
-use crate::engine_api::body::Body;
+use crate::backend::newton::body::{ohpl_ntb_max_angular, ohpl_ntb_max_linear};
+use crate::backend::newton::reg::{AutoDisable, BodyRec, reg};
+use crate::engine_api::body::{Body, nt, nt::Motion, nt::set_motion};
 use crate::engine_api::tests::fake_body;
-use crate::math::v3;
+use crate::math::{IDENTITY, v3};
+use crate::obj::Handle;
 use crate::somalux::roster::{Roster, ohpl_so_roster_new};
 use crate::types::Matrixf;
 
@@ -80,6 +83,174 @@ fn liquid_fog_takes_the_instance_vars_and_hides_until_use_fog() {
     );
     unsafe { (HOOKS.place_liquid)(water.ptr()) };
     assert!(take().is_empty());
+    water.instance.set(b"UseFog", b"true");
+    for (active, placed) in [(true, "true true"), (false, "false false")] {
+        water.core.mbActive = active;
+        water.core.m_mtxLiquidPlaced = Matrixf { m: [[9.0; 4]; 4] };
+        unsafe { (HOOKS.place_liquid)(water.ptr()) };
+        assert_eq!(take(), [format!("place 0 7 at 1 {placed}")]);
+    }
+}
+
+fn floating_body(x: f32) -> usize {
+    let body = body_at(x);
+    let record = BodyRec {
+        buoy: Default::default(),
+        auto_disable: AutoDisable {
+            linear: 0.0,
+            angular: 0.0,
+            steps: 0,
+        },
+        nb: std::ptr::null_mut(),
+        nw: std::ptr::null_mut(),
+        cpp: 0,
+        world: Handle::from_bits(1 << 32 | 1).unwrap(),
+        mass: 1.0,
+        gravity: true,
+        max_linear: 0.0,
+        max_angular: 0.0,
+        force: v3(0.0, 0.0, 0.0),
+        torque: v3(0.0, 0.0, 0.0),
+        forced: false,
+        buoyancy_force: v3(0.0, 0.0, 0.0),
+        buoyancy_torque: v3(0.0, 0.0, 0.0),
+    };
+    let bits = reg().unwrap().bodies.insert(record).unwrap().to_bits();
+    let state = unsafe { Body::from_entity(body) }.state();
+    state.rust = bits;
+    set_motion(
+        state,
+        Motion {
+            mass: 1.0,
+            velocity: v3(0.0, -2.0, 0.0),
+            ..Motion::default()
+        },
+    );
+    PHYSICS.with_borrow_mut(|p| {
+        let cube = Shape {
+            kind: 0,
+            subs: 0,
+            offset: IDENTITY,
+            min: v3(-0.1, -0.1, -0.1),
+            max: v3(0.1, 0.1, 0.1),
+            size: v3(0.2, 0.2, 0.2),
+        };
+        let shape = p.add_shape(cube, Vec::new());
+        p.body_shapes.push((body, shape));
+        p.in_box.push(body);
+    });
+    body
+}
+
+fn move_body(body: usize, x: f32) {
+    let handle = unsafe { Body::from_entity(body) };
+    let mut m = handle.local_matrix();
+    m.m[0][3] = x;
+    handle.set_matrix(&m);
+}
+
+fn swim(water: &mut FakeEnt) -> Vec<String> {
+    nt::take();
+    unsafe { (HOOKS.update_liquid)(water.ptr(), 1.0, 1.0) };
+    take()
+        .into_iter()
+        .filter(|l| !l.starts_with("place"))
+        .collect()
+}
+
+#[test]
+fn a_body_entering_the_liquid_floats_splashes_and_leaves_again() {
+    let (roster, map) = map();
+    let mut water = liquid_area(map, "water");
+    water.instance.set(b"Density", b"3");
+    water.instance.set(b"LinearViscosity", b"4");
+    water.instance.set(b"AngularViscosity", b"5");
+    water.instance.set(b"PhysicsMaterial", b"Water");
+    water.join(roster);
+    let body = floating_body(0.0);
+    let handle = unsafe { Body::from_entity(body) };
+    assert_eq!(
+        swim(&mut water),
+        [
+            "impact Water 2".to_string(),
+            "particles {map} Splash splash.ps at 1.01".replace("{map}", &map.to_string()),
+            "sound {map} Splash splash.snt at 1.01".replace("{map}", &map.to_string()),
+            format!("call void OnBodyEnterLiquid(iPhysicsBody@) @{body}"),
+        ]
+    );
+    let buoy = handle.buoyancy();
+    assert!(buoy.active);
+    assert_eq!(
+        (buoy.density, buoy.linear_viscosity, buoy.angular_viscosity),
+        (3.0, 4.0, 5.0)
+    );
+    assert_eq!((buoy.surface.b, buoy.surface.d), (1.0, -1.0));
+    assert!(nt::take().contains(&"enable".to_string()));
+    assert!(swim(&mut water).is_empty());
+    water.instance.set(b"HasWaves", b"true");
+    water.instance.set(b"WaveAmp", b"1");
+    water.instance.set(b"WaveFreq", b"1");
+    set_camera(0.0);
+    swim(&mut water);
+    assert_ne!(handle.buoyancy().surface.d, -1.0);
+    move_body(body, 30.0);
+    assert!(swim(&mut water).contains(&format!(
+        "call void OnBodyExitLiquid(iPhysicsBody@) @{body}"
+    )));
+    assert!(!handle.buoyancy_active());
+}
+
+#[test]
+fn a_sinking_body_loses_gravity_only_until_its_owner_is_touched() {
+    let (roster, map) = map();
+    let mut water = liquid_area(map, "water");
+    water.join(roster);
+    let body = floating_body(0.0);
+    let handle = unsafe { Body::from_entity(body) };
+    handle.state().no_gravity_underwater = true;
+    let mut owner = FakeEnt::named("crate");
+    owner.bodies = vec![body];
+    owner.join(roster);
+    PHYSICS.with_borrow_mut(|p| p.body_top = Some(0.0));
+    let speeds = || {
+        let bits = handle.state().rust;
+        (
+            ohpl_ntb_max_linear(bits),
+            ohpl_ntb_max_angular(bits),
+            handle.gravity(),
+            handle.state().is_underwater,
+        )
+    };
+    swim(&mut water);
+    assert_eq!(speeds(), (1.0, 1.0, false, true));
+    owner.core.mbInteractedWith = true;
+    handle.set_gravity(true);
+    swim(&mut water);
+    assert!(handle.gravity());
+    owner.core.mbInteractedWith = false;
+    handle.set_gravity(false);
+    move_body(body, 30.0);
+    swim(&mut water);
+    assert_eq!(speeds(), (20.0, 20.0, true, false));
+}
+
+#[test]
+fn the_player_splashes_once_on_entering_the_liquid() {
+    let (_, map) = map();
+    let mut water = liquid_area(map, "water");
+    let moving = body_at(0.0);
+    PHYSICS.with_borrow_mut(|p| {
+        p.player = Some((v3(0.0, 0.0, 0.0), v3(1.0, 1.0, 1.0)));
+        p.moving = (moving, v3(0.0, -3.0, 4.0));
+    });
+    let entered = swim(&mut water);
+    assert_eq!(entered[0], "impact Default 5");
+    assert_eq!(entered.len(), 3);
+    assert!(water.core.mbPlayerInLiquid);
+    assert!(swim(&mut water).is_empty());
+    PHYSICS.with_borrow_mut(|p| p.player = Some((v3(30.0, 0.0, 0.0), v3(1.0, 1.0, 1.0))));
+    swim(&mut water);
+    assert!(!water.core.mbPlayerInLiquid);
 }
 
 #[test]

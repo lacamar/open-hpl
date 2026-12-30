@@ -255,7 +255,6 @@ bool SomaEntityCollidesAABB(cSomaLuxEntity *apEnt, const cVector3f &avMin, const
 iPhysicsBody *SomaAgentBody(cSomaLuxEntity *apEnt);
 extern int glSomaUnderwaterUsers;
 extern bool gbSomaUnderwaterEffects;
-// Ray against the entity's boxes; afDistOut is the entry distance
 // No colliding body other than apIgnore's between the points
 bool SomaLineOfSight(const cVector3f &avStart, const cVector3f &avEnd, cSomaLuxEntity *apIgnore);
 bool SomaPlayerLooksAt(cSomaLuxEntity *apEnt, cCamera *apCam);

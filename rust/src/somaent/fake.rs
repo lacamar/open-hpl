@@ -64,6 +64,9 @@ pub struct Physics {
     pub start_check: Option<bool>,
     pub stop_checks: bool,
     pub agents: Vec<(usize, usize)>,
+    pub in_box: Vec<usize>,
+    pub body_top: Option<f32>,
+    pub moving: (usize, Vector3f),
 }
 
 thread_local! {
@@ -121,9 +124,10 @@ pub unsafe extern "C" fn body_shape(body: usize) -> P {
 }
 
 pub unsafe extern "C" fn body_bounds(_: usize, min: *mut Vector3f, max: *mut Vector3f) {
+    let top = PHYSICS.with_borrow(|p| p.body_top).unwrap_or(3.0);
     unsafe {
         *min = crate::math::v3(1.0, 1.0, 1.0);
-        *max = crate::math::v3(3.0, 3.0, 3.0);
+        *max = crate::math::v3(3.0, top, 3.0);
     }
 }
 
@@ -547,20 +551,29 @@ pub unsafe extern "C" fn place_liquid(
     ));
 }
 
-pub unsafe extern "C" fn impact(_: usize, _: Text, _: f32, _: PushImpact, _: P) {}
+pub unsafe extern "C" fn impact(_: usize, material: Text, speed: f32, push: PushImpact, user: P) {
+    log(format!("impact {} {speed}", show(material)));
+    unsafe { push(user, Text::new(b"splash.ps"), Text::new(b"splash.snt")) };
+}
 
-pub unsafe extern "C" fn player_motion(_: f32, _: *mut Vector3f) -> usize {
-    0
+pub unsafe extern "C" fn player_motion(_: f32, velocity: *mut Vector3f) -> usize {
+    let (body, v) = PHYSICS.with_borrow(|p| p.moving);
+    unsafe { *velocity = v };
+    body
 }
 
 pub unsafe extern "C" fn bodies_in_box(
     _: usize,
     _: *const Vector3f,
     _: *const Vector3f,
-    _: PushBody,
-    _: P,
+    push: PushBody,
+    user: P,
 ) -> bool {
-    false
+    let bodies = PHYSICS.with_borrow(|p| p.in_box.clone());
+    for &body in &bodies {
+        unsafe { push(user, body) };
+    }
+    !bodies.is_empty()
 }
 
 pub unsafe extern "C" fn underwater(enter: bool) {
