@@ -37,11 +37,7 @@
 //-----------------------------------------------------------------------
 
 iLuxArea::iLuxArea(const tString &asName, int alID, cLuxMap *apMap, eLuxAreaType aAreaType) : iLuxEntity(asName, alID, apMap, eLuxEntityType_Area),
-	mAreaType(aAreaType), mA7(ohpl_a7_area_open(apMap->GetA7(), aAreaType)), mpA7Area(mA7.area), mpBody(*reinterpret_cast<iPhysicsBody**>(mA7.body)),
-	mvSize(*reinterpret_cast<cVector3f*>(&mA7.base->size)),
-	m_mtxTransform(*reinterpret_cast<cMatrixf*>(&mA7.base->mtx)),
-	mvRelativeOffset(*reinterpret_cast<cVector3f*>(&mA7.base->relOffset)),
-	mlBodyId(mA7.base->bodyId)
+	mAreaType(aAreaType), mA7(ohpl_a7_area_open(apMap->GetA7(), aAreaType)), mpA7Area(mA7.area), mpBody(*reinterpret_cast<iPhysicsBody**>(mA7.body))
 {
 }
 
@@ -69,52 +65,6 @@ iLuxEntity* iLuxArea_SaveData::CreateEntity(cLuxMap *apMap)
 	apMap->AddEntity(pArea);
 
 	return pArea;
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxArea::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
-{
-	super_class::SaveToSaveData(apSaveData);
-	iLuxArea_SaveData *pData = static_cast<iLuxArea_SaveData*>(apSaveData);
-
-    kCopyToVar(pData, mvSize);
-	kCopyToVar(pData, m_mtxTransform);
-
-	kCopyToVar(pData, mvRelativeOffset);
-	kCopyToVar(pData, mlBodyId);
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxArea::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
-{
-	super_class::LoadFromSaveData(apSaveData);
-	iLuxArea_SaveData *pData = static_cast<iLuxArea_SaveData*>(apSaveData);
-
-	kCopyFromVar(pData, mvSize);
-	kCopyFromVar(pData, m_mtxTransform);
-
-	kCopyFromVar(pData, mvRelativeOffset);
-	kCopyFromVar(pData, mlBodyId);
-
-	//////////////////////////////
-	// Create and set body
-	iPhysicsWorld *pPhysicsWorld = GetMap()->GetPhysicsWorld();
-	iCollideShape* pShape = pPhysicsWorld->CreateBoxShape(mvSize, NULL);
-	iPhysicsBody* pBody = pPhysicsWorld->CreateBody(GetName(),pShape);
-
-	pBody->SetCollide(false);
-	pBody->SetCollideCharacter(false);
-	pBody->SetMatrix(m_mtxTransform);
-	pBody->SetUserData(this);
-	pBody->SetActive(IsActive());
-
-	mpBody = pBody;
-	
-	///////////////////
-	//Do setup
-	SetupAfterLoad(GetMap()->GetWorld());
 }
 
 //-----------------------------------------------------------------------
@@ -525,7 +475,7 @@ void cLuxAreaRs::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 
 	OhplAreaCtx ctx = { this, NULL, NULL };
 	OhplA7Vt vt = MakeVt(&ctx);
-	ohpl_a7_area_load(mpA7Area, apSaveData, &vt);
+	ohpl_a7_area_load(mpA7Area, apSaveData, static_cast<iLuxArea*>(this), GetMap()->GetWorld(), &vt);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -697,5 +647,5 @@ void cLuxRope::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 
 	OhplAreaCtx ctx = { this, NULL, NULL, NULL };
 	OhplA7Vt vt = MakeVt(&ctx);
-	ohpl_a7_area_load(mpA7Area, apSaveData, &vt);
+	ohpl_a7_area_load(mpA7Area, apSaveData, NULL, NULL, &vt);
 }

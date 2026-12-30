@@ -3,6 +3,7 @@
 //! table of engine thunks ([`Vt`]); everything else is Rust state in [`A7Area`].
 
 use super::a7_area::{A7Area, Pod, st};
+use super::abody;
 use crate::luxsave::layout_ar as lay;
 use crate::math::rand_rectf;
 use crate::types::Vector3f;
@@ -369,6 +370,11 @@ impl A7Area {
             if !matches!(pod, Pod::Rope(_)) {
                 let d = &mut *data.cast::<lay::iLuxArea_SaveData>();
                 write_str(&mut d.msPropName, &self.prop_name);
+                d.mvSize = vec3(self.base.size);
+                d.m_mtxTransform
+                    .copy_from_slice(self.base.mtx.m.as_flattened());
+                d.mvRelativeOffset = vec3(self.base.rel_offset);
+                d.mlBodyId = self.base.body_id;
             }
             match &pod {
                 Pod::Liquid(s) => {
@@ -485,6 +491,18 @@ impl A7Area {
         }
     }
 
+    pub fn load_base(&mut self, d: &lay::iLuxArea_SaveData) {
+        self.base.size = unvec3(d.mvSize);
+        self.base
+            .mtx
+            .m
+            .as_flattened_mut()
+            .copy_from_slice(&d.m_mtxTransform);
+        self.base.rel_offset = unvec3(d.mvRelativeOffset);
+        self.base.body_id = d.mlBodyId;
+        self.prop_name = read_str(&d.msPropName);
+    }
+
     /// Type-specific half of `LoadFromSaveData`.
     ///
     /// # Safety
@@ -492,10 +510,6 @@ impl A7Area {
     pub unsafe fn load(&mut self, data: *const u8, v: &V) {
         // SAFETY: caller contract; the mirrors are gcc-checked in `luxsave::layout_ar`.
         unsafe {
-            if !matches!(self.pod, Pod::Rope(_)) {
-                let d = &*data.cast::<lay::iLuxArea_SaveData>();
-                self.prop_name = read_str(&d.msPropName);
-            }
             match &mut self.pod {
                 Pod::Liquid(s) => {
                     let d = &*data.cast::<lay::cLuxArea_Liquid_SaveData>();
@@ -656,9 +670,22 @@ pub unsafe extern "C" fn ohpl_a7_area_save(a: *mut A7Area, data: *mut u8, vt: *c
 /// # Safety
 /// `a` live; `data` a save data object of the area's type; `vt` valid for the call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_load(a: *mut A7Area, data: *const u8, vt: *const Vt) {
+pub unsafe extern "C" fn ohpl_a7_area_load(
+    a: *mut A7Area,
+    data: *const u8,
+    shell: *mut c_void,
+    world: *mut c_void,
+    vt: *const Vt,
+) {
     // SAFETY: caller contract.
-    unsafe { (*a).load(data, &V::new(&*vt)) };
+    unsafe {
+        if !matches!((*a).pod, Pod::Rope(_)) {
+            let d = &*data.cast::<lay::iLuxArea_SaveData>();
+            (*a).load_base(d);
+            abody::respawn(a, shell as usize, world as usize, d.mbActive != 0);
+        }
+        (*a).load(data, &V::new(&*vt));
+    }
 }
 
 /// The attached body of a sticky area, or null.

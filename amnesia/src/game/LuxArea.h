@@ -78,8 +78,6 @@ public:
 
 	//////////////////////
 	//Save data stuff
-	virtual void SaveToSaveData(iLuxEntity_SaveData* apSaveData);
-	virtual void LoadFromSaveData(iLuxEntity_SaveData* apSaveData);
 	virtual void SetupSaveData(iLuxEntity_SaveData *apSaveData);
 protected:
 	virtual void SetupAfterLoad(cWorld *apWorld){}
@@ -92,13 +90,7 @@ protected:
 	OhplA7Open mA7;
 	OhplA7Area *mpA7Area;
 
-	iPhysicsBody *&mpBody;
-	cVector3f &mvSize;
-	cMatrixf &m_mtxTransform;
-
-	cVector3f &mvRelativeOffset;
-	int &mlBodyId;
-};
+	iPhysicsBody *&mpBody;};
 
 //----------------------------------------------
 

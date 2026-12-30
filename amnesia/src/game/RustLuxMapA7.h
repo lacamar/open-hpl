@@ -11,15 +11,6 @@
 struct OhplA7Ctx;
 struct OhplA7Area;
 
-struct OhplA7Base
-{
-	OhplGa5Vec3 size;
-	OhplGa5Mtx mtx;
-	OhplGa5Vec3 relOffset;
-	int bodyId;
-	int areaType;
-};
-
 struct OhplA7Script { bool itemInteraction; };
 struct OhplA7Examine { float insaneLimit, playSoundCount; };
 struct OhplA7Sign { unsigned char unused; };
@@ -32,7 +23,6 @@ struct OhplA7Rope
 	bool ropeCreated, autoMove;
 };
 
-static_assert(sizeof(OhplA7Base) == 96, "OhplA7Base");
 static_assert(sizeof(OhplA7Script) == 1 && sizeof(OhplA7Examine) == 8, "pods");
 static_assert(sizeof(OhplA7Sign) == 1 && sizeof(OhplA7Ladder) == 20 && sizeof(OhplA7Rope) == 80, "pods");
 
@@ -130,7 +120,7 @@ extern "C" {
 	void ohpl_a7_pos_add(OhplA7Ctx *m, void *p, const char *name, size_t n);
 	void *ohpl_a7_pos_find(OhplA7Ctx *m, const char *name, size_t n);
 
-	struct OhplA7Open { OhplA7Area *area; OhplA7Base *base; void *pod; void **body; };
+	struct OhplA7Open { OhplA7Area *area; void *pod; void **body; };
 	OhplA7Open ohpl_a7_area_open(OhplA7Ctx *m, int areaType);
 	void ohpl_a7_area_close(OhplA7Ctx *m, OhplA7Area *a, void *shell);
 	void ohpl_a7_area_loader_load(void *loader, void *world, int areaType, const char *name, size_t n, int id, bool active, const void *size, const void *mtx);
@@ -151,7 +141,7 @@ extern "C" {
 	void ohpl_a7_rope_load(OhplA7Area *a, const OhplGa5Vec3 *start, const OhplA7Vt *vt);
 	void ohpl_a7_area_load_vars(OhplA7Area *a, const OhplA7Vt *vt);
 	void ohpl_a7_area_save(OhplA7Area *a, void *data, const OhplA7Vt *vt);
-	void ohpl_a7_area_load(OhplA7Area *a, const void *data, const OhplA7Vt *vt);
+	void ohpl_a7_area_load(OhplA7Area *a, const void *data, void *shell, void *world, const OhplA7Vt *vt);
 	size_t ohpl_a7_area_sticky_attached(const OhplA7Area *a);
 	void ohpl_a7_area_sticky_attach_body(OhplA7Area *a, void *body);
 	void ohpl_a7_area_sticky_detach(OhplA7Area *a, void *shell, OhplA7Ctx *ctx);

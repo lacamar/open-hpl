@@ -282,10 +282,6 @@ impl A7Area {
         })
     }
 
-    pub fn base_ptr(&mut self) -> *mut Base {
-        &raw mut self.base
-    }
-
     pub fn pod_ptr(&mut self) -> *mut c_void {
         self.pod.ptr()
     }

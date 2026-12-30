@@ -1,6 +1,6 @@
 #![allow(clippy::missing_safety_doc)]
 
-use super::a7_area::{self as k, A7Area, Base};
+use super::a7_area::{self as k, A7Area};
 use super::a7_ffi::Ctx;
 use super::aupd::{aop, body_at, host};
 use super::mhost::{A, S, op};
@@ -46,11 +46,7 @@ pub unsafe fn load(
     if shell == 0 {
         return;
     }
-    area_op(BODY, |x| {
-        x.p[..2].copy_from_slice(&[shell, world]);
-        x.f[..3].copy_from_slice(&[at.size.x, at.size.y, at.size.z]);
-        x.m.copy_from_slice(at.mtx.m.as_flattened());
-    });
+    create_body(shell, at);
     unsafe {
         (*a).base.size = at.size;
         (*a).base.mtx = at.mtx;
@@ -63,6 +59,21 @@ pub unsafe fn load(
         x.p[0] = shell;
         x.i[0] = i32::from(active);
     });
+    area_op(SETUP, |x| x.p[..2].copy_from_slice(&[shell, world]));
+}
+
+fn create_body(shell: usize, at: &Placement) {
+    area_op(BODY, |x| {
+        x.p[..2].copy_from_slice(&[shell, at.world]);
+        x.f[..3].copy_from_slice(&[at.size.x, at.size.y, at.size.z]);
+        x.m.copy_from_slice(at.mtx.m.as_flattened());
+    });
+}
+
+pub unsafe fn respawn(a: *mut A7Area, shell: usize, world: usize, active: bool) {
+    let (size, mtx) = unsafe { ((*a).base.size, (*a).base.mtx) };
+    create_body(shell, &Placement { world, size, mtx });
+    unsafe { ohpl_a7_area_set_active(a, active) };
     area_op(SETUP, |x| x.p[..2].copy_from_slice(&[shell, world]));
 }
 
@@ -93,7 +104,6 @@ pub unsafe extern "C" fn ohpl_a7_area_loader_load(
 #[repr(C)]
 pub struct Open {
     pub area: *mut A7Area,
-    pub base: *mut Base,
     pub pod: *mut c_void,
     pub body: *mut usize,
 }
@@ -121,7 +131,6 @@ pub unsafe fn open(ctx: *mut Ctx, area_type: i32) -> Option<Open> {
     }
     Some(Open {
         area: a,
-        base: s.base_ptr(),
         pod: s.pod_ptr(),
         body: &raw mut s.body,
     })
@@ -142,7 +151,6 @@ pub unsafe fn close(ctx: *mut Ctx, a: *mut A7Area, shell: usize) {
 pub unsafe extern "C" fn ohpl_a7_area_open(m: *mut Ctx, area_type: i32) -> Open {
     unsafe { open(m, area_type) }.unwrap_or(Open {
         area: std::ptr::null_mut(),
-        base: std::ptr::null_mut(),
         pod: std::ptr::null_mut(),
         body: std::ptr::null_mut(),
     })

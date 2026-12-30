@@ -72,7 +72,7 @@ unsafe extern "C" fn find_body(_: *mut c_void, e: i32, b: i32) -> usize {
     usize::try_from(e * 100 + b).unwrap_or(0)
 }
 
-fn vt() -> Vt {
+pub(super) fn vt() -> Vt {
     Vt {
         ctx: std::ptr::null_mut(),
         var_f,
@@ -136,7 +136,7 @@ fn loader_variables_take_the_defaults() {
     assert_eq!(s.check_collision_count, 0.0);
 }
 
-fn zeroed<T>() -> Box<T> {
+pub(super) fn zeroed<T>() -> Box<T> {
     // SAFETY: the mirrors hold integers, floats and word arrays only.
     Box::new(unsafe { std::mem::zeroed() })
 }
@@ -162,7 +162,10 @@ fn sticky_save_round_trip() {
     assert_eq!(d.mfPoseTime, 3.0);
     let mut b = area(T_STICKY);
     // SAFETY: as above.
-    unsafe { b.load(std::ptr::from_ref(&*d).cast(), &v) };
+    unsafe {
+        b.load_base(&*std::ptr::from_ref(&*d).cast::<lay::iLuxArea_SaveData>());
+        b.load(std::ptr::from_ref(&*d).cast(), &v);
+    }
     let Pod::Sticky(s) = b.pod else { panic!() };
     assert_eq!(s.attached_body, 12 * 100 + 34);
     assert_eq!(s.last_attached, s.attached_body);

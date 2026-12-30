@@ -1,9 +1,14 @@
-use super::a7_area::{A7Area, T_EXAMINE, T_LADDER, T_ROPE, T_SCRIPT, T_SIGN, T_SLIME, T_STICKY};
+use super::a7_area::{
+    A7Area, T_EXAMINE, T_LADDER, T_ROPE, T_SCRIPT, T_SIGN, T_SLIME, T_STICKY, st,
+};
 use super::a7_ffi::Ctx;
+use super::a7_shell::{V, ohpl_a7_area_load};
+use super::a7_shell_tests as shell;
 use super::abody::{self, ADD, BODY, DESTROY, LOAD_VARS, MOVE, NEW, Placement, ROPE_TYPE, SETUP};
 use super::aupd::{self, aop, body_at};
 use super::mhost::{self, A, op};
 use crate::engine_api::tests::fake_body;
+use crate::luxsave::layout_ar as lay;
 use crate::types::{Matrixf, Vector3f};
 use std::sync::Mutex;
 
@@ -112,7 +117,7 @@ fn open_binds_the_type_and_slots_and_close_destroys_the_body() {
     let o = unsafe { abody::ohpl_a7_area_open(&raw mut ctx, 4) };
     let a = unsafe { &mut *o.area };
     assert_eq!((a.base.area_type, ctx.areas.len()), (4, 1));
-    assert_eq!((o.base, o.pod), (a.base_ptr(), a.pod_ptr()));
+    assert_eq!(o.pod, a.pod_ptr());
     unsafe { *o.body = 77 };
     unsafe { abody::ohpl_a7_area_close(&raw mut ctx, o.area, 5 as *mut _) };
     assert_eq!(ops(), [(aop::AREA, DESTROY)]);
@@ -247,4 +252,63 @@ fn set_active_reaches_the_area_body() {
     assert!(body_at(s.a.body).active());
     s.a.body = 0;
     unsafe { abody::ohpl_a7_area_set_active(&raw mut *s.a, true) };
+}
+
+#[test]
+fn load_restores_base_then_body_active_setup_and_type_fields() {
+    let mut s = scene(T_SIGN);
+    let mut saved = Box::new(A7Area::new(T_SIGN).unwrap());
+    saved.base.size = v(1.0, 2.0, 3.0);
+    saved.base.mtx.m[1][3] = 2.5;
+    saved.base.rel_offset = v(4.0, 5.0, 6.0);
+    saved.base.body_id = 7;
+    saved.prop_name = b"crate".to_vec();
+    saved.strs[st::TEXT_CAT] = b"cat".to_vec();
+    let t = shell::vt();
+    let vt = unsafe { V::new(&t) };
+    let mut d = shell::zeroed::<lay::cLuxArea_Sign_SaveData>();
+    unsafe { saved.save(std::ptr::from_mut(&mut *d).cast(), &vt) };
+    for active in [false, true] {
+        d.mbActive = u8::from(active);
+        body_at(s.a.body).ent().set_active(!active);
+        LOG.lock().unwrap().clear();
+        let data = std::ptr::from_ref(&*d).cast();
+        unsafe { ohpl_a7_area_load(&raw mut *s.a, data, 9 as *mut _, 8 as *mut _, &t) };
+        assert_eq!(ops(), [(aop::AREA, BODY), (aop::AREA, SETUP)]);
+        let log = LOG.lock().unwrap().clone();
+        assert_eq!(
+            (log[0].2[..2].to_vec(), log[0].4),
+            (vec![9, 8], [1.0, 2.0, 3.0])
+        );
+        assert_eq!((log[0].6[7], log[1].2[0]), (2.5, 9));
+        assert_eq!(body_at(s.a.body).active(), active);
+    }
+    assert_eq!(s.a.base, {
+        let mut want = saved.base;
+        want.area_type = s.a.base.area_type;
+        want
+    });
+    assert_eq!(s.a.prop_name, b"crate");
+    assert_eq!(s.a.strs[st::TEXT_CAT], b"cat");
+}
+
+#[test]
+fn rope_load_creates_no_area_body() {
+    let mut s = scene(T_ROPE);
+    let t = shell::vt();
+    let mut d = shell::zeroed::<lay::cLuxRope_SaveData>();
+    for f in [
+        &mut d.msEndPosNode,
+        &mut d.msStartBody,
+        &mut d.msEndBody,
+        &mut d.msMaterial,
+        &mut d.msSound,
+    ] {
+        f[0] = b"".as_ptr() as u64;
+    }
+    let data = std::ptr::from_ref(&*d).cast();
+    LOG.lock().unwrap().clear();
+    let null = std::ptr::null_mut();
+    unsafe { ohpl_a7_area_load(&raw mut *s.a, data, null, null, &t) };
+    assert!(ops().is_empty());
 }
