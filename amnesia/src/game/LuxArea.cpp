@@ -19,6 +19,7 @@
 
 #include "LuxArea.h"
 #include "RustLuxMap.h"
+#include "RustLuxMapA13.h"
 
 #include "LuxMap.h"
 #include "LuxMapHandler.h"
@@ -213,235 +214,70 @@ kSerializeRustClassP(cLuxArea_SlimeDamage_SaveData, iLuxArea_SaveData)
 kSerializeRustClassP(cLuxArea_Insanity_SaveData, iLuxArea_SaveData)
 kSerializeRustClassP(cLuxArea_Flashback_SaveData, iLuxArea_SaveData)
 
-namespace
+static OhplA13A AreaCall(int alMethod, iLuxEntity *apEntity, OhplA7Area *apArea, void *apData = NULL, void *apExtra = NULL, int alIdx = 0, float afStep = 0)
 {
-	struct OhplAreaCtx
-	{
-		iLuxEntity *mpArea;
-		iAreaLoader *mpLoader;
-		cWorld *mpWorld;
-		iXmlDocument *mpDoc;
-	};
+	OhplA13A io = {};
+	io.p[0] = reinterpret_cast<uintptr_t>(apData);
+	io.p[1] = reinterpret_cast<uintptr_t>(apExtra);
+	io.i[0] = alIdx;
+	io.f[0] = afStep;
+	io.s[0].p = reinterpret_cast<const unsigned char*>(apEntity->GetName().data());
+	io.s[0].n = apEntity->GetName().size();
+	ohpl_a7_area_call(alMethod, apArea, apEntity, &io);
+	return io;
+}
 
-	// Lent to Rust until the next thunk call; Rust copies at once.
-	tString gsLent;
-
-	OhplA7Sv Lend(const tString &asStr)
-	{
-		gsLent = asStr;
-		OhplA7Sv s = { gsLent.data(), gsLent.size() };
-		return s;
-	}
-
-	OhplAreaCtx *C(void *apCtx){ return static_cast<OhplAreaCtx*>(apCtx); }
-
-	float VarF(void *c, const char *p, size_t n, float d){ return C(c)->mpLoader->GetVarFloat(tString(p, n), d); }
-	int VarI(void *c, const char *p, size_t n, int d){ return C(c)->mpLoader->GetVarInt(tString(p, n), d); }
-	bool VarB(void *c, const char *p, size_t n, bool d){ return C(c)->mpLoader->GetVarBool(tString(p, n), d); }
-	OhplA7Sv VarS(void *c, const char *p, size_t n, const char *d, size_t dn){ return Lend(C(c)->mpLoader->GetVarString(tString(p, n), tString(d, dn))); }
-
-	bool DocOpen(void *c, const char *p, size_t n)
-	{
-		OhplAreaCtx *pCtx = C(c);
-		tString sFile(p, n);
-		pCtx->mpDoc = gpBase->mpEngine->GetResources()->LoadXmlDocument(sFile);
-		if(pCtx->mpDoc == NULL)
-			Error("Could not load '%s' for rope '%s'. Using set variables instead!\n", sFile.c_str(), pCtx->mpArea->GetName().c_str());
-		return pCtx->mpDoc != NULL;
-	}
-
-	float DocF(void *c, const char *p, size_t n){ return C(c)->mpDoc->GetAttributeFloat(tString(p, n), 0); }
-	OhplA7Sv DocS(void *c, const char *p, size_t n){ return Lend(C(c)->mpDoc->GetAttributeString(tString(p, n), "")); }
-
-	void DocClose(void *c)
-	{
-		gpBase->mpEngine->GetResources()->DestroyXmlDocument(C(c)->mpDoc);
-		C(c)->mpDoc = NULL;
-	}
-
-	void MaxFocus(void *c, float afDist){ C(c)->mpArea->SetMaxFocusDistance(afDist); }
-
-	void Callback(void *c, int alWhich, const char *p, size_t n, bool abRemove)
-	{
-		if(alWhich == 0) C(c)->mpArea->SetPlayerLookAtCallback(tString(p, n), abRemove);
-		else C(c)->mpArea->SetPlayerInteractCallback(tString(p, n), abRemove);
-	}
-
-	float CfgF(void *, const char *s, size_t sn, const char *k, size_t kn, float d)
-	{
-		return gpBase->mpGameCfg->GetFloat(tString(s, sn), tString(k, kn), d);
-	}
-
-	OhplA7Sv CfgS(void *, const char *s, size_t sn, const char *k, size_t kn)
-	{
-		return Lend(gpBase->mpGameCfg->GetString(tString(s, sn), tString(k, kn), ""));
-	}
-
-	void PreloadSnd(void *, const char *p, size_t n){ gpBase->PreloadSound(tString(p, n)); }
-	void PreloadPS(void *, const char *p, size_t n){ gpBase->PreloadParticleSystem(tString(p, n)); }
-
-	size_t MatFind(void *c, const char *p, size_t n)
-	{
-		cWorld *pWorld = C(c)->mpWorld;
-		iLuxEntity *pArea = C(c)->mpArea;
-		iPhysicsWorld *pPhysicsWorld = pWorld ? pWorld->GetPhysicsWorld() : pArea->GetMap()->GetPhysicsWorld();
-		tString sName(p, n);
-		iPhysicsMaterial *pMaterial = pPhysicsWorld->GetMaterialFromName(sName);
-		if(pMaterial == NULL)
-			Error("Could not load physics material '%s' for liquid area '%s'!\n", sName.c_str(), pArea->GetName().c_str());
-		return reinterpret_cast<size_t>(pMaterial);
-	}
-
-	OhplA7Sv MatName(void *, size_t alMaterial){ return Lend(reinterpret_cast<iPhysicsMaterial*>(alMaterial)->GetName()); }
-
-	void BodyIds(void *, size_t alBody, int *apOut)
-	{
-		iPhysicsBody *pBody = reinterpret_cast<iPhysicsBody*>(alBody);
-		apOut[0] = static_cast<iLuxEntity*>(pBody->GetUserData())->GetID();
-		apOut[1] = pBody->GetUniqueID();
-	}
-
-	size_t FindBody(void *c, int alEntityID, int alBodyID)
-	{
-		iLuxEntity *pEntity = C(c)->mpArea->GetMap()->GetEntityByID(alEntityID);
-		iPhysicsBody *pBody = NULL;
-		if(pEntity && pEntity->GetEntityType() == eLuxEntityType_Prop)
-		{
-			iLuxProp *pProp = static_cast<iLuxProp*>(pEntity);
-			pBody = pProp->GetBodyFromID(alBodyID);
-			if(pBody == NULL)
-				Error("Could not load body with id %d in prop '%s'\n", alBodyID, pProp->GetName().c_str());
-		}
-		else
-			Error("Could not load prop with id %d\n", alEntityID);
-		return reinterpret_cast<size_t>(pBody);
-	}
-
-	OhplA7Vt MakeVt(OhplAreaCtx *apCtx)
-	{
-		OhplA7Vt vt = { apCtx, VarF, VarI, VarB, VarS, CfgF, CfgS, PreloadSnd, PreloadPS, MatFind, MatName, BodyIds, FindBody, MaxFocus, Callback, DocOpen, DocF, DocS, DocClose };
-		return vt;
-	}
+static tString ToString(const OhplA13S &aStr)
+{
+	return tString(reinterpret_cast<const char*>(aStr.p), aStr.n);
 }
 
 cLuxAreaRs::cLuxAreaRs(const tString &asName, int alID, cLuxMap *apMap, eLuxAreaType aAreaType) : iLuxArea(asName, alID, apMap, aAreaType)
 {
-	OhplAreaCtx ctx = { this, NULL, NULL };
-	OhplA7Vt vt = MakeVt(&ctx);
-	if(ohpl_a7_area_init(mpA7Area, asName.data(), asName.size(), &vt)) SetFullGameSave(true);
-}
-
-cLuxAreaRs::~cLuxAreaRs()
-{
-}
-
-void cLuxAreaRs::LoadVars(iAreaLoader *apLoader, cWorld *apWorld)
-{
-	OhplAreaCtx ctx = { this, apLoader, apWorld, NULL };
-	OhplA7Vt vt = MakeVt(&ctx);
-	ohpl_a7_area_load_vars(mpA7Area, &vt);
-}
-
-void cLuxAreaRs::SetupAfterLoad(cWorld *apWorld)
-{
-	if(GetAreaType() == eLuxAreaType_Liquid)
-	{
-		float fHeight = mpBody->GetShape()->GetSize().y;
-		cVector3f vPos = mpBody->GetWorldPosition();
-		ohpl_a7_area_liquid_setup(mpA7Area, vPos.y, fHeight);
-	}
-	else if(GetAreaType() == eLuxAreaType_Ladder)
-	{
-		cMatrixf mtxWorld = mpBody->GetWorldMatrix();
-		ohpl_a7_area_ladder_setup(mpA7Area, reinterpret_cast<const OhplGa5Mtx*>(&mtxWorld), mpBody->GetWorldPosition().y, mpBody->GetShape()->GetSize().y);
-	}
+	AreaCall(kOhplA7mInit, this, mpA7Area);
 }
 
 tString cLuxAreaRs::Str(size_t alIdx)
 {
-	size_t lLen;
-	const char *pStr = ohpl_a7_area_str(mpA7Area, alIdx, &lLen);
-	return tString(pStr, lLen);
+	return ToString(AreaCall(kOhplA7mStr, this, mpA7Area, NULL, NULL, (int)alIdx).rs[0]);
 }
 
 bool cLuxAreaRs::CanInteract(iPhysicsBody *apBody)
 {
-	return ohpl_a7_area_can_interact(mpA7Area, GetInteractCallback()!="");
+	return AreaCall(kOhplA7mCanInteract, this, mpA7Area).i[0] != 0;
 }
 
 eLuxFocusCrosshair cLuxAreaRs::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	const int vTable[4] = { eLuxFocusCrosshair_Default, eLuxFocusCrosshair_Grab, eLuxFocusCrosshair_Ladder, eLuxFocusCrosshair_LastEnum };
-	return (eLuxFocusCrosshair)ohpl_a7_area_crosshair(mpA7Area, GetInteractCallback()!="", GetCustomFocusCrossHair(), &vTable);
+	return (eLuxFocusCrosshair)AreaCall(kOhplA7mCrosshair, this, mpA7Area).i[0];
 }
 
 tWString cLuxAreaRs::GetFocusText()
 {
-	if(GetAreaType() != eLuxAreaType_Sign) return _W("");
-	return kTranslate(Str(kOhplA7sSignCat), Str(kOhplA7sSignCat+1));
+	OhplA13A io = AreaCall(kOhplA7mFocusText, this, mpA7Area);
+	if(io.i[0] == 0) return _W("");
+	return kTranslate(ToString(io.rs[0]), ToString(io.rs[1]));
 }
 
 bool cLuxAreaRs::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
 {
-	switch(GetAreaType())
-	{
-	case eLuxAreaType_Script: return ohpl_a7_area_on_interact(mpA7Area, GetInteractCallback()!="");
-	case eLuxAreaType_Ladder: return LadderInteract();
-	case eLuxAreaType_Examine:
-	{
-		OhplGa5ExamineOut out;
-		ohpl_a7_area_examine(mpA7Area, gpBase->mpPlayer->GetSanity(), &out);
-		if(out.showText)
-		{
-			size_t lCat = out.insaneText ? kOhplA7sExInsaneCat : kOhplA7sExDescCat;
-			gpBase->mpMessageHandler->SetMessage(kTranslate(Str(lCat), Str(lCat+1)), 0);
-		}
-		if(out.playSound)
-			gpBase->mpHelpFuncs->PlayGuiSoundData(Str(out.insaneSound ? kOhplA7sExInsaneSound : kOhplA7sExSound), eSoundEntryType_Gui);
-		return true;
-	}
-	default: return false;
-	}
+	return AreaCall(kOhplA7mOnInteract, this, mpA7Area).i[0] != 0;
 }
 
 cVector3f cLuxAreaRs::GetStartRotation()
 {
-	return cMath::GetAngleFromPoints3D(cVector3f(0,0,0), GetForward()*-1);
-}
-
-static bool LadderFits(void *apCtx, const OhplGa5Vec3 *apPos)
-{
-	iCharacterBody *pCharBody = static_cast<iCharacterBody*>(apCtx);
-	return pCharBody->CheckCharacterFits(cVector3f(apPos->x, apPos->y, apPos->z), false,0,NULL,kEpsilonf);
-}
-
-bool cLuxAreaRs::LadderInteract()
-{
-	iCharacterBody *pCharBody = gpBase->mpPlayer->GetCharacterBody();
-	cVector3f vCharSize = pCharBody->GetShape(0)->GetSize();
-	cVector3f vCharPos = pCharBody->GetPosition();
-	cVector3f vLadderPos = mpBody->GetWorldPosition();
-
-	cVector3f vStartPos;
-	ohpl_a7_area_ladder_start(mpA7Area, reinterpret_cast<const OhplGa5Vec3*>(&vLadderPos), reinterpret_cast<const OhplGa5Vec3*>(&vCharSize), vCharPos.y, reinterpret_cast<OhplGa5Vec3*>(&vStartPos));
-
-	if(ohpl_ga5_ladder_find_start(reinterpret_cast<OhplGa5Vec3*>(&vStartPos), GetMaxY(), LadderFits, pCharBody)==false)
-		return false;
-
-	cLuxPlayerStateVars::SetupLadder(this, vStartPos);
-	gpBase->mpPlayer->ChangeState(eLuxPlayerState_Ladder);
-
-	return true;
+	OhplA13A io = AreaCall(kOhplA7mStartRotation, this, mpA7Area);
+	return cVector3f(io.f[0], io.f[1], io.f[2]);
 }
 
 void cLuxAreaRs::OnUpdate(float afTimeStep)
 {
-	ohpl_a7_area_update(mpA7Area, this, GetMap()->GetA7(), afTimeStep);
+	AreaCall(kOhplA7mUpdate, this, mpA7Area, NULL, GetMap()->GetA7(), 0, afTimeStep);
 }
 
 void cLuxAreaRs::StickyDetach()
 {
-	ohpl_a7_area_sticky_detach(mpA7Area, this, GetMap()->GetA7());
+	AreaCall(kOhplA7mDetach, this, mpA7Area, NULL, GetMap()->GetA7());
 }
 
 iLuxEntity_SaveData* cLuxAreaRs::CreateSaveData()
@@ -463,19 +299,13 @@ iLuxEntity_SaveData* cLuxAreaRs::CreateSaveData()
 void cLuxAreaRs::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 {
 	super_class::SaveToSaveData(apSaveData);
-
-	OhplAreaCtx ctx = { this, NULL, NULL };
-	OhplA7Vt vt = MakeVt(&ctx);
-	ohpl_a7_area_save(mpA7Area, apSaveData, &vt);
+	AreaCall(kOhplA7mSave, this, mpA7Area, apSaveData);
 }
 
 void cLuxAreaRs::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 {
 	super_class::LoadFromSaveData(apSaveData);
-
-	OhplAreaCtx ctx = { this, NULL, NULL };
-	OhplA7Vt vt = MakeVt(&ctx);
-	ohpl_a7_area_load(mpA7Area, apSaveData, static_cast<iLuxArea*>(this), GetMap()->GetWorld(), &vt);
+	AreaCall(kOhplA7mLoad, this, mpA7Area, apSaveData, GetMap()->GetWorld());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -490,22 +320,6 @@ iLuxEntity* cLuxRope_SaveData::CreateEntity(cLuxMap *apMap)
 	apMap->AddEntity(pRope);
 
 	return pRope;
-}
-
-void cLuxAreaRopeLoader::Load(const tString &asName, int alID, bool abActive, const cVector3f &avSize, const cMatrixf &a_mtxTransform,cWorld *apWorld)
-{
-	cLuxMap *pMap = gpBase->mpCurrentMapLoading;
-	if(pMap==NULL) return;
-
-	cLuxRope *pRope = hplNew(cLuxRope, (asName, alID,pMap));
-
-	OhplAreaCtx ctx = { pRope, this, apWorld, NULL };
-	OhplA7Vt vt = MakeVt(&ctx);
-	cVector3f vStart = a_mtxTransform.GetTranslation();
-	ohpl_a7_rope_load(pRope->mpA7Area, reinterpret_cast<const OhplGa5Vec3*>(&vStart), &vt);
-
-	pMap->AddEntity(pRope);
-	pRope->SetActive(abActive);
 }
 
 cLuxRope::cLuxRope(const tString& asName, int alID, cLuxMap *apMap)  : iLuxEntity(asName,alID,apMap, eLuxEntityType_Rope),
@@ -531,9 +345,7 @@ cLuxRope::~cLuxRope()
 
 tString cLuxRope::Str(size_t alIdx)
 {
-	size_t lLen;
-	const char *pStr = ohpl_a7_area_str(mpA7Area, alIdx, &lLen);
-	return tString(pStr, lLen);
+	return ToString(AreaCall(kOhplA7mStr, this, mpA7Area, NULL, NULL, (int)alIdx).rs[0]);
 }
 
 void cLuxRope::AfterWorldLoad()
@@ -635,17 +447,11 @@ iPhysicsBody* cLuxRope::GetBody(const tString& asName)
 void cLuxRope::SaveToSaveData(iLuxEntity_SaveData* apSaveData)
 {
 	super_class::SaveToSaveData(apSaveData);
-
-	OhplAreaCtx ctx = { this, NULL, NULL, NULL };
-	OhplA7Vt vt = MakeVt(&ctx);
-	ohpl_a7_area_save(mpA7Area, apSaveData, &vt);
+	AreaCall(kOhplA7mSave, this, mpA7Area, apSaveData);
 }
 
 void cLuxRope::LoadFromSaveData(iLuxEntity_SaveData* apSaveData)
 {
 	super_class::LoadFromSaveData(apSaveData);
-
-	OhplAreaCtx ctx = { this, NULL, NULL, NULL };
-	OhplA7Vt vt = MakeVt(&ctx);
-	ohpl_a7_area_load(mpA7Area, apSaveData, NULL, NULL, &vt);
+	AreaCall(kOhplA7mLoad, this, mpA7Area, apSaveData);
 }

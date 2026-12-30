@@ -80,7 +80,6 @@ public:
 	//Save data stuff
 	virtual void SetupSaveData(iLuxEntity_SaveData *apSaveData);
 protected:
-	virtual void SetupAfterLoad(cWorld *apWorld){}
 	void OnSetActive(bool abX){ ohpl_a7_area_set_active(mpA7Area, abX);}
 
 	template<class T> T& Pod(){ return *static_cast<T*>(mA7.pod); }
@@ -101,9 +100,7 @@ typedef iLuxArea super_class;
 friend struct OhplAreaHost;
 public:
 	cLuxAreaRs(const tString &asName, int alID, cLuxMap *apMap, eLuxAreaType aAreaType);
-	virtual ~cLuxAreaRs();
 
-	void SetupAfterLoad(cWorld *apWorld);
 	void OnUpdate(float afTimeStep);
 	void OnConnectionStateChange(iLuxEntity *apEntity, int alState){}
 
@@ -129,14 +126,12 @@ public:
 
 private:
 	tString Str(size_t alIdx);
-	bool LadderInteract();
-	void LoadVars(iAreaLoader *apLoader, cWorld *apWorld);
 };
 
 class cLuxAreaLoaderRs : public iAreaLoader
 {
 public:
-	cLuxAreaLoaderRs(const tString& asName, eLuxAreaType aAreaType) : iAreaLoader(asName), mAreaType(aAreaType){}
+	cLuxAreaLoaderRs(const tString& asName, int aAreaType) : iAreaLoader(asName), mAreaType(aAreaType){}
 
 	void Load(const tString &asName, int alID, bool abActive, const cVector3f &avSize, const cMatrixf &a_mtxTransform, cWorld *apWorld)
 	{
@@ -144,7 +139,7 @@ public:
 	}
 
 private:
-	eLuxAreaType mAreaType;
+	int mAreaType;
 };
 
 //----------------------------------------------
@@ -184,7 +179,6 @@ class cLuxRope : public iLuxEntity
 {
 typedef iLuxEntity super_class;
 friend struct OhplAreaHost;
-friend class cLuxAreaRopeLoader;
 public:
 	cLuxRope(const tString& asName, int alID, cLuxMap *apMap);
 	~cLuxRope();
@@ -217,15 +211,6 @@ private:
 
 	iPhysicsRope *mpRope;
 	cRopeEntity *mpRopeGfx;
-};
-
-class cLuxAreaRopeLoader : public iAreaLoader
-{
-public:
-	cLuxAreaRopeLoader(const tString& asName) : iAreaLoader(asName){}
-	virtual ~cLuxAreaRopeLoader(){}
-
-	void Load(const tString &asName, int alID, bool abActive, const cVector3f &avSize, const cMatrixf &a_mtxTransform,cWorld *apWorld);
 };
 
 //----------------------------------------------

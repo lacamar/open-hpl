@@ -3,7 +3,6 @@
 //! table of engine thunks ([`Vt`]); everything else is Rust state in [`A7Area`].
 
 use super::a7_area::{A7Area, Pod, st};
-use super::abody;
 use crate::luxsave::layout_ar as lay;
 use crate::math::rand_rectf;
 use crate::types::Vector3f;
@@ -626,67 +625,6 @@ impl A7Area {
 }
 
 // ---- C ABI
-
-/// # Safety
-/// `a` live; `name` readable for `n` bytes; `vt` valid for the call (see [`V::new`]).
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_init(
-    a: *mut A7Area,
-    name: *const u8,
-    n: usize,
-    vt: *const Vt,
-) -> bool {
-    // SAFETY: caller contract.
-    unsafe {
-        let name = std::slice::from_raw_parts(name, n);
-        (*a).init(name, &V::new(&*vt))
-    }
-}
-
-/// # Safety
-/// `a` a live rope block; `start` readable; `vt` valid for the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_rope_load(a: *mut A7Area, start: *const Vector3f, vt: *const Vt) {
-    // SAFETY: caller contract.
-    unsafe { (*a).load_rope(*start, &V::new(&*vt)) };
-}
-
-/// # Safety
-/// `a` live; `vt` valid for the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_load_vars(a: *mut A7Area, vt: *const Vt) {
-    // SAFETY: caller contract.
-    unsafe { (*a).load_vars(&V::new(&*vt)) };
-}
-
-/// # Safety
-/// `a` live; `data` a save data object of the area's type; `vt` valid for the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_save(a: *mut A7Area, data: *mut u8, vt: *const Vt) {
-    // SAFETY: caller contract.
-    unsafe { (*a).save(data, &V::new(&*vt)) };
-}
-
-/// # Safety
-/// `a` live; `data` a save data object of the area's type; `vt` valid for the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_load(
-    a: *mut A7Area,
-    data: *const u8,
-    shell: *mut c_void,
-    world: *mut c_void,
-    vt: *const Vt,
-) {
-    // SAFETY: caller contract.
-    unsafe {
-        if !matches!((*a).pod, Pod::Rope(_)) {
-            let d = &*data.cast::<lay::iLuxArea_SaveData>();
-            (*a).load_base(d);
-            abody::respawn(a, shell as usize, world as usize, d.mbActive != 0);
-        }
-        (*a).load(data, &V::new(&*vt));
-    }
-}
 
 /// The attached body of a sticky area, or null.
 ///

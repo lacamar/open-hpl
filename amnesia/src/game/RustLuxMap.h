@@ -106,7 +106,6 @@ extern "C" {
 	// area
 	int ohpl_ga5_rope_after_world(bool created, bool nothing_linked);
 	int ohpl_ga5_rope_max_segments(float max_len, float segment);
-	bool ohpl_ga5_ladder_find_start(OhplGa5Vec3 *start, float max_y, OhplGa5FitsFn fits, void *ctx);
 	void ohpl_ga5_player_start(const OhplGa5Mtx *m, OhplGa5PlayerStart *out);
 	void ohpl_ga5_node_up(const OhplGa5Vec3 *t, OhplGa5Vec3 *out);
 

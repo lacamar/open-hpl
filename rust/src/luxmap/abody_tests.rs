@@ -2,9 +2,9 @@ use super::a7_area::{
     A7Area, T_EXAMINE, T_LADDER, T_ROPE, T_SCRIPT, T_SIGN, T_SLIME, T_STICKY, st,
 };
 use super::a7_ffi::Ctx;
-use super::a7_shell::{V, ohpl_a7_area_load};
+use super::a7_shell::V;
 use super::a7_shell_tests as shell;
-use super::abody::{self, ADD, BODY, DESTROY, LOAD_VARS, MOVE, NEW, Placement, ROPE_TYPE, SETUP};
+use super::abody::{self, ADD, BODY, DESTROY, MOVE, NEW, Placement, ROPE_TYPE};
 use super::aupd::{self, aop, body_at};
 use super::mhost::{self, A, op};
 use crate::engine_api::tests::fake_body;
@@ -39,15 +39,17 @@ unsafe extern "C" fn fake(o: i32, a: *mut A) {
         (op::ENT_KIND, _) => a.i[0] = kind,
         (op::COLLIDER, 0) => a.i[0] = BODY_COUNT,
         (op::COLLIDER, 1) => a.r = parent,
-        (aop::AREA, BODY | SETUP) => {
+        (aop::AREA, BODY) => {
             if let Some((area, body)) = *RESPAWN.lock().unwrap() {
-                let area = unsafe { &mut *(area as *mut A7Area) };
-                if a.i[0] == BODY {
-                    area.body = body;
-                } else {
-                    let seen = (body_at(body).active(), area.strs[st::TEXT_CAT].is_empty());
-                    AT_SETUP.lock().unwrap().push(seen);
-                }
+                unsafe { (*(area as *mut A7Area)).body = body };
+            }
+        }
+        (aop::ENV, _) => {
+            if let Some((area, body)) = *RESPAWN.lock().unwrap() {
+                a.p[1] = body;
+                let area = unsafe { &*(area as *const A7Area) };
+                let seen = (body_at(body).active(), area.strs[st::MATERIAL].is_empty());
+                AT_SETUP.lock().unwrap().push(seen);
             }
         }
         _ => {}
@@ -86,9 +88,22 @@ fn loader_creates_the_area_and_body_then_vars_add_active_setup() {
         z: 3.0,
     };
     unsafe { abody::load(3, 4, b"stick", 12, true, &at(size, mtx)) };
-    let want = [NEW, BODY, LOAD_VARS, ADD, -1, SETUP].map(|s| (aop::AREA, s));
-    let want = want.map(|c| if c.1 < 0 { (aop::SET_ACTIVE, 1) } else { c });
-    assert_eq!(ops(), want);
+    let seen = ops();
+    let area: Vec<(i32, i32)> = seen
+        .iter()
+        .filter(|c| c.0 == aop::AREA || c.0 == aop::SET_ACTIVE)
+        .copied()
+        .collect();
+    let want = [
+        (aop::AREA, NEW),
+        (aop::AREA, BODY),
+        (aop::AREA, ADD),
+        (aop::SET_ACTIVE, 1),
+    ];
+    assert_eq!(area, want);
+    let vars = seen.iter().position(|c| c.0 == aop::VAR).unwrap();
+    let add = seen.iter().position(|&c| c == (aop::AREA, ADD)).unwrap();
+    assert!(vars > 1 && vars < add);
     let log = LOG.lock().unwrap().clone();
     assert_eq!(
         (log[0].3, log[0].5.as_slice()),
@@ -98,10 +113,7 @@ fn loader_creates_the_area_and_body_then_vars_add_active_setup() {
         (log[1].2[..2].to_vec(), log[1].4, log[1].6[7]),
         (vec![9, 8], [1.0, 2.0, 3.0], 2.5)
     );
-    assert_eq!(
-        (log[2].2, log[3].2[0], log[4].2[0], log[5].2[..2].to_vec()),
-        ([9, 8, 3], 9, 9, vec![9, 8])
-    );
+    assert_eq!((log[add].2[0], log[add + 1].2[0]), (9, 9));
     assert_eq!((a.base.size, a.base.mtx), (size, mtx));
 }
 
@@ -269,30 +281,30 @@ fn set_active_reaches_the_area_body() {
 
 #[test]
 fn load_restores_base_then_body_active_setup_and_type_fields() {
-    let mut s = scene(T_SIGN);
-    let mut saved = Box::new(A7Area::new(T_SIGN).unwrap());
+    let mut s = scene(T_LADDER);
+    let mut saved = Box::new(A7Area::new(T_LADDER).unwrap());
     saved.base.size = v(1.0, 2.0, 3.0);
     saved.base.mtx.m[1][3] = 2.5;
     saved.base.rel_offset = v(4.0, 5.0, 6.0);
     saved.base.body_id = 7;
     saved.prop_name = b"crate".to_vec();
-    saved.strs[st::TEXT_CAT] = b"cat".to_vec();
+    saved.strs[st::MATERIAL] = b"cat".to_vec();
     let t = shell::vt();
     let vt = unsafe { V::new(&t) };
-    let mut d = shell::zeroed::<lay::cLuxArea_Sign_SaveData>();
+    let mut d = shell::zeroed::<lay::cLuxArea_Ladder_SaveData>();
     unsafe { saved.save(std::ptr::from_mut(&mut *d).cast(), &vt) };
     for active in [false, true] {
         d.mbActive = u8::from(active);
         let fresh = fake_body("fresh");
         body_at(fresh).ent().set_active(!active);
         s.a.body = 0;
-        s.a.strs[st::TEXT_CAT].clear();
+        s.a.strs[st::MATERIAL].clear();
         *RESPAWN.lock().unwrap() = Some((&raw mut *s.a as usize, fresh));
         AT_SETUP.lock().unwrap().clear();
         LOG.lock().unwrap().clear();
         let data = std::ptr::from_ref(&*d).cast();
-        unsafe { ohpl_a7_area_load(&raw mut *s.a, data, 9 as *mut _, 8 as *mut _, &t) };
-        assert_eq!(ops(), [(aop::AREA, BODY), (aop::AREA, SETUP)]);
+        unsafe { abody::load_area(&raw mut *s.a, data, 9, 8, &vt) };
+        assert_eq!(ops(), [(aop::AREA, BODY), (aop::ENV, 0)]);
         let log = LOG.lock().unwrap().clone();
         assert_eq!(
             (log[0].2[..2].to_vec(), log[0].4),
@@ -308,7 +320,7 @@ fn load_restores_base_then_body_active_setup_and_type_fields() {
         want
     });
     assert_eq!(s.a.prop_name, b"crate");
-    assert_eq!(s.a.strs[st::TEXT_CAT], b"cat");
+    assert_eq!(s.a.strs[st::MATERIAL], b"cat");
 }
 
 #[test]
@@ -327,7 +339,7 @@ fn rope_load_creates_no_area_body() {
     }
     let data = std::ptr::from_ref(&*d).cast();
     LOG.lock().unwrap().clear();
-    let null = std::ptr::null_mut();
-    unsafe { ohpl_a7_area_load(&raw mut *s.a, data, null, null, &t) };
+    let vt = unsafe { V::new(&t) };
+    unsafe { abody::load_area(&raw mut *s.a, data, 0, 0, &vt) };
     assert!(ops().is_empty());
 }

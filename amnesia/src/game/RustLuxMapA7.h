@@ -34,34 +34,15 @@ enum
 enum { kOhplA7Entity, kOhplA7Dissolve, kOhplA7Lamp, kOhplA7Start, kOhplA7Pos, kOhplA7UseItem, kOhplA7Map };
 enum { kOhplA7Entities, kOhplA7Enemies, kOhplA7Doomed, kOhplA7StickyList };
 
-// Engine thunks the Rust area code calls while it initialises, loads and saves one area (a7_shell.rs).
-struct OhplA7Sv { const char *p; size_t n; };
-struct OhplA7Vt
+enum
 {
-	void *ctx;
-	float (*var_f)(void *, const char *, size_t, float);
-	int (*var_i)(void *, const char *, size_t, int);
-	bool (*var_b)(void *, const char *, size_t, bool);
-	OhplA7Sv (*var_s)(void *, const char *, size_t, const char *, size_t);
-	float (*cfg_f)(void *, const char *, size_t, const char *, size_t, float);
-	OhplA7Sv (*cfg_s)(void *, const char *, size_t, const char *, size_t);
-	void (*preload_sound)(void *, const char *, size_t);
-	void (*preload_ps)(void *, const char *, size_t);
-	size_t (*mat_find)(void *, const char *, size_t);
-	OhplA7Sv (*mat_name)(void *, size_t);
-	void (*body_ids)(void *, size_t, int *);
-	size_t (*find_body)(void *, int, int);
-	void (*max_focus)(void *, float);
-	void (*callback)(void *, int, const char *, size_t, bool);
-	bool (*doc_open)(void *, const char *, size_t);
-	float (*doc_f)(void *, const char *, size_t);
-	OhplA7Sv (*doc_s)(void *, const char *, size_t);
-	void (*doc_close)(void *);
+	kOhplA7mInit, kOhplA7mCanInteract, kOhplA7mCrosshair, kOhplA7mFocusText, kOhplA7mOnInteract, kOhplA7mStartRotation,
+	kOhplA7mStr, kOhplA7mUpdate, kOhplA7mDetach, kOhplA7mSave, kOhplA7mLoad,
 };
+struct OhplA13A;
 
 // Indices of the strings an area keeps (A7Area::strs).
-enum { kOhplA7sExDescCat = 0, kOhplA7sExInsaneCat = 2, kOhplA7sExSound = 4, kOhplA7sExInsaneSound = 5, kOhplA7sSignCat = 0, kOhplA7sLadderMaterial = 0,
-	kOhplA7sRopeEndPosNode = 0, kOhplA7sRopeStartBody = 1, kOhplA7sRopeEndBody = 2, kOhplA7sRopeMaterial = 3, kOhplA7sRopeSound = 4 };
+enum { kOhplA7sLadderMaterial = 0, kOhplA7sRopeEndPosNode = 0, kOhplA7sRopeStartBody = 1, kOhplA7sRopeEndBody = 2, kOhplA7sRopeMaterial = 3, kOhplA7sRopeSound = 4 };
 
 typedef void (*OhplA7DissolveFn)(void *, void *, float, bool);
 typedef void (*OhplA7PtrFn)(void *, void *);
@@ -125,26 +106,12 @@ extern "C" {
 	void ohpl_a7_area_close(OhplA7Ctx *m, OhplA7Area *a, void *shell);
 	void ohpl_a7_area_loader_load(void *loader, void *world, int areaType, const char *name, size_t n, int id, bool active, const void *size, const void *mtx);
 	size_t ohpl_a7_area_pod_len(const OhplA7Area *a);
+	void ohpl_a7_area_call(int method, OhplA7Area *a, void *shell, OhplA13A *io);
 	void ohpl_a7_area_reattach(OhplA7Area *a, OhplA7Ctx *ctx);
 	void ohpl_a7_area_set_active(OhplA7Area *a, bool active);
-	bool ohpl_a7_area_can_interact(OhplA7Area *a, bool has_callback);
-	bool ohpl_a7_area_on_interact(OhplA7Area *a, bool has_callback);
-	int ohpl_a7_area_crosshair(OhplA7Area *a, bool has_callback, int custom, const int (*tbl)[4]);
 	bool ohpl_a7_area_tick(OhplA7Area *a, float step, float engine_step);
-	void ohpl_a7_area_examine(OhplA7Area *a, float sanity, OhplGa5ExamineOut *out);
-	const char *ohpl_a7_area_str(const OhplA7Area *a, size_t idx, size_t *len);
-	void ohpl_a7_area_ladder_setup(OhplA7Area *a, const OhplGa5Mtx *world, float pos_y, float size_y);
-	void ohpl_a7_area_ladder_start(OhplA7Area *a, const OhplGa5Vec3 *area_pos, const OhplGa5Vec3 *char_size, float char_y, OhplGa5Vec3 *out);
-	void ohpl_a7_area_liquid_setup(OhplA7Area *a, float pos_y, float size_y);
-	void ohpl_a7_area_update(OhplA7Area *a, void *shell, OhplA7Ctx *ctx, float step);
-	bool ohpl_a7_area_init(OhplA7Area *a, const char *name, size_t name_n, const OhplA7Vt *vt);
-	void ohpl_a7_rope_load(OhplA7Area *a, const OhplGa5Vec3 *start, const OhplA7Vt *vt);
-	void ohpl_a7_area_load_vars(OhplA7Area *a, const OhplA7Vt *vt);
-	void ohpl_a7_area_save(OhplA7Area *a, void *data, const OhplA7Vt *vt);
-	void ohpl_a7_area_load(OhplA7Area *a, const void *data, void *shell, void *world, const OhplA7Vt *vt);
 	size_t ohpl_a7_area_sticky_attached(const OhplA7Area *a);
 	void ohpl_a7_area_sticky_attach_body(OhplA7Area *a, void *body);
-	void ohpl_a7_area_sticky_detach(OhplA7Area *a, void *shell, OhplA7Ctx *ctx);
 	bool ohpl_a7_sticky_allow(bool set, bool value);
 	bool ohpl_a7_area_sticky_can_detach(OhplA7Area *a);
 	void ohpl_a7_area_sticky_attach(OhplA7Area *a, const OhplGa5Mtx *start, bool gravity, float mass, int entity_saved);

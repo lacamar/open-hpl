@@ -8,6 +8,9 @@
 #include "LuxEffectHandler.h"
 #include "LuxInsanityHandler.h"
 #include "LuxEnemy.h"
+#include "LuxProp.h"
+#include "LuxMessageHandler.h"
+#include "LuxHelpFuncs.h"
 #include "RustLuxMapA13.h"
 
 struct OhplAreaHost
@@ -52,9 +55,19 @@ struct OhplAreaHost
 		{
 			cLuxMap *pMap = gpBase->mpCurrentMapLoading;
 			if(pMap == NULL) break;
-			cLuxAreaRs *pNew = hplNew(cLuxAreaRs, (tString((const char*)a->s[0].p, a->s[0].n), a->i[2], pMap, (eLuxAreaType)a->i[1]));
-			a->r = (uintptr_t)static_cast<iLuxArea*>(pNew);
-			a->p[1] = (uintptr_t)pNew->mpA7Area;
+			tString sName((const char*)a->s[0].p, a->s[0].n);
+			if(a->i[1] < 0)
+			{
+				cLuxRope *pRope = hplNew(cLuxRope, (sName, a->i[2], pMap));
+				a->r = (uintptr_t)static_cast<iLuxEntity*>(pRope);
+				a->p[1] = (uintptr_t)pRope->mpA7Area;
+			}
+			else
+			{
+				cLuxAreaRs *pNew = hplNew(cLuxAreaRs, (sName, a->i[2], pMap, (eLuxAreaType)a->i[1]));
+				a->r = (uintptr_t)static_cast<iLuxEntity*>(pNew);
+				a->p[1] = (uintptr_t)pNew->mpA7Area;
+			}
 			break;
 		}
 		case 1:
@@ -68,11 +81,138 @@ struct OhplAreaHost
 			pArea->mpBody = pBody;
 			break;
 		}
-		case 2: static_cast<cLuxAreaRs*>(pArea)->LoadVars((iAreaLoader*)a->p[2], pWorld); break;
-		case 3: pArea->GetMap()->AddEntity(pArea); break;
-		case 4: pArea->SetupAfterLoad(pWorld); break;
+		case 3:
+		{
+			iLuxEntity *pEntity = (iLuxEntity*)a->p[0];
+			pEntity->GetMap()->AddEntity(pEntity);
+			break;
+		}
 		case 5: pArea->GetMap()->GetPhysicsWorld()->DestroyBody((iPhysicsBody*)a->p[1]); break;
 		case 6: ((iPhysicsBody*)a->p[1])->StaticLinearMove(cVector3f(a->f[0], a->f[1], a->f[2])); break;
+		}
+	}
+	static OhplA13S Lend(const tString &asStr)
+	{
+		static tString sLent;
+		sLent = asStr;
+		return Str(sLent);
+	}
+	static tString In(const OhplA13S &aStr)
+	{
+		return tString(reinterpret_cast<const char*>(aStr.p), aStr.n);
+	}
+	static void VarOp(OhplA13A *a)
+	{
+		iAreaLoader *pLoader = (iAreaLoader*)a->p[0];
+		tString sKey = In(a->s[0]);
+		switch(a->i[0])
+		{
+		case 0: a->f[0] = pLoader->GetVarFloat(sKey, a->f[0]); break;
+		case 1: a->i[1] = pLoader->GetVarInt(sKey, a->i[1]); break;
+		case 2: a->i[1] = pLoader->GetVarBool(sKey, a->i[1] != 0); break;
+		case 3: a->rs[0] = Lend(pLoader->GetVarString(sKey, In(a->s[1]))); break;
+		}
+	}
+	static void MaterialOp(OhplA13A *a)
+	{
+		if(a->i[0] == 1)
+		{
+			a->rs[0] = Lend(((iPhysicsMaterial*)a->p[0])->GetName());
+			return;
+		}
+		iLuxEntity *pArea = (iLuxEntity*)a->p[0];
+		cWorld *pWorld = (cWorld*)a->p[1];
+		iPhysicsWorld *pPhysics = pWorld ? pWorld->GetPhysicsWorld() : pArea->GetMap()->GetPhysicsWorld();
+		tString sName = In(a->s[0]);
+		iPhysicsMaterial *pMaterial = pPhysics->GetMaterialFromName(sName);
+		if(pMaterial == NULL)
+			Error("Could not load physics material '%s' for liquid area '%s'!\n", sName.c_str(), pArea->GetName().c_str());
+		a->r = (uintptr_t)pMaterial;
+	}
+	static void BodyIdOp(OhplA13A *a)
+	{
+		if(a->i[0] == 0)
+		{
+			iPhysicsBody *pBody = (iPhysicsBody*)a->p[0];
+			a->i[1] = static_cast<iLuxEntity*>(pBody->GetUserData())->GetID();
+			a->i[2] = pBody->GetUniqueID();
+			return;
+		}
+		iLuxEntity *pEntity = ((iLuxEntity*)a->p[0])->GetMap()->GetEntityByID(a->i[1]);
+		if(pEntity == NULL || pEntity->GetEntityType() != eLuxEntityType_Prop)
+		{
+			Error("Could not load prop with id %d\n", a->i[1]);
+			return;
+		}
+		iLuxProp *pProp = static_cast<iLuxProp*>(pEntity);
+		iPhysicsBody *pBody = pProp->GetBodyFromID(a->i[2]);
+		if(pBody == NULL)
+			Error("Could not load body with id %d in prop '%s'\n", a->i[2], pProp->GetName().c_str());
+		a->r = (uintptr_t)pBody;
+	}
+	static void DocOp(OhplA13A *a)
+	{
+		static iXmlDocument *pDoc = NULL;
+		cResources *pResources = gpBase->mpEngine->GetResources();
+		switch(a->i[0])
+		{
+		case 0:
+		{
+			tString sFile = In(a->s[0]);
+			pDoc = pResources->LoadXmlDocument(sFile);
+			if(pDoc == NULL)
+				Error("Could not load '%s' for rope '%s'. Using set variables instead!\n", sFile.c_str(), ((iLuxEntity*)a->p[0])->GetName().c_str());
+			a->i[1] = pDoc != NULL;
+			break;
+		}
+		case 1: a->f[0] = pDoc->GetAttributeFloat(In(a->s[0]), 0); break;
+		case 2: a->rs[0] = Lend(pDoc->GetAttributeString(In(a->s[0]), "")); break;
+		case 3:
+			pResources->DestroyXmlDocument(pDoc);
+			pDoc = NULL;
+			break;
+		}
+	}
+	static void UiOp(OhplA13A *a)
+	{
+		switch(a->i[0])
+		{
+		case 0:
+		{
+			iLuxEntity *pEntity = (iLuxEntity*)a->p[0];
+			a->i[1] = pEntity->GetInteractCallback() != "";
+			a->i[2] = pEntity->GetCustomFocusCrossHair();
+			a->f[0] = gpBase->mpPlayer->GetSanity();
+			a->p[1] = eLuxFocusCrosshair_Default;
+			a->p[2] = eLuxFocusCrosshair_Grab;
+			a->p[3] = eLuxFocusCrosshair_Ladder;
+			a->p[4] = eLuxFocusCrosshair_LastEnum;
+			break;
+		}
+		case 1: gpBase->mpMessageHandler->SetMessage(kTranslate(In(a->s[0]), In(a->s[1])), 0); break;
+		case 2: gpBase->mpHelpFuncs->PlayGuiSoundData(In(a->s[0]), eSoundEntryType_Gui); break;
+		}
+	}
+	static void LadderOp(OhplA13A *a)
+	{
+		iCharacterBody *pChar = gpBase->mpPlayer->GetCharacterBody();
+		switch(a->i[0])
+		{
+		case 0:
+		{
+			cVector3f vSize = pChar->GetShape(0)->GetSize();
+			cVector3f vPos = pChar->GetPosition();
+			cVector3f vLadder = static_cast<iLuxArea*>((iLuxEntity*)a->p[0])->mpBody->GetWorldPosition();
+			a->f[0] = vSize.x; a->f[1] = vSize.y; a->f[2] = vSize.z;
+			a->f[3] = vPos.x; a->f[4] = vPos.y; a->f[5] = vPos.z;
+			a->f[6] = vLadder.x; a->f[7] = vLadder.y; a->f[8] = vLadder.z;
+			break;
+		}
+		case 1: a->i[1] = pChar->CheckCharacterFits(cVector3f(a->f[0], a->f[1], a->f[2]), false, 0, NULL, kEpsilonf); break;
+		case 2:
+			cLuxPlayerStateVars::SetupLadder(static_cast<cLuxAreaRs*>((iLuxEntity*)a->p[0]), cVector3f(a->f[0], a->f[1], a->f[2]));
+			gpBase->mpPlayer->ChangeState(eLuxPlayerState_Ladder);
+			break;
 		}
 	}
 	static void Op(int32_t alOp, OhplA13A *a)
@@ -231,6 +371,40 @@ struct OhplAreaHost
 		}
 		case 133:
 			AreaOp(a);
+			break;
+		case 140:
+			VarOp(a);
+			break;
+		case 141:
+			if(a->i[0] == 0) a->f[0] = gpBase->mpGameCfg->GetFloat(In(a->s[0]), In(a->s[1]), a->f[0]);
+			else a->rs[0] = Lend(gpBase->mpGameCfg->GetString(In(a->s[0]), In(a->s[1]), ""));
+			break;
+		case 142:
+			if(a->i[0] == 0) gpBase->PreloadSound(In(a->s[0]));
+			else gpBase->PreloadParticleSystem(In(a->s[0]));
+			break;
+		case 143:
+			MaterialOp(a);
+			break;
+		case 144:
+			BodyIdOp(a);
+			break;
+		case 145:
+		{
+			iLuxEntity *pEntity = (iLuxEntity*)a->p[0];
+			if(a->i[0] == 0) pEntity->SetMaxFocusDistance(a->f[0]);
+			else if(a->i[0] == 1) pEntity->SetPlayerLookAtCallback(In(a->s[0]), a->i[1] != 0);
+			else pEntity->SetPlayerInteractCallback(In(a->s[0]), a->i[1] != 0);
+			break;
+		}
+		case 146:
+			DocOp(a);
+			break;
+		case 147:
+			UiOp(a);
+			break;
+		case 148:
+			LadderOp(a);
 			break;
 		case 130:
 		{

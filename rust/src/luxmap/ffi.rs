@@ -64,33 +64,6 @@ macro_rules! sink {
 pure!(ohpl_ga5_rope_after_world(created: bool, nothing_linked: bool) -> i32 => area::rope_after_world(created, nothing_linked));
 pure!(ohpl_ga5_rope_max_segments(max_len: f32, segment: f32) -> i32 => area::rope_max_segments(max_len, segment));
 
-pub type FitsFn = unsafe extern "C" fn(*mut c_void, *const Vector3f) -> bool;
-
-/// Returns whether a position was found; `start` holds it.
-///
-/// # Safety
-/// `start` is exclusively borrowed; `fits` accepts `ctx`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga5_ladder_find_start(
-    start: *mut Vector3f,
-    max_y: f32,
-    fits: FitsFn,
-    ctx: *mut c_void,
-) -> bool {
-    // SAFETY: caller contract.
-    let s = unsafe { rd(start) };
-    // SAFETY: `fits` accepts `ctx` and a readable position.
-    let r = area::ladder_find_start(s, max_y, &mut |p| unsafe { fits(ctx, &p) });
-    match r {
-        Some(p) => {
-            // SAFETY: caller contract.
-            unsafe { wr(start, p) };
-            true
-        }
-        None => false,
-    }
-}
-
 /// # Safety
 /// `m` readable, `out` writable.
 #[unsafe(no_mangle)]

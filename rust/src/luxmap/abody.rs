@@ -1,17 +1,18 @@
 #![allow(clippy::missing_safety_doc)]
 
-use super::a7_area::{self as k, A7Area};
+use super::a7_area::{self as k, A7Area, Pod};
 use super::a7_ffi::Ctx;
+use super::a7_shell::V;
+use super::ashell::{setup, with_vt};
 use super::aupd::{aop, body_at, host};
 use super::mhost::{A, S, op};
+use crate::luxsave::layout_ar as lay;
 use crate::types::{Matrixf, Vector3f};
 use std::ffi::c_void;
 
 pub const NEW: i32 = 0;
 pub const BODY: i32 = 1;
-pub const LOAD_VARS: i32 = 2;
 pub const ADD: i32 = 3;
-pub const SETUP: i32 = 4;
 pub const DESTROY: i32 = 5;
 pub const MOVE: i32 = 6;
 pub const ROPE_TYPE: i32 = -1;
@@ -46,20 +47,25 @@ pub unsafe fn load(
     if shell == 0 {
         return;
     }
-    create_body(shell, at);
-    unsafe {
-        (*a).base.size = at.size;
-        (*a).base.mtx = at.mtx;
+    if area_type == ROPE_TYPE {
+        let [x, y, z] = [at.mtx.m[0][3], at.mtx.m[1][3], at.mtx.m[2][3]];
+        with_vt(shell, loader, world, |v| unsafe {
+            (*a).load_rope(Vector3f { x, y, z }, v)
+        });
+    } else {
+        create_body(shell, at);
+        unsafe {
+            (*a).base.size = at.size;
+            (*a).base.mtx = at.mtx;
+        }
+        with_vt(shell, loader, world, |v| unsafe { (*a).load_vars(v) });
     }
-    area_op(LOAD_VARS, |x| {
-        x.p[..3].copy_from_slice(&[shell, world, loader])
-    });
     area_op(ADD, |x| x.p[0] = shell);
     host(aop::SET_ACTIVE, |x| {
         x.p[0] = shell;
         x.i[0] = i32::from(active);
     });
-    area_op(SETUP, |x| x.p[..2].copy_from_slice(&[shell, world]));
+    unsafe { setup(a, shell) };
 }
 
 fn create_body(shell: usize, at: &Placement) {
@@ -74,7 +80,18 @@ pub unsafe fn respawn(a: *mut A7Area, shell: usize, world: usize, active: bool) 
     let (size, mtx) = unsafe { ((*a).base.size, (*a).base.mtx) };
     create_body(shell, &Placement { world, size, mtx });
     unsafe { ohpl_a7_area_set_active(a, active) };
-    area_op(SETUP, |x| x.p[..2].copy_from_slice(&[shell, world]));
+    unsafe { setup(a, shell) };
+}
+
+pub unsafe fn load_area(a: *mut A7Area, data: *const u8, shell: usize, world: usize, v: &V) {
+    unsafe {
+        if !matches!((*a).pod, Pod::Rope(_)) {
+            let d = &*data.cast::<lay::iLuxArea_SaveData>();
+            (*a).load_base(d);
+            respawn(a, shell, world, d.mbActive != 0);
+        }
+        (*a).load(data, v);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

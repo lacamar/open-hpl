@@ -35,6 +35,9 @@ mod a7b_dump;
 pub mod abody;
 #[cfg(test)]
 mod abody_tests;
+pub mod ashell;
+#[cfg(test)]
+mod ashell_tests;
 pub mod aupd;
 mod aupd_ffi;
 

@@ -42,6 +42,15 @@ pub mod aop {
     pub const DUMP_ROPE: i32 = 131;
     pub const DUMP_PLAYER: i32 = 132;
     pub const AREA: i32 = 133;
+    pub const VAR: i32 = 140;
+    pub const CFG: i32 = 141;
+    pub const PRELOAD: i32 = 142;
+    pub const MATERIAL: i32 = 143;
+    pub const BODY_IDS: i32 = 144;
+    pub const ENTITY: i32 = 145;
+    pub const DOC: i32 = 146;
+    pub const UI: i32 = 147;
+    pub const LADDER: i32 = 148;
 }
 
 /// `cLuxArea_Sticky::mbAllowAttachment`: set by `ohpl_ga5_sticky_name` and by the script `SetAllowAttachment`.
@@ -119,15 +128,15 @@ fn with_sticky(a: *mut A7Area, f: impl FnOnce(&mut StickyS)) {
     }
 }
 
-struct Env {
+pub(super) struct Env {
     body: usize,
     world: usize,
-    pos: Vector3f,
-    size: Vector3f,
-    mtx: Matrixf,
+    pub(super) pos: Vector3f,
+    pub(super) size: Vector3f,
+    pub(super) mtx: Matrixf,
 }
 
-fn env(shell: usize) -> Env {
+pub(super) fn env(shell: usize) -> Env {
     let e = host(aop::ENV, |a| a.p[0] = shell);
     let bd = body_at(e.p[1]);
     Env {

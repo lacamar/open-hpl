@@ -6,7 +6,7 @@ use super::a7_map::{
     A7Map, Entity, K_DISSOLVE, K_ENTITY, K_LAMP, K_POS, K_START, K_USEITEM, Timer, UseItem,
     W_DOOMED,
 };
-use super::area::{ExamineOut, StickyAttachOut};
+use super::area::StickyAttachOut;
 use crate::obj::Foreign;
 use crate::string_ffi::{Sink, emit, units};
 use crate::types::{Matrixf, Vector3f};
@@ -672,101 +672,9 @@ pub unsafe extern "C" fn ohpl_a7_area_pod_len(a: *const A7Area) -> usize {
 /// # Safety
 /// `a` live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_can_interact(a: *mut A7Area, has_callback: bool) -> bool {
-    // SAFETY: caller contract.
-    unsafe { (*a).can_interact(has_callback) }
-}
-
-/// # Safety
-/// `a` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_on_interact(a: *mut A7Area, has_callback: bool) -> bool {
-    // SAFETY: caller contract.
-    unsafe { (*a).on_interact_script(has_callback) }
-}
-
-/// Crosshair of Script/Examine/Sign/Ladder areas; `tbl` is default, grab, ladder, base answer.
-///
-/// # Safety
-/// `a` live; `tbl` readable for 4.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_crosshair(
-    a: *mut A7Area,
-    has_callback: bool,
-    custom: i32,
-    tbl: *const [i32; 4],
-) -> i32 {
-    // SAFETY: caller contract.
-    unsafe { (*a).crosshair(has_callback, custom, &*tbl) }
-}
-
-/// # Safety
-/// `a` live.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_a7_area_tick(a: *mut A7Area, step: f32, engine_step: f32) -> bool {
     // SAFETY: caller contract.
     unsafe { (*a).tick(step, engine_step) }
-}
-
-/// # Safety
-/// `a` live; `i`, `out` valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_examine(a: *mut A7Area, sanity: f32, out: *mut ExamineOut) {
-    // SAFETY: caller contract.
-    unsafe { *out = (*a).examine(sanity) };
-}
-
-/// String `idx` (see `st`) of the area; valid until the next call that changes the area.
-///
-/// # Safety
-/// `a` live; `len` writable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_str(
-    a: *const A7Area,
-    idx: usize,
-    len: *mut usize,
-) -> *const u8 {
-    // SAFETY: caller contract.
-    unsafe {
-        let s = (*a).strs.get(idx).map_or(&[][..], Vec::as_slice);
-        *len = s.len();
-        s.as_ptr()
-    }
-}
-
-/// # Safety
-/// `a` live; `world` readable.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_ladder_setup(
-    a: *mut A7Area,
-    world: *const Matrixf,
-    pos_y: f32,
-    size_y: f32,
-) {
-    // SAFETY: caller contract.
-    unsafe { (*a).ladder_setup(&*world, pos_y, size_y) };
-}
-
-/// # Safety
-/// `a` live; vectors valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_ladder_start(
-    a: *mut A7Area,
-    area_pos: *const Vector3f,
-    char_size: *const Vector3f,
-    char_y: f32,
-    out: *mut Vector3f,
-) {
-    // SAFETY: caller contract.
-    unsafe { *out = (*a).ladder_start(*area_pos, *char_size, char_y) };
-}
-
-/// # Safety
-/// `a` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_a7_area_liquid_setup(a: *mut A7Area, pos_y: f32, size_y: f32) {
-    // SAFETY: caller contract.
-    unsafe { (*a).liquid_setup(pos_y, size_y) };
 }
 
 /// # Safety

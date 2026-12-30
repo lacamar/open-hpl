@@ -979,7 +979,7 @@ bool cLuxBase::InitGame()
 				case 9: LUX_AREA_LOADER_RS(eLuxAreaType_Examine, "cLuxAreaLoader_Examine") break;
 				case 10: LUX_AREA_LOADER_RS(eLuxAreaType_Sign, "cLuxAreaLoader_Sign") break;
 				case 11: LUX_AREA_LOADER_RS(eLuxAreaType_SlimeDamage, "cLuxAreaLoader_SlimeDamage") break;
-				case 12: LUX_AREA_LOADER(cLuxAreaRopeLoader) break;
+				case 12: LUX_AREA_LOADER_RS(-1, "cLuxAreaRopeLoader") break;
 				}
 			}
 #undef LUX_ENTITY_LOADER
