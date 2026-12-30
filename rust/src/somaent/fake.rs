@@ -51,6 +51,8 @@ pub struct Physics {
     pub body_shapes: Vec<(usize, usize)>,
     pub hits: Option<Vec<(f32, usize)>>,
     pub owners: Vec<(usize, usize)>,
+    pub ray: Option<(Vector3f, Vector3f)>,
+    pub dead: Vec<usize>,
     pub player: Option<(Vector3f, Vector3f)>,
     pub mesh: Option<(Vector3f, Vector3f)>,
 }
@@ -80,8 +82,8 @@ pub unsafe extern "C" fn create_area_body(_: P, w: P, m: *const Matrixf, s: *con
     ));
 }
 
-pub unsafe extern "C" fn object_alive(_: usize, _: Text, _: i32) -> bool {
-    true
+pub unsafe extern "C" fn object_alive(obj: usize, _: Text, _: i32) -> bool {
+    PHYSICS.with_borrow(|p| !p.dead.contains(&obj))
 }
 
 pub unsafe extern "C" fn sound_creation_id(_: usize) -> i32 {
@@ -133,11 +135,12 @@ pub unsafe extern "C" fn player_box(centre: *mut Vector3f, size: *mut Vector3f) 
 
 pub unsafe extern "C" fn cast_ray(
     _: usize,
-    _: *const Vector3f,
-    _: *const Vector3f,
+    from: *const Vector3f,
+    to: *const Vector3f,
     push: PushHit,
     user: P,
 ) -> bool {
+    PHYSICS.with_borrow_mut(|p| p.ray = Some(unsafe { (*from, *to) }));
     let hits = PHYSICS.with_borrow(|p| p.hits.clone());
     for &(dist, body) in hits.iter().flatten() {
         unsafe { push(user, dist, body) };

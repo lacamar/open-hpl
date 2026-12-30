@@ -122,6 +122,7 @@ fn area_body_is_made_once_and_scaled_by_the_load_matrix() {
 
 #[test]
 fn saved_body_ids_resolve_until_the_registry_is_cleared() {
+    PHYSICS.set(Physics::default());
     let mut ent = FakeEnt::new();
     ent.bodies = vec![0x1230, 0x4560];
     let ents = [ent.ptr()];
@@ -137,6 +138,11 @@ fn saved_body_ids_resolve_until_the_registry_is_cleared() {
         (HOOKS.object_id)(0x4560, ty, &mut id);
         assert_eq!(id, second);
         assert_eq!((HOOKS.object_from_id)(&second, ty), 0x4560);
+        let sound = Text::new(b"cSoundEntity");
+        (HOOKS.object_id)(0x7890, sound, &mut id);
+        assert_eq!((HOOKS.object_from_id)(&id, sound), 0x7890);
+        PHYSICS.with_borrow_mut(|p| p.dead.push(0x7890));
+        assert_eq!((HOOKS.object_from_id)(&id, sound), 0);
         (HOOKS.clear_ids)();
         assert_eq!((HOOKS.object_from_id)(&second, ty), 0);
     }
@@ -177,6 +183,8 @@ fn closest_entity_skips_what_cannot_be_hit_and_stops_at_world_geometry() {
         ]);
     });
     assert_eq!(closest(map), (true, door.ptr() as usize, bodies[2], 3.0));
+    let ray = PHYSICS.with_borrow(|p| p.ray).map(|(a, b)| (a.x, b.x));
+    assert_eq!(ray, Some((0.0, 10.0)));
     ghost.can_interact = true;
     assert_eq!(closest(map), (true, ghost.ptr() as usize, bodies[1], 2.0));
     ghost.core.mbInteractionDisabled = true;
