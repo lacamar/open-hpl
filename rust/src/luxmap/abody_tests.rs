@@ -17,6 +17,8 @@ type Call = (i32, i32, [usize; 3], [i32; 3], [f32; 3], Vec<u8>, [f32; 16]);
 static LOG: Mutex<Vec<Call>> = Mutex::new(Vec::new());
 static REPLY: Mutex<(usize, usize)> = Mutex::new((0, 0));
 static PARENT: Mutex<(i32, usize)> = Mutex::new((0, 0));
+static RESPAWN: Mutex<Option<(usize, usize)>> = Mutex::new(None);
+static AT_SETUP: Mutex<Vec<(bool, bool)>> = Mutex::new(Vec::new());
 
 const PROP: usize = 40;
 const BODY_COUNT: i32 = 3;
@@ -37,6 +39,17 @@ unsafe extern "C" fn fake(o: i32, a: *mut A) {
         (op::ENT_KIND, _) => a.i[0] = kind,
         (op::COLLIDER, 0) => a.i[0] = BODY_COUNT,
         (op::COLLIDER, 1) => a.r = parent,
+        (aop::AREA, BODY | SETUP) => {
+            if let Some((area, body)) = *RESPAWN.lock().unwrap() {
+                let area = unsafe { &mut *(area as *mut A7Area) };
+                if a.i[0] == BODY {
+                    area.body = body;
+                } else {
+                    let seen = (body_at(body).active(), area.strs[st::TEXT_CAT].is_empty());
+                    AT_SETUP.lock().unwrap().push(seen);
+                }
+            }
+        }
         _ => {}
     }
 }
@@ -270,7 +283,12 @@ fn load_restores_base_then_body_active_setup_and_type_fields() {
     unsafe { saved.save(std::ptr::from_mut(&mut *d).cast(), &vt) };
     for active in [false, true] {
         d.mbActive = u8::from(active);
-        body_at(s.a.body).ent().set_active(!active);
+        let fresh = fake_body("fresh");
+        body_at(fresh).ent().set_active(!active);
+        s.a.body = 0;
+        s.a.strs[st::TEXT_CAT].clear();
+        *RESPAWN.lock().unwrap() = Some((&raw mut *s.a as usize, fresh));
+        AT_SETUP.lock().unwrap().clear();
         LOG.lock().unwrap().clear();
         let data = std::ptr::from_ref(&*d).cast();
         unsafe { ohpl_a7_area_load(&raw mut *s.a, data, 9 as *mut _, 8 as *mut _, &t) };
@@ -281,7 +299,8 @@ fn load_restores_base_then_body_active_setup_and_type_fields() {
             (vec![9, 8], [1.0, 2.0, 3.0])
         );
         assert_eq!((log[0].6[7], log[1].2[0]), (2.5, 9));
-        assert_eq!(body_at(s.a.body).active(), active);
+        *RESPAWN.lock().unwrap() = None;
+        assert_eq!(*AT_SETUP.lock().unwrap(), [(active, true)]);
     }
     assert_eq!(s.a.base, {
         let mut want = saved.base;

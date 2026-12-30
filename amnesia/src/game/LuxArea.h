@@ -90,7 +90,8 @@ protected:
 	OhplA7Open mA7;
 	OhplA7Area *mpA7Area;
 
-	iPhysicsBody *&mpBody;};
+	iPhysicsBody *&mpBody;
+};
 
 //----------------------------------------------
 
