@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.78
+Version:        1.4.79
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,30 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.79-1
+- Gui screen targets and material ported to Rust
+- targets live in the entity names box and are destroyed with it
+- Forget/GetTarget/SetScreenMaterial and screen_target op removed. Diff ~470 lines, above the bead's 4
+- Map dissolve list and AddDissolveEntity native ported to Rust, rebased on f73114c
+- C++ bodies removed
+- Map time, time stamp and script tick ported to Rust
+- three seams retired
+- ohpl_gs1_break_start not needed because AddBodyCallback is already Rust
+- SomaSetGamePaused and PauseSoundInstances orchestration moved to Rust
+- ohpl_gs3_set_paused and ohpl_s9_uwp_clear removed
+- ohpl_slx_set_game_paused is the only new seam. Quick gate reports FAIL (1) only because the shared g
+- that compare passes against baseline-wave24
+- SOE-d: tighten ray and dead-object tests
+- AR2-a3 area attach/detach/follow/set-active in Rust, script-area follow fixed (c26f1b8 on c50cffd). 
+- cResources XML/bin load/destroy, GetLowLevel and H4Setup ported to Rust
+- five ohpl_h4_res_* seams removed
+- ops table uses Rust cFileSearcher
+- Launcher link fixed. H4Setup not split into child beads (already fully ported)
+- EN2-g: enemy shell ops, save data and tesla host ported to Rust
+- listed seams retired
+- added tests for tesla options, save classes, pose message, forced sighting. Unhandled-op GA3 forward
+- the Game::fetch-failure forward stays because golden_replay records through it
+
 * Mon Dec 28 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.78-1
 - SOE-c7: flush wiring test, contact layout asserts
 
