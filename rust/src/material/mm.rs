@@ -98,6 +98,12 @@ impl MatState {
         unsafe { ty(self.type_) }.map_or(core::ptr::null_mut(), |t| t.var_values(self))
     }
 
+    pub(crate) fn enable_fade_color(&mut self) {
+        if let Some(t) = unsafe { ty(self.type_) } {
+            t.enable_fade_color(self);
+        }
+    }
+
     pub(crate) fn load_vars(&mut self, obj: P) {
         // SAFETY: the type is live while the material is.
         if let Some(t) = unsafe { ty(self.type_) } {

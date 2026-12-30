@@ -3,6 +3,7 @@ use super::driver::{ARG_ADDRESS, ARG_FLOAT, ARG_INT, ARG_STRING, Arg, Contact, G
 use super::ent_core::Core;
 use super::names::Names;
 use super::natives::install;
+use crate::material::h7::MatState;
 use crate::resources::vars::Vars;
 use crate::somalux::roster::{Roster, ohpl_so_roster_add};
 use crate::somaui::ffi_s8d::ohpl_s8d_current;
@@ -35,11 +36,11 @@ pub struct FakeEnt {
     pub names: Box<Names>,
     pub bodies: Vec<usize>,
     pub imgui: usize,
-    pub has_sub_mesh: bool,
+    pub sub_mesh: usize,
+    pub materials: [*mut MatState; 2],
     pub sub_mesh_rendered: bool,
     pub collides: bool,
     pub bounds: crate::math::bv::Bv,
-    pub target: super::gui_screen::Target,
 }
 
 impl FakeEnt {
@@ -115,15 +116,76 @@ pub unsafe extern "C" fn gui(e: P, g: *mut Gui) {
         let e = &*e.cast::<FakeEnt>();
         *g = Gui {
             imgui: e.imgui as *mut ImGui,
-            has_sub_mesh: e.has_sub_mesh,
+            sub_mesh: e.sub_mesh as P,
             sub_mesh_rendered: e.sub_mesh_rendered,
         };
     }
 }
 
-pub unsafe extern "C" fn screen_target(e: P, _: i32, _: i32) -> *mut super::gui_screen::Target {
-    unsafe { &raw mut (*e.cast::<FakeEnt>()).target }
+pub const SUB: usize = 24;
+const ORIGINAL: usize = 1;
+const OWN: usize = 2;
+
+thread_local! {
+    static MATERIALS: Cell<[*mut MatState; 2]> = const { Cell::new([std::ptr::null_mut(); 2]) };
+    static OWN_SET: Cell<bool> = const { Cell::new(false) };
 }
+
+pub fn new_material() -> *mut MatState {
+    Box::leak(Box::new(MatState::new(true)))
+}
+
+pub fn use_materials(e: &FakeEnt) {
+    MATERIALS.set(e.materials);
+}
+
+pub unsafe extern "C" fn screen_texture(name: Text) -> usize {
+    log(format!("texture {}", show(name)));
+    5
+}
+
+pub unsafe extern "C" fn screen_texture_set(_: usize, op: i32, x: i32, y: i32) {
+    log(format!("tex {op} {x} {y}"));
+}
+
+pub unsafe extern "C" fn screen_buffer(name: Text, texture: usize) -> usize {
+    log(format!("buffer {} {texture}", show(name)));
+    8
+}
+
+pub unsafe extern "C" fn screen_destroy(texture: usize, buffer: usize) {
+    log(format!("destroy {texture} {buffer}"));
+}
+
+pub unsafe extern "C" fn material(_: P, own: bool) -> P {
+    let id = match own {
+        true if !OWN_SET.get() => 0,
+        true => OWN,
+        false if MATERIALS.get()[0].is_null() => 0,
+        false => ORIGINAL,
+    };
+    id as P
+}
+
+pub unsafe extern "C" fn material_named(_: P, _: Text) -> bool {
+    true
+}
+
+pub unsafe extern "C" fn material_new(name: Text, _: P) -> P {
+    log(format!("new material {}", show(name)));
+    OWN as P
+}
+
+pub unsafe extern "C" fn material_state(mat: P) -> *mut MatState {
+    MATERIALS.get()[mat as usize - 1]
+}
+
+pub unsafe extern "C" fn material_set(_: P, _: P) {
+    OWN_SET.set(true);
+    log("set material".into());
+}
+
+pub unsafe extern "C" fn free_vars(_: P) {}
 
 pub unsafe extern "C" fn screen_bounds(e: P) -> *mut crate::math::bv::Bv {
     unsafe { &raw mut (*e.cast::<FakeEnt>()).bounds }

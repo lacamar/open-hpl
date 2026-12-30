@@ -287,6 +287,14 @@ impl Mt {
         }
     }
 
+    pub(crate) fn enable_fade_color(&self, m: &mut MatState) {
+        if self.kind == Some(Kind::Translucent)
+            && let Some(v) = unsafe { self.pod(m).cast_mut().cast::<TranslucentVars>().as_mut() }
+        {
+            v.fade_color_on = true;
+        }
+    }
+
     fn vars<'a>(&self, kind: Kind, m: &MatState) -> super::Vars<'a> {
         let p = self.pod(m);
         // SAFETY: the pod points at the vars struct of `kind` or is null.

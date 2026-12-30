@@ -1,8 +1,8 @@
 use super::effects::{self, LIQUID_MOVED, LIQUID_SNAP};
 use super::ent_core::Core;
-use super::gui_screen::Target;
 use super::logic::{self, STOP_CLEAR_CURRENT, STOP_FADE, STOP_OFF};
 use super::names::Names;
+use crate::material::h7::MatState;
 use crate::somalux::roster::Roster;
 use crate::somaui::s8d::ImGui;
 use crate::types::{Color, Matrixf, Vector3f};
@@ -85,11 +85,11 @@ impl Arg {
 #[repr(C)]
 pub struct Gui {
     pub imgui: *mut ImGui,
-    pub has_sub_mesh: bool,
+    pub sub_mesh: *mut c_void,
     pub sub_mesh_rendered: bool,
 }
 
-const _: () = assert!(size_of::<Gui>() == 16);
+const _: () = assert!(size_of::<Gui>() == 24);
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -149,7 +149,16 @@ pub struct Host {
     pub roster: unsafe extern "C" fn(usize) -> *const Roster,
     pub entities_collide: unsafe extern "C" fn(*mut c_void, *mut c_void) -> bool,
     pub box_collides: unsafe extern "C" fn(*mut c_void, *const Vector3f, *const Vector3f) -> bool,
-    pub screen_target: unsafe extern "C" fn(*mut c_void, i32, i32) -> *mut Target,
+    pub screen_texture: unsafe extern "C" fn(Text) -> usize,
+    pub screen_texture_set: unsafe extern "C" fn(usize, i32, i32, i32),
+    pub screen_buffer: unsafe extern "C" fn(Text, usize) -> usize,
+    pub screen_destroy: unsafe extern "C" fn(usize, usize),
+    pub material: unsafe extern "C" fn(*mut c_void, bool) -> *mut c_void,
+    pub material_named: unsafe extern "C" fn(*mut c_void, Text) -> bool,
+    pub material_new: unsafe extern "C" fn(Text, *mut c_void) -> *mut c_void,
+    pub material_state: unsafe extern "C" fn(*mut c_void) -> *mut MatState,
+    pub material_set: unsafe extern "C" fn(*mut c_void, *mut c_void),
+    pub free_vars: unsafe extern "C" fn(*mut c_void),
     pub(crate) screen_bounds: unsafe extern "C" fn(*mut c_void) -> *mut crate::math::bv::Bv,
     pub frame_buffer: unsafe extern "C" fn(*mut c_void) -> usize,
     pub bind: unsafe extern "C" fn(*mut c_void, usize, bool, *const f32),
@@ -364,7 +373,11 @@ pub(crate) mod tests {
         create_entity, destroy_entity, entities_collide, gui, map_or_current, names, own_map,
         play_particles, play_sound, roster, set_contact_hooks, update_gui_screen, vars,
     };
-    use crate::somaent::fake::{bind, render_set, screen_bounds, screen_target};
+    use crate::somaent::fake::{
+        bind, free_vars, material, material_named, material_new, material_set, material_state,
+        render_set, screen_bounds, screen_buffer, screen_destroy, screen_texture,
+        screen_texture_set,
+    };
     use std::cell::RefCell;
 
     thread_local! {
@@ -462,7 +475,16 @@ pub(crate) mod tests {
         roster,
         entities_collide,
         box_collides,
-        screen_target,
+        screen_texture,
+        screen_texture_set,
+        screen_buffer,
+        screen_destroy,
+        material,
+        material_named,
+        material_new,
+        material_state,
+        material_set,
+        free_vars,
         screen_bounds,
         frame_buffer: break_callback,
         bind,

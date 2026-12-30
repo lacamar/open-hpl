@@ -82,7 +82,7 @@ pub(crate) fn update_gui(ent: *mut c_void, dt: f32) {
     );
     let mut g = Gui {
         imgui: std::ptr::null_mut(),
-        has_sub_mesh: false,
+        sub_mesh: std::ptr::null_mut(),
         sub_mesh_rendered: false,
     };
     unsafe {
@@ -98,7 +98,7 @@ pub(crate) fn update_gui(ent: *mut c_void, dt: f32) {
         focused: imgui::ohpl_s8d_script_input_focus() == g.imgui,
         fps: c.mfGuiFPS,
         update_out_of_view: c.mbGuiUpdateWhenOutOfView,
-        has_sub_mesh: g.has_sub_mesh,
+        has_sub_mesh: !g.sub_mesh.is_null(),
         sub_mesh_rendered: g.sub_mesh_rendered,
     };
     let Some(step) = logic::gui_gate(&gate, &mut c.mfGuiTimeAcc, &mut c.mbGuiDirty, dt) else {
@@ -525,7 +525,7 @@ mod tests {
         assert_eq!(e.core.mlGuiCalls, 0);
         update_gui(e.ptr(), 0.25);
         assert_eq!(e.core.mlGuiCalls, 1);
-        e.has_sub_mesh = true;
+        e.sub_mesh = 24;
         update_gui(e.ptr(), 0.5);
         assert_eq!(e.core.mlGuiCalls, 1);
         e.sub_mesh_rendered = true;

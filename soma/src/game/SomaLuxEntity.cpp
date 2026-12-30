@@ -472,6 +472,32 @@ static void SetScriptArgs(asIScriptContext *apCtx, const OhplSeArg *apArgs, size
 static void (*gpSeBreak)(void *) = NULL;
 static void (*gpSeCollide)(void *, void *, void *, const cPhysicsContactData *) = NULL;
 
+static void ScreenTextureSet(size_t alTexture, int alOp, int x, int y)
+{
+	iTexture *t = (iTexture *)alTexture;
+	switch (alOp)
+	{
+	case kOhplSeTexture_USE_MIPMAPS: t->SetUseMipMaps(x != 0); break;
+	case kOhplSeTexture_SRGB: t->SetsRGB(x != 0); break;
+	case kOhplSeTexture_ALLOCATE_RGBA_CLAMPED:
+		t->CreateFromRawData(cVector3l(x, y, 0), ePixelFormat_RGBA, NULL);
+		t->SetWrapSTR(eTextureWrap_ClampToEdge);
+		break;
+	case kOhplSeTexture_FILTER: t->SetFilter((eTextureFilter)x); break;
+	case kOhplSeTexture_ANISOTROPY: t->SetAnisotropyDegree((float)x); break;
+	}
+}
+
+static void *NewScreenMaterial(OhplSeText aName, void *apOriginal)
+{
+	cMaterial *pOrig = (cMaterial *)apOriginal;
+	cEngine *pEngine = gpSomaBase->mpEngine;
+	cMaterial *pNew = hplNew(cMaterial, (aName.Str(), cString::To16Char(aName.Str()), pEngine->GetGraphics(), pEngine->GetResources(), pOrig->GetType()));
+	pNew->SetPhysicsMaterial(pOrig->GetPhysicsMaterial());
+	pNew->IncUserCount();
+	return pNew;
+}
+
 static const OhplSeHost gSeHost = {
 	+[](void *c, cMatrixf *m) { *m = ((cSomaLuxEntity *)c)->GetMatrix(); },
 	+[](void *c, const cMatrixf *m) { ((cSomaLuxEntity *)c)->SetMatrix(*m, true); },
@@ -546,12 +572,29 @@ static const OhplSeHost gSeHost = {
 	+[](void *c, OhplSeGui *g) {
 		cSomaLuxEntity *p = (cSomaLuxEntity *)c;
 		cSubMeshEntity *s = p->mpGuiSubMesh;
-		*g = {p->mpImGui, s != NULL, s && s->GetRenderFrameCount() == iRenderer::GetRenderFrameCount()};
+		*g = {p->mpImGui, s, s && s->GetRenderFrameCount() == iRenderer::GetRenderFrameCount()};
 	},
 	+[](size_t m) { return (const void *)((cSomaLuxMap *)m)->GetRoster(); },
 	+[](void *a, void *b) { return SomaEntitiesCollide((cSomaLuxEntity *)a, (cSomaLuxEntity *)b); },
 	+[](void *c, const cVector3f *a, const cVector3f *b) { return SomaEntityCollidesAABB((cSomaLuxEntity *)c, *a, *b); },
-	+[](void *c, int w, int h) { return (void *)&cSomaGuiScreenRenderer::Get()->GetTarget((cSomaLuxEntity *)c, cVector2l(w, h)); },
+	+[](OhplSeText n) { return (size_t)gpSomaBase->mpEngine->GetGraphics()->CreateTexture(n.Str(), eTextureType_2D, eTextureUsage_RenderTarget); },
+	ScreenTextureSet,
+	+[](OhplSeText n, size_t t) {
+		iFrameBuffer *b = gpSomaBase->mpEngine->GetGraphics()->CreateFrameBuffer(n.Str());
+		b->SetTexture2D(0, (iTexture *)t);
+		b->CompileAndValidate();
+		return (size_t)b;
+	},
+	+[](size_t t, size_t b) {
+		gpSomaBase->mpEngine->GetGraphics()->DestroyFrameBuffer((iFrameBuffer *)b);
+		gpSomaBase->mpEngine->GetGraphics()->DestroyTexture((iTexture *)t);
+	},
+	+[](void *s, bool c) { return (void *)(c ? ((cSubMeshEntity *)s)->GetCustomMaterial() : ((cSubMeshEntity *)s)->GetMaterial()); },
+	+[](void *m, OhplSeText n) { return ((cMaterial *)m)->GetName() == n.Str(); },
+	NewScreenMaterial,
+	+[](void *m) { return ((cMaterial *)m)->Rs(); },
+	+[](void *s, void *m) { ((cSubMeshEntity *)s)->SetCustomMaterial((cMaterial *)m, false); },
+	+[](void *v) { hplDelete((cResourceVarsObject *)v); },
 	+[](void *c) { return ((cSomaLuxEntity *)c)->mpGuiSubMesh->GetBoundingVolume()->Rs(); },
 	+[](cRendererCallbackFunctions *f) { return f->GetLowLevelGfx()->GetCurrentFrameBuffer(); },
 	+[](cRendererCallbackFunctions *f, iFrameBuffer *b, bool p, const cColor *c) { f->SetFrameBuffer(b, p); f->GetLowLevelGfx()->SetClearColor(*c); },
@@ -832,76 +875,6 @@ void cSomaGuiScreenRenderer::Register()
 		return;
 	pViewport->AddRendererCallback(this);
 	mpViewport = pViewport;
-}
-
-void cSomaGuiScreenRenderer::Forget(cSomaLuxEntity *apEnt)
-{
-	auto it = mmapTargets.find(apEnt);
-	if (it == mmapTargets.end())
-		return;
-	cGraphics *pGraphics = gpSomaBase->mpEngine->GetGraphics();
-	pGraphics->DestroyFrameBuffer(it->second.mpBuffer);
-	pGraphics->DestroyTexture(it->second.mpTexture);
-	mmapTargets.erase(it);
-}
-
-// Like the original, the screen glass gets a material of its own whose diffuse is the gui render target
-static void SetScreenMaterial(cSubMeshEntity *apSub, iTexture *apTexture, const tString &asName)
-{
-	cMaterial *pMat = apSub->GetCustomMaterial();
-	if (pMat == NULL || pMat->GetName() != asName)
-	{
-		cMaterial *pOrig = apSub->GetMaterial();
-		if (pOrig == NULL)
-			return;
-		pMat = hplNew(cMaterial, (asName, cString::To16Char(asName), gpSomaBase->mpEngine->GetGraphics(), gpSomaBase->mpEngine->GetResources(), pOrig->GetType()));
-		pMat->SetAutoDestroyTextures(false);
-		pMat->SetDepthTest(pOrig->GetDepthTest());
-		pMat->SetBlendMode(pOrig->GetBlendMode());
-		pMat->SetAlphaMode(pOrig->GetAlphaMode());
-		pMat->SetPhysicsMaterial(pOrig->GetPhysicsMaterial());
-		for (int i = 0; i < eMaterialTexture_LastEnum; ++i)
-			pMat->SetTexture((eMaterialTexture)i, pOrig->GetTexture((eMaterialTexture)i));
-		cResourceVarsObject *pVars = pOrig->GetVarsObject();
-		pMat->LoadVariablesFromVarsObject(pVars);
-		hplDelete(pVars);
-		// cGuiSetEntity renders with UseFadeColor
-		if (pMat->GetType() && pMat->GetType()->GetCode() == eOhplMatKind_Translucent)
-			((cMaterialType_Translucent_Vars *)pMat->GetVars())->mbFadeColor = true;
-		pMat->IncUserCount();
-		// a .ent override stays alive: the copy shares its textures
-		apSub->SetCustomMaterial(pMat, false);
-	}
-	pMat->SetTexture(eMaterialTexture_Diffuse, apTexture);
-	pMat->Compile();
-}
-
-cSomaGuiScreenRenderer::cTarget &cSomaGuiScreenRenderer::GetTarget(cSomaLuxEntity *apEnt, const cVector2l &avSize)
-{
-	cTarget &t = mmapTargets[apEnt];
-	if (t.mpBuffer && t.mvSize == avSize)
-		return t;
-	cGraphics *pGraphics = gpSomaBase->mpEngine->GetGraphics();
-	if (t.mpBuffer)
-	{
-		pGraphics->DestroyFrameBuffer(t.mpBuffer);
-		pGraphics->DestroyTexture(t.mpTexture);
-	}
-	tString sName = "SomaScreen_" + apEnt->GetName();
-	t.mpTexture = pGraphics->CreateTexture(sName, eTextureType_2D, eTextureUsage_RenderTarget);
-	t.mpTexture->SetUseMipMaps(true);
-	t.mpTexture->SetsRGB(true);
-	t.mpTexture->CreateFromRawData(cVector3l(avSize.x, avSize.y, 0), ePixelFormat_RGBA, NULL);
-	t.mpTexture->SetWrapSTR(eTextureWrap_ClampToEdge);
-	t.mpTexture->SetFilter(eTextureFilter_Trilinear);
-	t.mpTexture->SetAnisotropyDegree(8);
-	t.mpBuffer = pGraphics->CreateFrameBuffer(sName);
-	t.mpBuffer->SetTexture2D(0, t.mpTexture);
-	t.mpBuffer->CompileAndValidate();
-	t.mvSize = avSize;
-	t.mlGuiCalls = -1;
-	SetScreenMaterial(apEnt->mpGuiSubMesh, t.mpTexture, sName);
-	return t;
 }
 
 void cSomaGuiScreenRenderer::OnPostSolidDraw(cRendererCallbackFunctions *apFunctions)
@@ -2338,7 +2311,6 @@ cSomaLuxEntity::~cSomaLuxEntity()
 	delete mpCameraNode;
 	for (cSocket &sock : mvSockets)
 		delete sock.mpNode;
-	cSomaGuiScreenRenderer::Get()->Forget(this);
 	SomaForgetCritter(this);
 	SomaDestroyAgent(this);
 	SomaFreePropBlock("cLuxCritter", mpCritterProps);

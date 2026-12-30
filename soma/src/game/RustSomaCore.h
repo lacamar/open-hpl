@@ -154,13 +154,16 @@ struct OhplSeTrack
 
 static_assert(sizeof(OhplSeTrack) == 120, "OhplSeTrack layout");
 
+enum { kOhplSeTexture_USE_MIPMAPS, kOhplSeTexture_SRGB, kOhplSeTexture_ALLOCATE_RGBA_CLAMPED, kOhplSeTexture_FILTER, kOhplSeTexture_ANISOTROPY };
+
 struct OhplSeGui
 {
 	void *imgui;
-	bool has_sub_mesh, sub_mesh_rendered;
+	void *sub_mesh;
+	bool sub_mesh_rendered;
 };
 
-static_assert(sizeof(OhplSeGui) == 16, "OhplSeGui layout");
+static_assert(sizeof(OhplSeGui) == 24, "OhplSeGui layout");
 
 static_assert(sizeof(hpl::cPhysicsContactData) == 44 && offsetof(hpl::cPhysicsContactData, mfMaxContactTangentSpeed) == 4 && offsetof(hpl::cPhysicsContactData, mvContactNormal) == 8 && offsetof(hpl::cPhysicsContactData, mvContactPosition) == 20, "driver.rs Contact layout");
 
@@ -201,7 +204,16 @@ struct OhplSeHost
 	const void *(*roster)(size_t map);
 	bool (*entities_collide)(void *, void *);
 	bool (*box_collides)(void *, const cVector3f *min, const cVector3f *max);
-	void *(*screen_target)(void *, int w, int h);
+	size_t (*screen_texture)(OhplSeText name);
+	void (*screen_texture_set)(size_t texture, int op, int x, int y);
+	size_t (*screen_buffer)(OhplSeText name, size_t texture);
+	void (*screen_destroy)(size_t texture, size_t buffer);
+	void *(*material)(void *sub_mesh, bool custom);
+	bool (*material_named)(void *, OhplSeText name);
+	void *(*material_new)(OhplSeText name, void *original);
+	hpl::OhplH7Mat *(*material_state)(void *);
+	void (*material_set)(void *sub_mesh, void *);
+	void (*free_vars)(void *);
 	hpl::OhplBv *(*screen_bounds)(void *);
 	hpl::iFrameBuffer *(*frame_buffer)(hpl::cRendererCallbackFunctions *);
 	void (*bind)(hpl::cRendererCallbackFunctions *, hpl::iFrameBuffer *, bool use_pos_and_size, const cColor *clear_color);

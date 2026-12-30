@@ -27,25 +27,11 @@ class cSomaGuiScreenRenderer : public iRendererCallback
 public:
 	static cSomaGuiScreenRenderer *Get();
 	void Register();
-	void Forget(cSomaLuxEntity *apEnt);
 	void OnPostSolidDraw(cRendererCallbackFunctions *apFunctions) override;
 	void OnPostTranslucentDraw(cRendererCallbackFunctions *) override {}
 
-	struct cTarget
-	{
-		iTexture *mpTexture = NULL;
-		iFrameBuffer *mpBuffer = NULL;
-		cVector2l mvSize = 0;
-		int mlGuiCalls = -1;
-		bool mbGuiActive = false;
-	};
-	static_assert(sizeof(cTarget) == 32, "gui_screen.rs Target layout");
-
-	cTarget &GetTarget(cSomaLuxEntity *apEnt, const cVector2l &avSize);
-
 private:
 	cViewport *mpViewport = NULL;
-	std::map<cSomaLuxEntity *, cTarget> mmapTargets;
 };
 
 class cSomaLuxEntity : public cSomaLuxScriptable, public cMeshEntityCallback
