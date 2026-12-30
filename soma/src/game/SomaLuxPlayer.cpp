@@ -228,7 +228,7 @@ int32_t cSomaLuxPlayer::HostCall(void *, uint32_t alOp, OhplS5Io *io)
 		}
 		}
 		return 0;
-	case kOhplS5d_LIQUID_SURFACE: io->f[0] = SomaPlayerLiquidSurface(); return 0;
+	case kOhplS5d_LIQUID_SURFACE: io->f[0] = gSomaSeHooks.liquid_surface((size_t)cSomaLuxMap::GetCurrent()); return 0;
 	case kOhplS5d_LIQUID_COUNT: return (int32_t)UsedLiquidAreas().size();
 	case kOhplS5d_LIQUID_ID:
 	{

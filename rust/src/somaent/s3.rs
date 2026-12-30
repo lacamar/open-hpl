@@ -148,7 +148,6 @@ impl Ids {
 
 pub const NONE: i8 = -1;
 
-#[repr(C)]
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct OhplS3LiquidBodyIn {
     pub collide: bool,
@@ -166,7 +165,6 @@ pub struct OhplS3LiquidBodyIn {
     pub ext_y: f32,
 }
 
-#[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OhplS3LiquidBodyPlan {
     pub skip: bool,
@@ -225,19 +223,4 @@ pub fn liquid_body_plan(i: &OhplS3LiquidBodyIn) -> OhplS3LiquidBodyPlan {
         p.reset_surface = i.surface_moved;
     }
     p
-}
-
-// ---- C ABI (mirrored in soma/src/game/RustSomaEntS3.h) ----
-
-/// # Safety
-/// Pointers valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s3_liquid_body_plan(
-    i: *const OhplS3LiquidBodyIn,
-    out: *mut OhplS3LiquidBodyPlan,
-) {
-    // SAFETY: caller contract.
-    if let (Some(i), Some(o)) = (unsafe { i.as_ref() }, unsafe { out.as_mut() }) {
-        *o = liquid_body_plan(i);
-    }
 }

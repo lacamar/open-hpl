@@ -2,7 +2,7 @@
 
 use super::actions;
 use super::effects;
-use super::geom::{self, Obb};
+use super::geom;
 use super::logic;
 use super::motion::{self, Move, Rotate};
 use super::props::{self, Op, Vars};
@@ -230,40 +230,6 @@ pub unsafe extern "C" fn ohpl_gs1_body_name_matches(
 /// # Safety
 /// Pointers are valid.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_obb_overlap(a: *const Obb, b: *const Obb) -> bool {
-    // SAFETY: caller contract.
-    geom::obb_overlap(&unsafe { rd(a) }, &unsafe { rd(b) })
-}
-
-/// # Safety
-/// Pointers are valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_ray_hits_obb(
-    b: *const Obb,
-    start: *const Vector3f,
-    dir: *const Vector3f,
-    max_dist: f32,
-    t: *mut f32,
-) -> bool {
-    // SAFETY: caller contract.
-    match geom::ray_hits_obb(
-        &unsafe { rd(b) },
-        unsafe { rd(start) },
-        unsafe { rd(dir) },
-        max_dist,
-    ) {
-        Some(v) => {
-            // SAFETY: caller contract.
-            unsafe { wr(t, v) };
-            true
-        }
-        None => false,
-    }
-}
-
-/// # Safety
-/// Pointers are valid.
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_gs1_relative_matrix(
     base: *const Matrixf,
     m: *const Matrixf,
@@ -306,34 +272,6 @@ pub unsafe extern "C" fn ohpl_gs1_attachment_step(
         }
         None => false,
     }
-}
-
-/// # Safety
-/// Pointers are valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_liquid_extent(b: *const Obb, out: *mut Vector3f) {
-    // SAFETY: caller contract.
-    unsafe { wr(out, geom::liquid_extent(&rd(b))) }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_gs1_liquid_wave_height(
-    surface_y: f32,
-    amp: f32,
-    freq: f32,
-    time: f32,
-    cx: f32,
-    cz: f32,
-) -> f32 {
-    geom::liquid_wave_height(surface_y, amp, freq, time, cx, cz)
-}
-
-/// # Safety
-/// `b` is valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_liquid_surface(b: *const Obb) -> f32 {
-    // SAFETY: caller contract.
-    geom::liquid_surface(&unsafe { rd(b) })
 }
 
 #[repr(C)]

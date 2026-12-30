@@ -106,7 +106,7 @@ void cSomaLuxEntity::SetActive(bool abX)
 	if (mpCore->meType == eSomaLuxEntityType_LiquidArea)
 	{
 		mpCore->m_mtxLiquidPlaced = cMatrixf::Zero;
-		PlaceLiquidGraphics();
+		gSomaSeHooks.place_liquid(this);
 	}
 	for (iPhysicsBody *pBody : mvBodies)
 		pBody->SetActive(abX);
@@ -500,6 +500,33 @@ static void *CastEntity3D(iEntity3D *e, const tString &asType);
 
 OhplSeHooks gSomaSeHooks = {};
 
+static void AddGridSubMesh(void *apMesh, OhplSeText aName, OhplSeText aMaterial, float afNormalY, const OhplSeGridVert *apVerts, size_t alVerts, const int *apIndices, size_t alIndices)
+{
+	cResources *pRes = gpSomaBase->mpEngine->GetResources();
+	iVertexBuffer *pVtx = gpSomaBase->mpEngine->GetGraphics()->GetLowLevel()->CreateVertexBuffer(
+		eVertexBufferType_Hardware, eVertexBufferDrawType_Tri, eVertexBufferUsageType_Static, (int)alVerts, (int)alIndices);
+	pVtx->CreateElementArray(eVertexBufferElement_Position, eVertexBufferElementFormat_Float, 4);
+	pVtx->CreateElementArray(eVertexBufferElement_Normal, eVertexBufferElementFormat_Float, 3);
+	pVtx->CreateElementArray(eVertexBufferElement_Color0, eVertexBufferElementFormat_Float, 4);
+	pVtx->CreateElementArray(eVertexBufferElement_Texture0, eVertexBufferElementFormat_Float, 3);
+	for (size_t i = 0; i < alVerts; ++i)
+	{
+		pVtx->AddVertexVec3f(eVertexBufferElement_Position, cVector3f(apVerts[i].x, 0, apVerts[i].z));
+		pVtx->AddVertexVec3f(eVertexBufferElement_Normal, cVector3f(0, afNormalY, 0));
+		pVtx->AddVertexColor(eVertexBufferElement_Color0, cColor(1, 1));
+		pVtx->AddVertexVec3f(eVertexBufferElement_Texture0, cVector3f(apVerts[i].u, apVerts[i].v, 0));
+	}
+	for (size_t i = 0; i < alIndices; ++i)
+		pVtx->AddIndex(apIndices[i]);
+	pVtx->Compile(eVertexCompileFlag_CreateTangents);
+	tString sMat = cString::GetFileName(aMaterial.Str());
+	cSubMesh *pSub = ((cMesh *)apMesh)->CreateSubMesh(aName.Str());
+	pSub->SetMaterial(pRes->GetMaterialManager()->CreateMaterial(sMat));
+	pSub->SetVertexBuffer(pVtx);
+	pSub->SetMaterialName(sMat);
+	pSub->Compile();
+}
+
 static const OhplSeHost gSeHost = {
 	+[](void *c, cMatrixf *m) { *m = ((cSomaLuxEntity *)c)->GetMatrix(); },
 	+[](void *c, const cMatrixf *m) { ((cSomaLuxEntity *)c)->SetMatrix(*m, true); },
@@ -695,6 +722,97 @@ static const OhplSeHost gSeHost = {
 	+[](size_t b) {
 		iCharacterBody *pChar = ((iPhysicsBody *)b)->GetCharacterBody();
 		return pChar ? pChar->GetUserData() : NULL;
+	},
+	+[](OhplSeText n) {
+		cResources *pRes = gpSomaBase->mpEngine->GetResources();
+		return (void *)hplNew(cMesh, (n.Str(), _W(""), pRes->GetMaterialManager(), pRes->GetAnimationManager()));
+	},
+	AddGridSubMesh,
+	+[](void *w, OhplSeText n, void *m) {
+		cMeshEntity *pEnt = ((cWorld *)w)->CreateMeshEntity(n.Str(), (cMesh *)m, false);
+		if (pEnt->GetSubMeshEntityNum() > 1)
+			pEnt->GetSubMeshEntity(1)->SetRenderFlagBit(eRenderableFlag_VisibleInReflection, false);
+		return (void *)pEnt;
+	},
+	+[](void *w, OhplSeText n, const OhplSeFog *f) {
+		cFogArea *pFog = ((cWorld *)w)->CreateFogArea(n.Str(), false);
+		pFog->SetSize(f->size);
+		pFog->SetColor(f->color);
+		pFog->SetStart(f->start);
+		pFog->SetEnd(f->end);
+		pFog->SetFalloffExp(f->falloff);
+		pFog->SetBrightness(f->brightness);
+		pFog->SetUnderwater(f->underwater);
+		pFog->SetSkybox(f->skybox);
+		pFog->SetRenderFlagBit(eRenderableFlag_VisibleInReflection, false);
+		return (void *)pFog;
+	},
+	+[](void *mesh, void *fog, const cMatrixf *rot, const cMatrixf *m, const cVector3f *pos, bool mesh_visible, bool fog_visible) {
+		if (cMeshEntity *p = (cMeshEntity *)mesh)
+		{
+			p->SetMatrix(*rot);
+			p->SetPosition(*pos);
+			p->SetVisible(mesh_visible);
+		}
+		if (cFogArea *p = (cFogArea *)fog)
+		{
+			p->SetMatrix(*m);
+			p->SetVisible(fog_visible);
+		}
+	},
+	+[](size_t m, OhplSeText n, float speed, void (*push)(void *, OhplSeText, OhplSeText), void *u) {
+		iPhysicsMaterial *pMat = ((cSomaLuxMap *)m)->GetWorld()->GetPhysicsWorld()->GetMaterialFromName(n.Str());
+		cSurfaceData *pSurface = pMat ? pMat->GetSurfaceData() : NULL;
+		if (cSurfaceImpactData *pImpact = pSurface ? pSurface->GetImpactDataFromSpeed(speed) : NULL)
+			push(u, {(const unsigned char *)pImpact->GetPSName().data(), pImpact->GetPSName().size()},
+				 {(const unsigned char *)pImpact->GetSoundName().data(), pImpact->GetSoundName().size()});
+	},
+	+[](float dt, cVector3f *vel) {
+		iCharacterBody *pBody = cSomaLuxPlayer::Get() ? cSomaLuxPlayer::Get()->GetCharacterBody() : NULL;
+		if (pBody == NULL)
+			return (size_t)0;
+		*vel = pBody->GetVelocity(dt);
+		return (size_t)pBody->GetCurrentBody();
+	},
+	+[](size_t m, const cVector3f *min, const cVector3f *max, void (*push)(void *, size_t), void *u) {
+		iPhysicsWorld *pWorld = ((cSomaLuxMap *)m)->GetWorld()->GetPhysicsWorld();
+		if (pWorld == NULL)
+			return false;
+		cBoundingVolume bv;
+		bv.SetLocalMinMax(*min, *max);
+		std::vector<iPhysicsBody *> vBodies;
+		pWorld->GetBodiesInBV(&bv, &vBodies);
+		for (iPhysicsBody *pBody : vBodies)
+			push(u, (size_t)pBody);
+		return true;
+	},
+	+[](bool enter) {
+		if (enter)
+		{
+			gbSomaUnderwaterEffects = true;
+			++glSomaUnderwaterUsers;
+		}
+		else if (--glSomaUnderwaterUsers <= 0)
+			gbSomaUnderwaterEffects = false;
+	},
+	+[](cVector3f *pos, cVector3f *forward) {
+		cCamera *pCam = cSomaLuxPlayer::Get() ? cSomaLuxPlayer::Get()->GetCamera() : NULL;
+		if (pCam == NULL)
+			return false;
+		*pos = pCam->GetPosition();
+		*forward = pCam->GetForward();
+		return true;
+	},
+	+[]() { return cSomaLuxPlayer::Get()->IsDead(); },
+	+[](const cVector3f *min, const cVector3f *max) {
+		cBoundingVolume bv;
+		bv.SetLocalMinMax(*min, *max);
+		return cSomaLuxPlayer::Get()->GetCamera()->GetFrustum()->CollideBoundingVolume(&bv) != eCollision_Outside;
+	},
+	+[](const cVector3f *from, const cVector3f *to, void *ignore) { return SomaLineOfSight(*from, *to, (cSomaLuxEntity *)ignore); },
+	+[](void *e) {
+		iCharacterBody *pChar = SomaAgentGetBody((cSomaLuxEntity *)e);
+		return pChar ? (size_t)pChar->GetCurrentBody() : (size_t)0;
 	},
 };
 
@@ -1026,406 +1144,6 @@ static void EntityBoxes(cSomaLuxEntity *apEnt, std::vector<cSomaOBB> &avOut, boo
 	gSomaSeHooks.entity_boxes(apEnt, abShapes, PushBox, &avOut);
 }
 
-// cMeshCreator::CreateGridPlane: upper submesh faces +y, lower (reversed winding) faces -y
-static cMesh *CreateGridPlane(const tString &asName, const tString &asUpper, const tString &asLower, const cVector2f &avSize, float afGrid, float afTile)
-{
-	cResources *pRes = gpSomaBase->mpEngine->GetResources();
-	int nx = afGrid > 0 ? (int)(avSize.x / afGrid + 0.99f) : 1, nz = afGrid > 0 ? (int)(avSize.y / afGrid + 0.99f) : 1;
-	cVector2f vStep = afGrid > 0 ? cVector2f(afGrid) : avSize;
-	cMesh *pMesh = hplNew(cMesh, (asName, _W(""), pRes->GetMaterialManager(), pRes->GetAnimationManager()));
-	for (int m = 0; m < (asLower != "" ? 2 : 1); ++m)
-	{
-		iVertexBuffer *pVtx = gpSomaBase->mpEngine->GetGraphics()->GetLowLevel()->CreateVertexBuffer(
-			eVertexBufferType_Hardware, eVertexBufferDrawType_Tri, eVertexBufferUsageType_Static, (nx + 1) * (nz + 1), nx * nz * 6);
-		pVtx->CreateElementArray(eVertexBufferElement_Position, eVertexBufferElementFormat_Float, 4);
-		pVtx->CreateElementArray(eVertexBufferElement_Normal, eVertexBufferElementFormat_Float, 3);
-		pVtx->CreateElementArray(eVertexBufferElement_Color0, eVertexBufferElementFormat_Float, 4);
-		pVtx->CreateElementArray(eVertexBufferElement_Texture0, eVertexBufferElementFormat_Float, 3);
-		for (int z = 0; z <= nz; ++z)
-			for (int x = 0; x <= nx; ++x)
-			{
-				cVector2f v(std::min(x * vStep.x, avSize.x), std::min(z * vStep.y, avSize.y));
-				pVtx->AddVertexVec3f(eVertexBufferElement_Position, cVector3f(v.x - avSize.x * 0.5f, 0, v.y - avSize.y * 0.5f));
-				pVtx->AddVertexVec3f(eVertexBufferElement_Normal, cVector3f(0, m == 0 ? 1.0f : -1.0f, 0));
-				pVtx->AddVertexColor(eVertexBufferElement_Color0, cColor(1, 1));
-				pVtx->AddVertexVec3f(eVertexBufferElement_Texture0, cVector3f(v.x / afTile, v.y / afTile, 0));
-			}
-		for (int z = 0; z < nz; ++z)
-			for (int x = 0; x < nx; ++x)
-			{
-				int a = z * (nx + 1) + x, b = a + nx + 1;
-				int vTri[6] = {a, a + 1, b, b, a + 1, b + 1};
-				for (int i = 0; i < 6; ++i)
-					pVtx->AddIndex(vTri[m == 0 ? i : i - 2 * (i % 3) + 2]);
-			}
-		pVtx->Compile(eVertexCompileFlag_CreateTangents);
-		tString sMat = cString::GetFileName(m == 0 ? asUpper : asLower);
-		cSubMesh *pSub = pMesh->CreateSubMesh(m == 0 ? "Upper" : "Lower");
-		pSub->SetMaterial(pRes->GetMaterialManager()->CreateMaterial(sMat));
-		pSub->SetVertexBuffer(pVtx);
-		pSub->SetMaterialName(sMat);
-		pSub->Compile();
-	}
-	return pMesh;
-}
-
-// cLuxLiquidArea::GenerateGraphics
-void cSomaLuxEntity::CreateLiquidGraphics(cWorld *apWorld)
-{
-	cResourceVarsObject &v = mInstanceVars;
-	// ponytail: always dynamic, the static container is already compiled when areas are set up
-	bool bStatic = false;
-	tString sUpper = v.GetVarString("UpperMaterial", ""), sLower = v.GetVarString("LowerMaterial", "");
-	if (sUpper != "" && sLower != "")
-	{
-		cMesh *pMesh = CreateGridPlane(GetName() + "_surface", sUpper, sLower, cVector2f(mpCore->mvSize.x, mpCore->mvSize.z), v.GetVarFloat("GridSize", 0), v.GetVarFloat("TextureTileSize", 1));
-		mpLiquidMesh = apWorld->CreateMeshEntity(GetName(), pMesh, bStatic);
-		if (mpLiquidMesh->GetSubMeshEntityNum() > 1)
-			mpLiquidMesh->GetSubMeshEntity(1)->SetRenderFlagBit(eRenderableFlag_VisibleInReflection, false);
-	}
-	mpLiquidFog = apWorld->CreateFogArea(GetName() + "_FogArea", bStatic);
-	mpLiquidFog->SetSize(mpCore->mvSize);
-	mpLiquidFog->SetColor(v.GetVarColor("FogColor", cColor(1, 1)));
-	mpLiquidFog->SetStart(v.GetVarFloat("FogStart", 0));
-	mpLiquidFog->SetEnd(v.GetVarFloat("FogEnd", 2));
-	mpLiquidFog->SetFalloffExp(v.GetVarFloat("FogFalloffExp", 1));
-	mpLiquidFog->SetBrightness(v.GetVarFloat("FogBrightness", 1));
-	mpLiquidFog->SetUnderwater(v.GetVarBool("FogUnderwater", false));
-	mpLiquidFog->SetSkybox(v.GetVarBool("FogSkybox", false));
-	mpLiquidFog->SetRenderFlagBit(eRenderableFlag_VisibleInReflection, false);
-	mpCore->m_mtxLiquidPlaced = cMatrixf::Zero;
-	PlaceLiquidGraphics();
-}
-
-void cSomaLuxEntity::PlaceLiquidGraphics()
-{
-	cMatrixf m = GetMatrix();
-	if (m == mpCore->m_mtxLiquidPlaced)
-		return;
-	mpCore->m_mtxLiquidPlaced = m;
-	if (mpLiquidMesh)
-	{
-		mpLiquidMesh->SetMatrix(m.GetRotation());
-		mpLiquidMesh->SetPosition(m.GetTranslation() + cVector3f(0, mpCore->mvSize.y * 0.5f, 0));
-		mpLiquidMesh->SetVisible(mpCore->mbActive);
-	}
-	if (mpLiquidFog)
-	{
-		mpLiquidFog->SetMatrix(m);
-		mpLiquidFog->SetVisible(mpCore->mbActive && mInstanceVars.GetVarBool("UseFog", false));
-	}
-}
-
-
-static bool OBBOverlap(const cSomaOBB &a, const cSomaOBB &b);
-
-// cLuxPlayer::GetLiquidHeight over the used liquid areas
-float SomaPlayerLiquidSurface()
-{
-	float fSurface = -100000.0f;
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	if (pMap == NULL)
-		return fSurface;
-	for (cSomaLuxEntity *pEnt : pMap->GetEntities())
-	{
-		if (pEnt->mpCore->meType != eSomaLuxEntityType_LiquidArea || pEnt->mpCore->mbPlayerInLiquid == false)
-			continue;
-		std::vector<cSomaOBB> v;
-		EntityBoxes(pEnt, v);
-		fSurface = std::max(fSurface, ohpl_gs1_liquid_surface(&v[0]));
-	}
-	return fSurface;
-}
-
-// cLuxLiquidArea::SplashEffect
-static void LiquidSplash(cSomaLuxEntity *apArea, iPhysicsBody *apBody, const cVector3f &avVel, float afSurfaceY)
-{
-	cSomaLuxMap *pMap = apArea->mpMap ? apArea->mpMap : cSomaLuxMap::GetCurrent();
-	iPhysicsMaterial *pMat = pMap->GetWorld()->GetPhysicsWorld()->GetMaterialFromName(apArea->mInstanceVars.GetVarString("PhysicsMaterial", "Default"));
-	cSurfaceData *pSurface = pMat ? pMat->GetSurfaceData() : NULL;
-	float fSpeed = avVel.Length();
-	cSurfaceImpactData *pImpact = pSurface ? pSurface->GetImpactDataFromSpeed(fSpeed) : NULL;
-	if (pImpact == NULL)
-		return;
-	cVector3f vPos = cMath::MatrixMul(apBody->GetLocalMatrix(), apBody->GetMassCentre());
-	vPos.y = afSurfaceY + 0.01f;
-	if (pImpact->GetPSName() != "")
-		if (cParticleSystem *pPS = pMap->GetWorld()->CreateParticleSystem("Splash", pImpact->GetPSName(), 1))
-			pPS->SetPosition(vPos);
-	if (pImpact->GetSoundName() != "")
-		if (cSoundEntity *pSound = pMap->GetWorld()->CreateSoundEntity("Splash", pImpact->GetSoundName(), true))
-			pSound->SetPosition(vPos);
-}
-
-static void LiquidPlayer(cSomaLuxEntity *apArea, const cSomaOBB &aBox, float afSurfaceY, float afTimeStep)
-{
-	iCharacterBody *pBody = cSomaLuxPlayer::Get() ? cSomaLuxPlayer::Get()->GetCharacterBody() : NULL;
-	if (pBody == NULL)
-		return;
-	cSomaOBB player = gSomaSeHooks.aabb_to_obb(pBody->GetPosition() - pBody->GetSize() * 0.5f, pBody->GetPosition() + pBody->GetSize() * 0.5f);
-	bool bInside = OBBOverlap(aBox, player);
-	if (bInside && apArea->mpCore->mbPlayerInLiquid == false)
-		LiquidSplash(apArea, pBody->GetCurrentBody(), pBody->GetVelocity(afTimeStep), afSurfaceY);
-	apArea->mpCore->mbPlayerInLiquid = bInside;
-}
-
-static void LiquidBodyPlanned(cSomaLuxEntity *apArea, iPhysicsBody *pBody, const cSomaOBB &aBox, const cVector3f &vExt, const cPlanef &surface, float afSurfaceY,
-							  bool abSurfaceMoved, float afTime, cCamera *apCam, cSomaLuxMap *pMap)
-{
-	cResourceVarsObject &vars = apArea->mInstanceVars;
-	OhplS3LiquidBodyIn in = {};
-	in.collide = pBody->GetCollide(), in.active = pBody->IsActive(), in.has_mass = pBody->GetMass() != 0, in.is_character = pBody->IsCharacter();
-	OhplS3LiquidBodyPlan p;
-	ohpl_s3_liquid_body_plan(&in, &p);
-	if (p.skip)
-		return;
-	std::vector<cSomaOBB> vShape;
-	gSomaSeHooks.shape_boxes(pBody->GetShape(), pBody->GetLocalMatrix(), PushBox, &vShape);
-	for (const cSomaOBB &b : vShape)
-		in.inside = in.inside || OBBOverlap(aBox, b);
-	in.no_gravity_underwater = pBody->GetNoGravityWhenUnderwater();
-	if (in.no_gravity_underwater)
-	{
-		cSomaLuxEntity *pOwner = NULL;
-		for (cSomaLuxEntity *e : pMap->GetEntities())
-			if (std::find(e->mvBodies.begin(), e->mvBodies.end(), pBody) != e->mvBodies.end())
-				pOwner = e;
-		in.owner_interacted = pOwner && pOwner->mpCore->mbInteractedWith;
-		in.body_max_y = pBody->GetBoundingVolume()->GetMax().y, in.center_y = aBox.center.y, in.ext_y = vExt.y;
-	}
-	in.buoyancy_active = pBody->GetBuoyancyActive();
-	in.waves_near = vars.GetVarBool("HasWaves", false) && apCam &&
-					cMath::Vector3DistSqr(pBody->GetLocalPosition(), apCam->GetPosition()) < vars.GetVarFloat("MaxWaveDistance", 25) * vars.GetVarFloat("MaxWaveDistance", 25);
-	in.surface_moved = abSurfaceMoved;
-	ohpl_s3_liquid_body_plan(&in, &p);
-	if (p.exit_callback)
-		apArea->Call("void OnBodyExitLiquid(iPhysicsBody@)", [&](asIScriptContext *c) { c->SetArgAddress(0, pBody); });
-	if (p.buoyancy_off)
-		pBody->SetBuoyancyActive(false);
-	if (p.buoyancy_off && p.underwater >= 0)
-		pBody->SetIsUnderwater(p.underwater);
-	if (p.gravity >= 0)
-		pBody->SetGravity(p.gravity);
-	if (p.buoyancy_off == false && p.underwater >= 0)
-		pBody->SetIsUnderwater(p.underwater);
-	if (p.max_speed > 0)
-	{
-		pBody->SetMaxLinearSpeed(p.max_speed);
-		pBody->SetMaxAngularSpeed(p.max_speed);
-	}
-	if (p.init_buoyancy)
-	{
-		pBody->SetBuoyancySurface(surface);
-		pBody->SetBuoyancyDensity(vars.GetVarFloat("Density", 0));
-		pBody->SetBuoyancyLinearViscosity(vars.GetVarFloat("LinearViscosity", 0));
-		pBody->SetBuoyancyAngularViscosity(vars.GetVarFloat("AngularViscosity", 0));
-		LiquidSplash(apArea, pBody, pBody->GetLinearVelocity(), afSurfaceY);
-		pBody->SetBuoyancyActive(true);
-		pBody->Enable();
-		apArea->Call("void OnBodyEnterLiquid(iPhysicsBody@)", [&](asIScriptContext *c) { c->SetArgAddress(0, pBody); });
-	}
-	if (p.wave_surface)
-	{
-		cVector3f c = cMath::MatrixMul(pBody->GetLocalMatrix(), pBody->GetMassCentre());
-		float fH = ohpl_gs1_liquid_wave_height(afSurfaceY, vars.GetVarFloat("WaveAmp", 0), vars.GetVarFloat("WaveFreq", 0), afTime, c.x, c.z);
-		cPlanef wave;
-		wave.FromNormalPoint(cVector3f(0, 1, 0), cVector3f(0, fH, 0));
-		pBody->SetBuoyancySurface(wave);
-		pBody->Enable();
-	}
-	else if (p.reset_surface)
-	{
-		pBody->SetBuoyancySurface(surface);
-		pBody->Enable();
-	}
-}
-
-// cLuxLiquidArea::CheckCollisionCallback + DoBuoyancyOnBody
-static void LiquidBuoyancy(cSomaLuxEntity *apArea, const cSomaOBB &aBox, float afSurfaceY, bool abSurfaceMoved, float afTime, cCamera *apCam)
-{
-	cSomaLuxMap *pMap = apArea->mpMap ? apArea->mpMap : cSomaLuxMap::GetCurrent();
-	iPhysicsWorld *pWorld = pMap ? pMap->GetWorld()->GetPhysicsWorld() : NULL;
-	if (pWorld == NULL)
-		return;
-	cVector3f vExt;
-	ohpl_gs1_liquid_extent(&aBox, &vExt);
-	cBoundingVolume bv;
-	bv.SetLocalMinMax(aBox.center - vExt, aBox.center + vExt);
-	std::vector<iPhysicsBody *> vBodies;
-	pWorld->GetBodiesInBV(&bv, &vBodies);
-
-	cPlanef surface;
-	surface.FromNormalPoint(cVector3f(0, 1, 0), cVector3f(0, afSurfaceY, 0));
-	for (iPhysicsBody *pBody : vBodies)
-		LiquidBodyPlanned(apArea, pBody, aBox, vExt, surface, afSurfaceY, abSurfaceMoved, afTime, apCam, pMap);
-}
-
-void cSomaLuxEntity::UpdateLiquid(float afTimeStep)
-{
-	PlaceLiquidGraphics();
-	cCamera *pCam = cSomaLuxPlayer::Get() ? cSomaLuxPlayer::Get()->GetCamera() : NULL;
-	std::vector<cSomaOBB> v;
-	EntityBoxes(this, v);
-	if (afTimeStep >= gpSomaBase->mpEngine->GetStepSize() * 0.8f)
-	{
-		float fSurfaceY = ohpl_gs1_liquid_surface(&v[0]);
-		mpCore->mfLiquidTime += afTimeStep;
-		LiquidBuoyancy(this, v[0], fSurfaceY, fSurfaceY != mpCore->mfLiquidSurfaceY, mpCore->mfLiquidTime, pCam);
-		LiquidPlayer(this, v[0], fSurfaceY, afTimeStep);
-		mpCore->mfLiquidSurfaceY = fSurfaceY;
-	}
-	// ponytail: camera point, not cLuxPlayer::GetCameraCollideShape vs the area shape
-	bool bInside = pCam && gSomaSeHooks.point_in_obb(v[0], pCam->GetPosition());
-	if (bInside == mpCore->mbCameraInLiquid)
-		return;
-	mpCore->mbCameraInLiquid = bInside;
-	if (bInside)
-	{
-		gbSomaUnderwaterEffects = true;
-		++glSomaUnderwaterUsers;
-	}
-	else if (--glSomaUnderwaterUsers <= 0)
-		gbSomaUnderwaterEffects = false;
-	tString sCallback = mInstanceVars.GetVarString("CameraCollideCallback", "");
-	cSomaLuxMap *pMap = mpMap ? mpMap : cSomaLuxMap::GetCurrent();
-	int lState = bInside ? 1 : -1;
-	if (sCallback != "" && pMap && pMap->GetScript())
-		cSomaScriptRuntime::Get()->Call(pMap->GetScript(), "void " + sCallback + "(int)", [&](asIScriptContext *c) { c->SetArgDWord(0, (asDWORD)lState); });
-	Call(bInside ? "void OnCameraEnter()" : "void OnCameraExit()");
-}
-
-static bool OBBOverlap(const cSomaOBB &a, const cSomaOBB &b)
-{
-	return ohpl_gs1_obb_overlap(&a, &b);
-}
-
-bool SomaEntityIsOnScreen(cSomaLuxEntity *apEnt, bool abRayCast)
-{
-	cCamera *pCam = cSomaLuxPlayer::Get() ? cSomaLuxPlayer::Get()->GetCamera() : NULL;
-	// the original ignores the active flag: an inactive mesh still counts
-	if (pCam == NULL || apEnt == NULL)
-		return false;
-	cFrustum *pFrustum = pCam->GetFrustum();
-	std::vector<cSomaOBB> vBoxes;
-	EntityBoxes(apEnt, vBoxes);
-	if (vBoxes.empty())
-		vBoxes.push_back(gSomaSeHooks.aabb_to_obb(apEnt->GetPosition(), apEnt->GetPosition()));
-	for (const cSomaOBB &box : vBoxes)
-	{
-		cVector3f vHalf;
-		for (int k = 0; k < 3; ++k)
-			vHalf.v[k] = std::fabs(box.axis[0].v[k]) * box.half.x + std::fabs(box.axis[1].v[k]) * box.half.y + std::fabs(box.axis[2].v[k]) * box.half.z;
-		cBoundingVolume bv;
-		bv.SetLocalMinMax(box.center - vHalf - cVector3f(0.001f), box.center + vHalf + cVector3f(0.001f));
-		if (pFrustum->CollideBoundingVolume(&bv) == eCollision_Outside)
-			continue;
-		// from just in front of the entity origin back to the camera, like iLuxEntity::CheckIsOnScreen
-		return abRayCast == false || SomaLineOfSight(apEnt->GetPosition() - pCam->GetForward() * 0.05f, pCam->GetPosition(), apEnt);
-	}
-	return false;
-}
-
-// iLuxAIBase::CheckLineOfSight: two clear rays out of 12 offsets across the entity's box
-bool SomaEntityInPlayerLOS(cSomaLuxEntity *apEnt, bool abCheckFOV)
-{
-	cSomaLuxPlayer *pPlayer = cSomaLuxPlayer::Get();
-	if (pPlayer == NULL || apEnt == NULL || apEnt->mpCore->mbActive == false || pPlayer->IsDead())
-		return false;
-	if (abCheckFOV && SomaEntityIsOnScreen(apEnt, false) == false)
-		return false;
-	cBoundingVolume *pBV = apEnt->mpMesh ? apEnt->mpMesh->GetBoundingVolume() : NULL;
-	cVector3f vFrom = pPlayer->GetCamera()->GetPosition();
-	cVector3f vTo = pBV ? pBV->GetWorldCenter() : apEnt->GetPosition(), vSize = pBV ? pBV->GetSize() : cVector3f(0.5f);
-	cVector3f vRight = cMath::Vector3Cross(cMath::Vector3Normalize(vTo - vFrom), cVector3f(0, 1, 0));
-	// ponytail: fixed offsets, the official table is filled at runtime
-	static const float vOff[12][2] = {{0, 0}, {-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-0.7f, -0.7f}, {0.7f, -0.7f}, {-0.7f, 0.7f}, {0.7f, 0.7f}, {-0.4f, 0.3f}, {0.4f, -0.3f}, {0, 0.5f}};
-	int lClear = 0;
-	for (const float *o : vOff)
-		if (SomaLineOfSight(vFrom + (vRight * o[0] + cVector3f(0, o[1], 0)) * 0.05f, vTo + vRight * (o[0] * vSize.x * 0.4f) + cVector3f(0, o[1] * vSize.y * 0.4f, 0), apEnt) &&
-			++lClear == 2)
-			return true;
-	return false;
-}
-
-static bool BodyInArea(cSomaLuxEntity *apArea, iPhysicsBody *apBody, bool abCenter)
-{
-	std::vector<cSomaOBB> vBoxes;
-	EntityBoxes(apArea, vBoxes);
-	if (vBoxes.empty())
-		return false;
-	const cSomaOBB &box = vBoxes[0];
-	if (abCenter == false)
-		return OBBOverlap(box, gSomaSeHooks.aabb_to_obb(apBody->GetBoundingVolume()->GetMin(), apBody->GetBoundingVolume()->GetMax()));
-	cVector3f vDelta = cMath::MatrixMul(apBody->GetLocalMatrix(), apBody->GetMassCentre()) - box.center;
-	for (int i = 0; i < 3; ++i)
-		if (std::fabs(cMath::Vector3Dot(vDelta, box.axis[i])) > box.half.v[i])
-			return false;
-	return true;
-}
-
-void cSomaLuxEntity::UpdateCheckCollision(float afTimeStep)
-{
-	if (mpCore->mbCheckCollision == false || mpCore->mbActive == false || mpMap == NULL)
-		return;
-	mpCore->mfTimeSinceCheck += afTimeStep;
-	float fSince = mpCore->mfTimeSinceCheck;
-	if (CallBool("bool OnStartCheckCollision(float, float)", [&](asIScriptContext *c) {
-			c->SetArgFloat(0, afTimeStep);
-			c->SetArgFloat(1, fSince);
-		}, false) == false)
-		return;
-	mpCore->mfTimeSinceCheck = 0;
-	bool bContinue = true;
-	for (cSomaLuxEntity *pEnt : mpMap->GetEntities().Vec())
-	{
-		if (bContinue == false)
-			break;
-		if (pEnt == this || pEnt->mpCore->mbActive == false || pEnt->mpCore->meType == eSomaLuxEntityType_Area || pEnt->mpCore->meType == eSomaLuxEntityType_LiquidArea)
-			continue;
-		std::vector<iPhysicsBody *> vBodies(pEnt->mvBodies);
-		iCharacterBody *pChar = mpCore->mbCheckCharacters || mpCore->mbCheckStatic ? SomaAgentGetBody(pEnt) : NULL;
-		if (pChar && pChar->GetCurrentBody())
-			vBodies.push_back(pChar->GetCurrentBody());
-		for (iPhysicsBody *pBody : vBodies)
-		{
-			bool bDynamic = pBody->GetMass() > 0 && pBody->IsCharacter() == false;
-			if (pBody->IsActive() == false || (bDynamic ? mpCore->mbCheckDynamic : mpCore->mbCheckStatic || pBody->IsCharacter()) == false ||
-				(pBody->IsCharacter() && mpCore->mbCheckCharacters == false) || BodyInArea(this, pBody, mpCore->mbCheckCenterInArea) == false)
-				continue;
-			if (CallBool("bool OnCheckCollision(iPhysicsBody@, iLuxEntity@)", [&](asIScriptContext *c) {
-					c->SetArgAddress(0, pBody);
-					c->SetArgAddress(1, pEnt);
-				}, true) == false)
-			{
-				bContinue = false;
-				break;
-			}
-		}
-	}
-	CallWithFloat("void OnEndCheckCollision(float)", afTimeStep);
-}
-
-static bool RayHitsOBB(const cSomaOBB &b, const cVector3f &avStart, const cVector3f &avDir, float afMaxDist, float &afT)
-{
-	return ohpl_gs1_ray_hits_obb(&b, &avStart, &avDir, afMaxDist, &afT);
-}
-
-bool SomaRayHitsEntity(cSomaLuxEntity *apEnt, const cVector3f &avStart, const cVector3f &avDir, float afMaxDist, float &afDistOut)
-{
-	std::vector<cSomaOBB> vBoxes;
-	EntityBoxes(apEnt, vBoxes);
-	bool bHit = false;
-	afDistOut = afMaxDist;
-	float t;
-	for (const cSomaOBB &b : vBoxes)
-		if (RayHitsOBB(b, avStart, avDir, afMaxDist, t) && t < afDistOut)
-		{
-			afDistOut = t;
-			bHit = true;
-		}
-	return bHit;
-}
-
 class cSomaLosRay : public iPhysicsRayCallback
 {
 public:
@@ -1531,7 +1249,7 @@ bool SomaPlayerLooksAt(cSomaLuxEntity *apEnt, cCamera *apCam)
 		if (apCam->GetFrustum()->CollideBoundingVolume(&bv) == eCollision_Outside || fDist > fMax ||
 			(apEnt->mpCore->mfLookAtMaxDistance > 0 && fDist > apEnt->mpCore->mfLookAtMaxDistance))
 			continue;
-		if (apEnt->mpCore->mbLookAtCheckCenter && RayHitsOBB(b, vCam, apCam->GetForward(), fMax, t) == false)
+		if (apEnt->mpCore->mbLookAtCheckCenter && gSomaSeHooks.ray_hits_obb(b, vCam, apCam->GetForward(), fMax, &t) == false)
 			continue;
 		if (apEnt->mpCore->mbLookAtCheckRay == false || fR * fR + 0.05f > fDist * fDist)
 			return true;
@@ -1549,7 +1267,7 @@ bool SomaEntityCollidesAABB(cSomaLuxEntity *apEnt, const cVector3f &avMin, const
 	EntityBoxes(apEnt, vA);
 	cSomaOBB b = gSomaSeHooks.aabb_to_obb(avMin, avMax);
 	for (const cSomaOBB &a : vA)
-		if (OBBOverlap(a, b))
+		if (gSomaSeHooks.obb_overlap(a, b))
 			return true;
 	return false;
 }
@@ -1561,7 +1279,7 @@ bool SomaEntitiesCollide(cSomaLuxEntity *apA, cSomaLuxEntity *apB)
 	EntityBoxes(apB, vB);
 	for (const cSomaOBB &a : vA)
 		for (const cSomaOBB &b : vB)
-			if (OBBOverlap(a, b))
+			if (gSomaSeHooks.obb_overlap(a, b))
 				return true;
 	return false;
 }
@@ -2166,7 +1884,7 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 							std::vector<cSomaOBB> v;
 							EntityBoxes(p, v);
 							for (const cSomaOBB &a : v)
-								if (OBBOverlap(a, box))
+								if (gSomaSeHooks.obb_overlap(a, box))
 									return true;
 							return false;
 						});

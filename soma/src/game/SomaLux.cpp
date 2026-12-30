@@ -295,7 +295,7 @@ bool cSomaLuxMap::SetupEntityScript(cSomaLuxEntity *apEnt)
 	if (apEnt->mpCore->meType == eSomaLuxEntityType_Area)
 		gSomaSeHooks.create_area_body(apEnt, mpWorld->GetPhysicsWorld());
 	else if (apEnt->mpCore->meType == eSomaLuxEntityType_LiquidArea)
-		apEnt->CreateLiquidGraphics(mpWorld);
+		gSomaSeHooks.create_liquid(apEnt, mpWorld);
 	return true;
 }
 
@@ -504,8 +504,8 @@ static int32_t EntOp(cSomaLuxEntity *pEnt, OhplS5Io *io, const tString &asIn)
 	case kOhplS9Ent_CRITTER: SomaUpdateCritter(pEnt, fDt); return 0;
 	case kOhplS9Ent_COMPONENTS: SomaUpdateComponents(pEnt, fDt); return 0;
 	case kOhplS9Ent_AGENT: SomaUpdateAgent(pEnt, fDt); return 0;
-	case kOhplS9Ent_CHECK_COLLISION: pEnt->UpdateCheckCollision(fDt); return 0;
-	case kOhplS9Ent_LIQUID: pEnt->UpdateLiquid(fDt); return 0;
+	case kOhplS9Ent_CHECK_COLLISION: gSomaSeHooks.update_check_collision(pEnt, fDt); return 0;
+	case kOhplS9Ent_LIQUID: gSomaSeHooks.update_liquid(pEnt, fDt, gpSomaBase->mpEngine->GetStepSize()); return 0;
 	case kOhplS9Ent_ANIMATION: pEnt->UpdateAnimation(fDt); return 0;
 	case kOhplS9Ent_SOCKETS: pEnt->UpdateSocketNodes(); return 0;
 	case kOhplS9Ent_MOVE: pEnt->UpdateMove(fDt); return 0;

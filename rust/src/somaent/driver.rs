@@ -1,6 +1,7 @@
 use super::effects::{self, LIQUID_MOVED, LIQUID_SNAP};
 use super::ent_core::Core;
 use super::interaction::{Hooks, PushConnection, PushHit, Shape};
+use super::liquid::{Fog, GridVert, PushBody, PushImpact};
 use super::logic::{self, STOP_CLEAR_CURRENT, STOP_FADE, STOP_OFF};
 use super::names::Names;
 use crate::material::h7::MatState;
@@ -181,6 +182,43 @@ pub struct Host {
     pub(super) cast_ray:
         unsafe extern "C" fn(usize, *const Vector3f, *const Vector3f, PushHit, *mut c_void) -> bool,
     pub character_owner: unsafe extern "C" fn(usize) -> *mut c_void,
+    pub mesh_new: unsafe extern "C" fn(Text) -> *mut c_void,
+    pub mesh_add_grid: unsafe extern "C" fn(
+        *mut c_void,
+        Text,
+        Text,
+        f32,
+        *const GridVert,
+        usize,
+        *const i32,
+        usize,
+    ),
+    pub mesh_entity: unsafe extern "C" fn(*mut c_void, Text, *mut c_void) -> *mut c_void,
+    pub fog_new: unsafe extern "C" fn(*mut c_void, Text, *const Fog) -> *mut c_void,
+    pub place_liquid: unsafe extern "C" fn(
+        *mut c_void,
+        *mut c_void,
+        *const Matrixf,
+        *const Matrixf,
+        *const Vector3f,
+        bool,
+        bool,
+    ),
+    pub(super) impact: unsafe extern "C" fn(usize, Text, f32, PushImpact, *mut c_void),
+    pub player_motion: unsafe extern "C" fn(f32, *mut Vector3f) -> usize,
+    pub(super) bodies_in_box: unsafe extern "C" fn(
+        usize,
+        *const Vector3f,
+        *const Vector3f,
+        PushBody,
+        *mut c_void,
+    ) -> bool,
+    pub underwater: unsafe extern "C" fn(bool),
+    pub player_camera: unsafe extern "C" fn(*mut Vector3f, *mut Vector3f) -> bool,
+    pub player_dead: unsafe extern "C" fn() -> bool,
+    pub camera_sees: unsafe extern "C" fn(*const Vector3f, *const Vector3f) -> bool,
+    pub line_of_sight: unsafe extern "C" fn(*const Vector3f, *const Vector3f, *mut c_void) -> bool,
+    pub agent_body: unsafe extern "C" fn(*mut c_void) -> usize,
 }
 
 pub(super) struct Ent<'a> {
@@ -385,11 +423,13 @@ pub(crate) mod tests {
     use super::*;
     use crate::math::IDENTITY;
     use crate::somaent::fake::{
-        arm_contacts, bodies, body_bounds, body_shape, box_collides, break_callback, break_joints,
-        call_entity, call_map, cast_object, cast_ray, character_owner, connections,
-        create_area_body, create_entity, destroy_entity, entities_collide, gui, map_or_current,
-        mesh_bounds, names, object_alive, own_map, play_particles, play_sound, player_box, roster,
-        set_hooks, shape, sound_creation_id, sub_shape, update_gui_screen, vars,
+        agent_body, arm_contacts, bodies, bodies_in_box, body_bounds, body_shape, box_collides,
+        break_callback, break_joints, call_entity, call_map, camera_sees, cast_object, cast_ray,
+        character_owner, connections, create_area_body, create_entity, destroy_entity,
+        entities_collide, fog_new, gui, impact, line_of_sight, map_or_current, mesh_add_grid,
+        mesh_bounds, mesh_entity, mesh_new, names, object_alive, own_map, place_liquid,
+        play_particles, play_sound, player_box, player_camera, player_dead, player_motion, roster,
+        set_hooks, shape, sound_creation_id, sub_shape, underwater, update_gui_screen, vars,
     };
     use crate::somaent::fake::{
         bind, free_vars, material, material_named, material_new, material_set, material_state,
@@ -523,6 +563,20 @@ pub(crate) mod tests {
         player_box,
         cast_ray,
         character_owner,
+        mesh_new,
+        mesh_add_grid,
+        mesh_entity,
+        fog_new,
+        place_liquid,
+        impact,
+        player_motion,
+        bodies_in_box,
+        underwater,
+        player_camera,
+        player_dead,
+        camera_sees,
+        line_of_sight,
+        agent_body,
     };
 
     pub fn take() -> Vec<String> {

@@ -13,22 +13,4 @@ struct OhplS3Id
 	int32_t c;
 };
 
-struct OhplS3LiquidBodyIn
-{
-	bool collide, active, has_mass, is_character, inside, no_gravity_underwater, buoyancy_active, owner_interacted, waves_near, surface_moved;
-	float body_max_y, center_y, ext_y;
-};
-
-struct OhplS3LiquidBodyPlan
-{
-	bool skip, exit_callback, buoyancy_off, init_buoyancy, wave_surface, reset_surface;
-	int8_t underwater, gravity;
-	float max_speed;
-};
-
-extern "C"
-{
-	void ohpl_s3_liquid_body_plan(const OhplS3LiquidBodyIn *, OhplS3LiquidBodyPlan *);
-}
-
 #endif

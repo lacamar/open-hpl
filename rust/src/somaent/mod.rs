@@ -16,6 +16,7 @@ mod interact;
 mod interaction;
 #[cfg(test)]
 mod interaction_tests;
+mod liquid;
 pub mod logic;
 pub mod motion;
 pub mod names;
@@ -25,5 +26,8 @@ pub mod props;
 pub mod s3;
 #[cfg(test)]
 mod s3_tests;
+mod sight;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod world_tests;

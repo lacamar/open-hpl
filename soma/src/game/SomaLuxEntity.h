@@ -229,12 +229,6 @@ public:
 	void UpdateMove(float afTimeStep);
 	void UpdateStaticMoveSound();
 	cSoundEntity *mpStaticMoveLoop = NULL;
-	void UpdateCheckCollision(float afTimeStep);
-	void UpdateLiquid(float afTimeStep);
-	void CreateLiquidGraphics(cWorld *apWorld);
-	void PlaceLiquidGraphics();
-	cMeshEntity *mpLiquidMesh = NULL;
-	cFogArea *mpLiquidFog = NULL;
 	void MoveAngularTo(const cMatrixf &a_mtxGoal, float afAcc, float afMaxSpeed, float afSlowdownDist, bool abResetSpeed, const cVector3f &avPivotLocal, const tString &asCallback);
 	void RotateAtSpeed(float afAcc, float afGoalSpeed, const cVector3f &avAxis, bool abResetSpeed, const cVector3f &avPivotLocal);
 
@@ -258,16 +252,12 @@ public:
 // Oriented boxes of bodies, areas and the player's character body
 bool SomaEntitiesCollide(cSomaLuxEntity *apA, cSomaLuxEntity *apB);
 bool SomaEntityCollidesAABB(cSomaLuxEntity *apEnt, const cVector3f &avMin, const cVector3f &avMax);
-float SomaPlayerLiquidSurface();
 iPhysicsBody *SomaAgentBody(cSomaLuxEntity *apEnt);
 extern int glSomaUnderwaterUsers;
 extern bool gbSomaUnderwaterEffects;
 // Ray against the entity's boxes; afDistOut is the entry distance
-bool SomaRayHitsEntity(cSomaLuxEntity *apEnt, const cVector3f &avStart, const cVector3f &avDir, float afMaxDist, float &afDistOut);
 // No colliding body other than apIgnore's between the points
 bool SomaLineOfSight(const cVector3f &avStart, const cVector3f &avEnd, cSomaLuxEntity *apIgnore);
 bool SomaPlayerLooksAt(cSomaLuxEntity *apEnt, cCamera *apCam);
-bool SomaEntityIsOnScreen(cSomaLuxEntity *apEnt, bool abRayCast);
-bool SomaEntityInPlayerLOS(cSomaLuxEntity *apEnt, bool abCheckFOV);
 
 #endif // SOMA_LUX_ENTITY_H

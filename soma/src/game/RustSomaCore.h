@@ -117,9 +117,11 @@ struct OhplSeCore
 	cVector3f mvGuiRight;
 	cVector3f mvGuiDown;
 	int mlAnimLoopSoundID;
+	void *mpLiquidMesh;
+	void *mpLiquidFog;
 };
 
-static_assert(sizeof(OhplSeCore) == 664, "OhplSeCore layout");
+static_assert(sizeof(OhplSeCore) == 680, "OhplSeCore layout");
 
 struct OhplSeText
 {
@@ -178,6 +180,21 @@ struct OhplSeShape
 
 static_assert(sizeof(OhplSeShape) == 108, "OhplSeShape layout");
 
+struct OhplSeGridVert
+{
+	float x, z, u, v;
+};
+
+struct OhplSeFog
+{
+	cVector3f size;
+	cColor color;
+	float start, end, falloff, brightness;
+	bool underwater, skybox;
+};
+
+static_assert(sizeof(OhplSeFog) == 48, "OhplSeFog layout");
+
 struct OhplSeHooks
 {
 	bool (*on_interact)(void *, int type, void *body, const cVector3f &focus, OhplSeText data);
@@ -191,6 +208,16 @@ struct OhplSeHooks
 	bool (*point_in_obb)(const OhplGs1Obb &, const cVector3f &);
 	void (*entity_boxes)(void *, bool shapes, OhplSePushBox, void *);
 	void (*shape_boxes)(void *shape, const cMatrixf &, OhplSePushBox, void *);
+	void (*create_liquid)(void *, void *world);
+	void (*place_liquid)(void *);
+	void (*update_liquid)(void *, float dt, float step);
+	void (*update_check_collision)(void *, float dt);
+	float (*liquid_surface)(size_t map);
+	bool (*is_on_screen)(void *, bool ray_cast);
+	bool (*in_player_los)(void *, bool check_fov);
+	bool (*ray_hits_entity)(void *, const cVector3f &start, const cVector3f &dir, float max_dist, float *dist);
+	bool (*obb_overlap)(const OhplGs1Obb &, const OhplGs1Obb &);
+	bool (*ray_hits_obb)(const OhplGs1Obb &, const cVector3f &start, const cVector3f &dir, float max_dist, float *t);
 };
 
 extern OhplSeHooks gSomaSeHooks;
@@ -262,6 +289,20 @@ struct OhplSeHost
 	bool (*player_box)(cVector3f *center, cVector3f *size);
 	bool (*cast_ray)(size_t map, const cVector3f *from, const cVector3f *to, void (*push)(void *, float dist, size_t body), void *);
 	void *(*character_owner)(size_t body);
+	void *(*mesh_new)(OhplSeText name);
+	void (*mesh_add_grid)(void *mesh, OhplSeText sub, OhplSeText material, float normal_y, const OhplSeGridVert *, size_t, const int *indices, size_t);
+	void *(*mesh_entity)(void *world, OhplSeText name, void *mesh);
+	void *(*fog_new)(void *world, OhplSeText name, const OhplSeFog *);
+	void (*place_liquid)(void *mesh, void *fog, const cMatrixf *rotation, const cMatrixf *, const cVector3f *position, bool mesh_visible, bool fog_visible);
+	void (*impact)(size_t map, OhplSeText material, float speed, void (*push)(void *, OhplSeText particles, OhplSeText sound), void *);
+	size_t (*player_motion)(float dt, cVector3f *velocity);
+	bool (*bodies_in_box)(size_t map, const cVector3f *min, const cVector3f *max, void (*push)(void *, size_t body), void *);
+	void (*underwater)(bool enter);
+	bool (*player_camera)(cVector3f *position, cVector3f *forward);
+	bool (*player_dead)();
+	bool (*camera_sees)(const cVector3f *min, const cVector3f *max);
+	bool (*line_of_sight)(const cVector3f *from, const cVector3f *to, void *ignore);
+	size_t (*agent_body)(void *);
 };
 
 extern "C"

@@ -96,14 +96,9 @@ extern "C" {
 	int ohpl_gs1_play_plan(bool has_mesh, int idx, bool name_empty, int num_states, float fade);
 	bool ohpl_gs1_body_name_matches(const unsigned char *body, size_t body_len, const unsigned char *want, size_t want_len);
 
-	bool ohpl_gs1_obb_overlap(const OhplGs1Obb *a, const OhplGs1Obb *b);
-	bool ohpl_gs1_ray_hits_obb(const OhplGs1Obb *b, const hpl::cVector3f *start, const hpl::cVector3f *dir, float max_dist, float *t);
 	void ohpl_gs1_relative_matrix(const hpl::cMatrixf *base, const hpl::cMatrixf *m, hpl::cMatrixf *out);
 	bool ohpl_gs1_attachment_step(const hpl::cMatrixf *parent, const hpl::cMatrixf *prev, const hpl::cMatrixf *offset, const hpl::cMatrixf *cur,
 								  bool use_rotation, bool locked, hpl::cMatrixf *out);
-	void ohpl_gs1_liquid_extent(const OhplGs1Obb *b, hpl::cVector3f *out);
-	float ohpl_gs1_liquid_wave_height(float surface_y, float amp, float freq, float time, float cx, float cz);
-	float ohpl_gs1_liquid_surface(const OhplGs1Obb *b);
 
 	void ohpl_gs1_apply_instance_vars(void *ent, const OhplGs1Vars *inst, const OhplGs1Vars *vars, void (*sink)(void *, const OhplGs1Op *), void *sink_ctx);
 }

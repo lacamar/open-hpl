@@ -2,6 +2,7 @@ use super::driver::tests::{HOST, log};
 use super::driver::{ARG_ADDRESS, ARG_FLOAT, ARG_INT, ARG_STRING, Arg, Contact, Gui, Text};
 use super::ent_core::Core;
 use super::interaction::{Hooks, PushConnection, PushHit, Shape};
+use super::liquid::{Fog, GridVert, PushBody, PushImpact};
 use super::names::Names;
 use super::natives::install;
 use crate::material::h7::MatState;
@@ -55,6 +56,14 @@ pub struct Physics {
     pub dead: Vec<usize>,
     pub player: Option<(Vector3f, Vector3f)>,
     pub mesh: Option<(Vector3f, Vector3f)>,
+    pub camera: Option<(Vector3f, Vector3f)>,
+    pub sees: bool,
+    pub clear_rays: usize,
+    pub sight_lines: usize,
+    pub player_dead: bool,
+    pub start_check: Option<bool>,
+    pub stop_checks: bool,
+    pub agents: Vec<(usize, usize)>,
 }
 
 thread_local! {
@@ -209,6 +218,13 @@ pub unsafe extern "C" fn call_entity(e: P, d: Text, a: *const Arg, n: usize, ret
     log(format!("call {}{}", show(d), show_args(a, n)));
     if let Some(r) = unsafe { ret.as_mut() } {
         *r = unsafe { (*e.cast::<FakeEnt>()).can_interact };
+        PHYSICS.with_borrow(|p| {
+            if show(d).starts_with("bool OnStartCheckCollision") {
+                *r = p.start_check.unwrap_or(*r);
+            } else if show(d).starts_with("bool OnCheckCollision") {
+                *r = !p.stop_checks;
+            }
+        });
     }
 }
 
@@ -478,4 +494,103 @@ pub unsafe extern "C" fn box_collides(e: P, min: *const Vector3f, max: *const Ve
         a.x, a.y, a.z, b.x, b.y, b.z
     ));
     unsafe { (*e.cast::<FakeEnt>()).collides }
+}
+
+pub unsafe extern "C" fn mesh_new(_: Text) -> P {
+    std::ptr::null_mut()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn mesh_add_grid(
+    _: P,
+    _: Text,
+    _: Text,
+    _: f32,
+    _: *const GridVert,
+    _: usize,
+    _: *const i32,
+    _: usize,
+) {
+}
+
+pub unsafe extern "C" fn mesh_entity(_: P, _: Text, _: P) -> P {
+    std::ptr::null_mut()
+}
+
+pub unsafe extern "C" fn fog_new(_: P, name: Text, fog: *const Fog) -> P {
+    let f = unsafe { &*fog };
+    log(format!(
+        "fog {} {} {} {} {} {}",
+        show(name),
+        f.color.g,
+        f.start,
+        f.end,
+        f.falloff,
+        f.underwater
+    ));
+    7 as P
+}
+
+pub unsafe extern "C" fn place_liquid(
+    mesh: P,
+    fog: P,
+    _: *const Matrixf,
+    _: *const Matrixf,
+    position: *const Vector3f,
+    visible: bool,
+    fog_visible: bool,
+) {
+    let y = unsafe { (*position).y };
+    log(format!(
+        "place {} {} at {y} {visible} {fog_visible}",
+        mesh as usize, fog as usize
+    ));
+}
+
+pub unsafe extern "C" fn impact(_: usize, _: Text, _: f32, _: PushImpact, _: P) {}
+
+pub unsafe extern "C" fn player_motion(_: f32, _: *mut Vector3f) -> usize {
+    0
+}
+
+pub unsafe extern "C" fn bodies_in_box(
+    _: usize,
+    _: *const Vector3f,
+    _: *const Vector3f,
+    _: PushBody,
+    _: P,
+) -> bool {
+    false
+}
+
+pub unsafe extern "C" fn underwater(enter: bool) {
+    log(format!("underwater {enter}"));
+}
+
+pub unsafe extern "C" fn player_camera(pos: *mut Vector3f, forward: *mut Vector3f) -> bool {
+    give(PHYSICS.with_borrow(|p| p.camera), pos, forward)
+}
+
+pub unsafe extern "C" fn player_dead() -> bool {
+    PHYSICS.with_borrow(|p| p.player_dead)
+}
+
+pub unsafe extern "C" fn camera_sees(_: *const Vector3f, _: *const Vector3f) -> bool {
+    PHYSICS.with_borrow(|p| p.sees)
+}
+
+pub unsafe extern "C" fn line_of_sight(_: *const Vector3f, _: *const Vector3f, _: P) -> bool {
+    PHYSICS.with_borrow_mut(|p| {
+        p.sight_lines += 1;
+        p.sight_lines <= p.clear_rays
+    })
+}
+
+pub unsafe extern "C" fn agent_body(e: P) -> usize {
+    PHYSICS.with_borrow(|p| {
+        p.agents
+            .iter()
+            .find(|a| a.0 == e as usize)
+            .map_or(0, |a| a.1)
+    })
 }

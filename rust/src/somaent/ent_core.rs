@@ -7,6 +7,7 @@
 use super::motion::{Move, Rotate};
 use crate::math::IDENTITY;
 use crate::types::{Color, Matrixf, Vector3f};
+use std::ffi::c_void;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -112,6 +113,8 @@ pub struct Core {
     pub mvGuiRight: Vector3f,
     pub mvGuiDown: Vector3f,
     pub mlAnimLoopSoundID: i32,
+    pub mpLiquidMesh: *mut c_void,
+    pub mpLiquidFog: *mut c_void,
 }
 
 impl Default for Core {
@@ -245,11 +248,13 @@ impl Default for Core {
             mvGuiRight: Vector3f::default(),
             mvGuiDown: Vector3f::default(),
             mlAnimLoopSoundID: -1,
+            mpLiquidMesh: std::ptr::null_mut(),
+            mpLiquidFog: std::ptr::null_mut(),
         }
     }
 }
 
-pub const CORE_SIZE: usize = 664;
+pub const CORE_SIZE: usize = 680;
 const _: () = assert!(std::mem::size_of::<Core>() == CORE_SIZE);
 
 #[unsafe(no_mangle)]

@@ -6,6 +6,7 @@ use super::logic::connection_state;
 use super::names::Names;
 use super::natives::{core_at, host};
 use super::s3::{IdHost, Ids, OhplS3Id};
+use super::{liquid, sight};
 use crate::engine_api::body::Body;
 use crate::math::{add3, matrix_inverse, matrix_mul, matrix_mul_vec, mul3, sub3};
 use crate::string::matches_wildcard;
@@ -14,7 +15,7 @@ use std::ffi::c_void;
 use std::hash::BuildHasher;
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
-type P = *mut c_void;
+pub(super) type P = *mut c_void;
 
 const NAME: usize = 0;
 const CLASS_NAME: usize = 1;
@@ -67,6 +68,18 @@ pub struct Hooks {
     pub point_in_obb: unsafe extern "C" fn(*const Obb, *const Vector3f) -> bool,
     pub entity_boxes: unsafe extern "C" fn(P, bool, PushBox, P),
     pub shape_boxes: unsafe extern "C" fn(P, *const Matrixf, PushBox, P),
+    pub create_liquid: unsafe extern "C" fn(P, P),
+    pub place_liquid: unsafe extern "C" fn(P),
+    pub update_liquid: unsafe extern "C" fn(P, f32, f32),
+    pub update_check_collision: unsafe extern "C" fn(P, f32),
+    pub liquid_surface: extern "C" fn(usize) -> f32,
+    pub is_on_screen: unsafe extern "C" fn(P, bool) -> bool,
+    pub in_player_los: unsafe extern "C" fn(P, bool) -> bool,
+    pub ray_hits_entity:
+        unsafe extern "C" fn(P, *const Vector3f, *const Vector3f, f32, *mut f32) -> bool,
+    pub obb_overlap: unsafe extern "C" fn(*const Obb, *const Obb) -> bool,
+    pub ray_hits_obb:
+        unsafe extern "C" fn(*const Obb, *const Vector3f, *const Vector3f, f32, *mut f32) -> bool,
 }
 
 pub(super) static HOOKS: Hooks = Hooks {
@@ -81,21 +94,31 @@ pub(super) static HOOKS: Hooks = Hooks {
     point_in_obb: point_in_obb_hook,
     entity_boxes: entity_boxes_hook,
     shape_boxes: shape_boxes_hook,
+    create_liquid: liquid::create_liquid,
+    place_liquid: liquid::place_liquid,
+    update_liquid: liquid::update_liquid,
+    update_check_collision: sight::update_check_collision,
+    liquid_surface: liquid::liquid_surface_of_player,
+    is_on_screen: sight::is_on_screen_hook,
+    in_player_los: sight::in_player_los_hook,
+    ray_hits_entity: sight::ray_hits_entity_hook,
+    obb_overlap: sight::obb_overlap_hook,
+    ray_hits_obb: sight::ray_hits_obb_hook,
 };
 
 fn names_at<'a>(ent: P) -> &'a mut Names {
     unsafe { &mut *(host().names)(ent) }
 }
 
-fn map_of(ent: P) -> usize {
+pub(super) fn map_of(ent: P) -> usize {
     unsafe { (host().map_or_current)(ent) }
 }
 
-fn entities(map: usize) -> Vec<(usize, *mut Core, *const Names)> {
+pub(super) fn entities(map: usize) -> Vec<(usize, *mut Core, *const Names)> {
     unsafe { &*(host().roster)(map) }.snapshot()
 }
 
-fn bodies_of<'a>(ent: P) -> &'a [usize] {
+pub(super) fn bodies_of<'a>(ent: P) -> &'a [usize] {
     let mut n = 0;
     let p = unsafe { (host().bodies)(ent, &mut n) };
     if p.is_null() {
@@ -105,7 +128,7 @@ fn bodies_of<'a>(ent: P) -> &'a [usize] {
     }
 }
 
-fn call_map(map: usize, decl: &str, args: &[Arg]) {
+pub(super) fn call_map(map: usize, decl: &str, args: &[Arg]) {
     let decl = Text::new(decl.as_bytes());
     unsafe { (host().call_map)(map, decl, args.as_ptr(), args.len()) };
 }
@@ -405,7 +428,7 @@ unsafe extern "C" fn point_in_obb_hook(b: *const Obb, p: *const Vector3f) -> boo
     geom::point_in_obb(unsafe { &*b }, unsafe { *p })
 }
 
-fn shape_boxes(shape: P, m: &Matrixf, out: &mut Vec<Obb>) {
+pub(super) fn shape_boxes(shape: P, m: &Matrixf, out: &mut Vec<Obb>) {
     let info = shape_info(shape);
     match info.kind {
         SHAPE_COMPOUND => {
@@ -427,7 +450,7 @@ fn centred_box(centre: Vector3f, size: Vector3f) -> Obb {
     geom::aabb_to_obb(sub3(centre, half), add3(centre, half))
 }
 
-fn entity_boxes(ent: P, shapes: bool) -> Vec<Obb> {
+pub(super) fn entity_boxes(ent: P, shapes: bool) -> Vec<Obb> {
     let h = host();
     let core = core_at(ent);
     let mut out = Vec::new();
