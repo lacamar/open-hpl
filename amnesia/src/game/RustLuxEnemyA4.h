@@ -25,6 +25,8 @@ struct OhplA4Io
 
 struct OhplA4Base;
 
+struct OhplEn1;
+
 struct OhplA4Host
 {
 	void *ctx;
@@ -43,7 +45,6 @@ enum OhplA4Kind : int32_t
 
 enum OhplA4Op : uint32_t
 {
-	kOhplA4Op_GA3 = 1,
 	kOhplA4Op_STEP_SIZE = 2,
 	kOhplA4Op_UPDATE_STEP = 3,
 	kOhplA4Op_RAND_RECT = 5,
@@ -83,7 +84,6 @@ enum OhplA4Op : uint32_t
 	kOhplA4Op_GROUND_RAY = 62,
 	kOhplA4Op_SET_ENTITY_OFFSET = 63,
 	kOhplA4Op_DEBUG_DAMAGE = 70,
-	kOhplA4Op_DAMAGE_MUL = 71,
 	kOhplA4Op_ON_DAMAGE = 72,
 	kOhplA4Op_CALLBACK_DEATH = 73,
 	kOhplA4Op_ATTACK_SHAPE = 74,
@@ -136,6 +136,9 @@ enum OhplA4Op : uint32_t
 	kOhplA4Op_FOOD_BODY = 165,
 	kOhplA4Op_BODY_IMPULSE = 166,
 	kOhplA4Op_FOOD_DAMAGE = 167,
+	kOhplA4Op_MESH_SET_VISIBLE = 170, kOhplA4Op_MESH_ILLUMINATION, kOhplA4Op_LIGHT_COLOR, kOhplA4Op_SET_LIGHT_COLOR,
+	kOhplA4Op_LIGHTS_VISIBLE, kOhplA4Op_FX_RESET, kOhplA4Op_FADE_ALPHA, kOhplA4Op_GUI_PLAY, kOhplA4Op_GUI_VALID,
+	kOhplA4Op_GUI_VOLUME, kOhplA4Op_GUI_FADE_OUT,
 };
 
 enum OhplAePart : int32_t
@@ -169,6 +172,8 @@ enum OhplAeDraw : int32_t
 {
 	kOhplAeDraw_Sphere,
 	kOhplAeDraw_Line,
+	kOhplAeDraw_Body,
+	kOhplAeDraw_Shape,
 };
 
 struct OhplAeGame
@@ -179,8 +184,8 @@ struct OhplAeGame
 	const unsigned char *name;
 	size_t nameLen;
 	uint64_t music;
-	float terror, lightLevel, avgSpeed;
-	bool playerDead, lantern, crouching, triggersDisabled, activateSoundAllowed;
+	float terror, lightLevel, avgSpeed, playerHealth;
+	bool playerDead, lantern, crouching, triggersDisabled, activateSoundAllowed, active;
 };
 
 static_assert(sizeof(OhplAeGame) == 96, "A4 layout");
@@ -192,7 +197,8 @@ enum OhplAeLife : uint32_t
 	kOhplAeLife_Save, kOhplAeLife_Load, kOhplAeLife_SetupSave, kOhplAeLife_MoveAnim, kOhplAeLife_NavState, kOhplAeLife_NodeContainer,
 	kOhplAeLife_SetActive, kOhplAeLife_DistToPlayer, kOhplAeLife_PlayerTowardAmount, kOhplAeLife_SeenByPlayer,
 	kOhplAeLife_InFovAtFeet, kOhplAeLife_VisibleAtFeet, kOhplAeLife_ClosestFood, kOhplAeLife_DamageShapeMatrix,
-	kOhplAeLife_End, kOhplAeLife_InstanceVars,
+	kOhplAeLife_End, kOhplAeLife_InstanceVars, kOhplAeLife_ChangePose, kOhplAeLife_TeslaOption, kOhplAeLife_ForceSighting,
+	kOhplAeLife_InRangeOfFood, kOhplAeLife_DisableTriggers, kOhplAeLife_RenderSolid, kOhplAeLife_CreateSave,
 };
 
 struct OhplAeSave

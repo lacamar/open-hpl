@@ -3,7 +3,6 @@
 
 use super::a4_state::{Ga3Via, H, Table};
 use super::ctx::{Ctx, Env};
-use super::grunt;
 use super::host::{Io, v_of};
 use super::machine::Msg;
 use super::mover::{MoverParams, MoverState};
@@ -56,11 +55,6 @@ pub unsafe extern "C" fn ohpl_ga3_send_message(
     // SAFETY: caller contract.
     let v = unsafe { v3p(v) };
     e.send(ty, time, local, v, f, i);
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_ga3_grunt_damage_mul(cur: i32) -> f32 {
-    grunt::damage_mul(cur)
 }
 
 #[allow(clippy::missing_safety_doc)]

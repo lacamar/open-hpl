@@ -1,17 +1,21 @@
 use super::a4_enemy as e;
 use super::a4_state::{Base, Ga3Via, H, Io, OP_MESH_SET_ACTIVE, Table};
-use super::ctx::{Ctx, Env, gv, s, sv};
+use super::ctx::{Ctx, Env, g, gv, s, sv};
 use super::en1::{self, KIND_LURKER, KIND_PIG, Pod};
-use super::engine::{MESSAGE_ERROR, message};
+use super::engine::{Game, MESSAGE_ERROR, force_tesla_sighting, message};
 use super::grunt::{self, GruntHandler};
 use super::host::Host;
 use super::machine::{Handler, Msg, Queue, STATE_LAST, update_state_machine};
+use super::manpig::{MSG_CHANGE_POSE, S_ATTACK_SHORT, S_BREAK_DOOR, S_IDLE, S_PATROL};
 use super::manpig::{PigHandler, update_check_in_lantern};
-use super::mover::MoverParams;
+use super::mover::{MOVE_NONE, MoverParams};
+use super::nav::OP_DRAW;
 use super::waterlurker::{self, WlHandler};
 use super::{nav, pathfinder, save, tesla, water};
+use crate::engine_api::{body::Body, char::Char};
 use crate::math::{Matrixf, v3};
 use crate::resources::vars::Vars;
+use crate::system::serialize::lookup;
 use std::ffi::c_void;
 
 pub const LIFE_NEW: u32 = 0;
@@ -36,6 +40,17 @@ pub const LIFE_CLOSEST_FOOD: u32 = 18;
 pub const LIFE_DAMAGE_SHAPE_MATRIX: u32 = 19;
 pub const LIFE_END: u32 = 20;
 pub const LIFE_INSTANCE_VARS: u32 = 21;
+pub const LIFE_CHANGE_POSE: u32 = 22;
+pub const LIFE_TESLA_OPTION: u32 = 23;
+pub const LIFE_FORCE_SIGHTING: u32 = 24;
+pub const LIFE_IN_RANGE_OF_FOOD: u32 = 25;
+pub const LIFE_DISABLE_TRIGGERS: u32 = 26;
+pub const LIFE_RENDER_SOLID: u32 = 27;
+pub const LIFE_CREATE_SAVE: u32 = 28;
+
+const POSE_CHANGE_DELAY: f32 = 0.5;
+const DRAW_BODY: i32 = 2;
+const DRAW_SHAPE: i32 = 3;
 
 pub const OP_NODE_CONTAINER: u32 = 130;
 pub const OP_NO_NODE_CONTAINER: u32 = 131;
@@ -182,6 +197,86 @@ fn set_active(b: &mut Base, h: &H, ga3: &mut dyn Host, on: bool) {
     }
 }
 
+fn change_pose(b: &Base, h: &H, ga3: &mut dyn Host, pose: i32, send_message: bool) {
+    let Some(c) = (unsafe { b.c.as_ref() }) else {
+        return;
+    };
+    if g(c.pose) == pose {
+        return;
+    }
+    let body = Game::fetch(h).and_then(|game| unsafe { Char::from_body(game.body) });
+    if let Some(body) = body {
+        body.stop_movement();
+        body.set_move_delay(POSE_CHANGE_DELAY);
+    }
+    update_move_animation(c, ga3);
+    s(c.pose, pose);
+    if let Some(n) = unsafe { nav::ptr(h.0.nav).as_mut() } {
+        n.mover.move_state = MOVE_NONE;
+    }
+    update_move_animation(c, ga3);
+    if send_message {
+        let zero = v3(0.0, 0.0, 0.0);
+        Env::new(c, ga3).send(MSG_CHANGE_POSE, 0.0, false, zero, 0.0, pose);
+    }
+}
+
+fn update_move_animation(c: &Ctx, ga3: &mut dyn Host) {
+    if let Some(m) = unsafe { c.mover.as_mut() } {
+        m.update_move_animation(&MoverParams::of(c), ga3);
+    }
+}
+
+fn in_range_of_food(h: &H, food: usize) -> bool {
+    let body = Game::fetch(h).and_then(|game| unsafe { Char::from_body(game.body) });
+    let (Some(body), Some(en)) = (body, unsafe { h.0.en.as_ref() }) else {
+        return false;
+    };
+    let food = unsafe { Body::from_entity(food) };
+    en.in_range_of_food(food.local_position().y - body.feet_position().y)
+}
+
+fn disable_triggers(b: &Base) {
+    if let Some(c) = unsafe { b.c.as_ref() }
+        && b.kind != KIND_LURKER
+        && g(c.cur) != S_IDLE
+    {
+        e::change_state(b, S_PATROL);
+    }
+}
+
+fn render_solid(b: &Base, h: &H) {
+    let Some(c) = (unsafe { b.c.as_ref() }) else {
+        return;
+    };
+    let lurker = b.kind == KIND_LURKER;
+    let draw = |kind: i32, matrix: *mut Matrixf, rgba: [f32; 4]| {
+        let mut io = Io::new();
+        (io.i[0], io.p[0]) = (kind, matrix.cast());
+        io.f[7..11].copy_from_slice(&rgba);
+        h.call(OP_DRAW, &mut io);
+    };
+    if lurker {
+        draw(DRAW_BODY, std::ptr::null_mut(), [1.0; 4]);
+    }
+    let state = g(c.cur);
+    if state == S_ATTACK_SHORT || (lurker && state == S_BREAK_DOOR) {
+        let mut matrix = e::damage_shape_matrix(h, v3(0.0, 0.0, 1.0));
+        draw(DRAW_SHAPE, &raw mut matrix, [1.0, 0.0, 0.0, 1.0]);
+    }
+}
+
+fn create_save(kind: i32) -> u64 {
+    let name: &[u8] = match kind {
+        KIND_PIG => b"cLuxEnemy_ManPig_SaveData",
+        KIND_LURKER => b"cLuxEnemy_WaterLurker_SaveData",
+        _ => b"cLuxEnemy_Grunt_SaveData",
+    };
+    lookup(name)
+        .and_then(|class| class.create)
+        .map_or(0, |create| unsafe { create() } as u64)
+}
+
 fn load_instance_vars(b: &Base, h: &H, vars: *const Vars) {
     if let (Some(en), Some(vars)) = unsafe { (h.0.en.as_mut(), vars.as_ref()) } {
         for error in en.load_instance(b.kind, vars) {
@@ -251,6 +346,17 @@ pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, op: u32, io: &Io) -> u64 {
             }
         }
         LIFE_SET_ACTIVE => set_active(b, a4, ga3, io.i[0] != 0),
+        LIFE_CHANGE_POSE => change_pose(b, a4, ga3, io.i[0], io.i[1] != 0),
+        LIFE_TESLA_OPTION => {
+            if let Some(en) = unsafe { a4.0.en.as_mut() } {
+                en.set_tesla_option(ga3, io.i[0], io.i[1] != 0);
+            }
+        }
+        LIFE_FORCE_SIGHTING => force_tesla_sighting(a4),
+        LIFE_IN_RANGE_OF_FOOD => return in_range_of_food(a4, io.p[0] as usize).into(),
+        LIFE_DISABLE_TRIGGERS => disable_triggers(b),
+        LIFE_RENDER_SOLID => render_solid(b, a4),
+        LIFE_CREATE_SAVE => return create_save(b.kind),
         LIFE_SEEN_BY_PLAYER => return e::is_seen_by_player(b, a4).into(),
         LIFE_IN_FOV_AT_FEET => return e::in_player_fov_at_feet(a4, gv(io.p[0].cast())).into(),
         LIFE_VISIBLE_AT_FEET => {

@@ -402,14 +402,12 @@ public:
 
 	//////////////////////
 	// Rust enemy core (rust/src/luxenemy)
-	virtual int Ga3bCall(unsigned alOp, OhplGa3Io *apIo)=0;
 	void FillGame(OhplAeGame &aGame);
 	OhplA4Host A4Host();
 	uint64_t Life(uint32_t alOp, const OhplA4Io &aIo = OhplA4Io());
 	void SaveOp(uint32_t alOp, iLuxEntity_SaveData *apData);
 	void A4bDump();
 	static int A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo);
-	cLuxEnemyPatrolNode* Ga3PatrolNode(int alIdx){ return (alIdx >= 0 && alIdx < (int)mvPatrolNodes.size()) ? &mvPatrolNodes[alIdx] : NULL;}
 
 	void PlayScriptedAnimation(const tString &asName, bool abLoop);
 	void PlayAnim(	const tString &asName, bool abLoop, float afFadeTime, 
@@ -530,14 +528,11 @@ protected:
     //////////////////////////////
 	// Update and related
 
-	tString GetCurrentPoseSuffix();
-
 	void UpdateAnimation(float afTimeStep);
 
 	//////////////////////////////
 	// Callbacks
 	virtual void OnResetProperties(){}
-	virtual void OnDisableTriggers(){}
 
 	/////////////////////////////////////
 	// Helpers
@@ -556,9 +551,7 @@ protected:
 	void OnSetActive(bool abX){ Life(kOhplAeLife_SetActive, {{}, {abX}});}
 	
 	
-	virtual float GetDamageMul(float afAmount, int alStrength)=0;
 	virtual void OnDamage(float afAmount, int alStrength){}
-	virtual void OnRenderSolidImplemented(cRendererCallbackFunctions* apFunctions)=0;
 
 	//////////////
 	//Variables
@@ -810,31 +803,15 @@ public:
 	cLuxEnemyRs(const tString &asName, int alID, cLuxMap *apMap, eLuxEnemyType aType) : iLuxEnemy(asName, alID, apMap, aType){}
 	virtual ~cLuxEnemyRs(){ Life(kOhplAeLife_End);}
 
-	int Ga3bCall(unsigned alOp, OhplGa3Io *apIo) override;
-	bool InRangeOfFood(iPhysicsBody *apFoodBody) override;
-	void OnRenderSolidImplemented(cRendererCallbackFunctions* apFunctions) override;
+	bool InRangeOfFood(iPhysicsBody *apFoodBody) override { return Life(kOhplAeLife_InRangeOfFood, {{apFoodBody}}) != 0;}
 
-	iLuxEntity_SaveData* CreateSaveData() override;
-	void SaveToSaveData(iLuxEntity_SaveData* apSaveData) override;
-	void LoadFromSaveData(iLuxEntity_SaveData* apSaveData) override;
+	iLuxEntity_SaveData* CreateSaveData() override { return static_cast<iLuxEntity_SaveData*>(reinterpret_cast<iSerializable*>(Life(kOhplAeLife_CreateSave)));}
 
-	void ChangePose(eLuxEnemyPoseType aPose, bool abSendMessage=true);
-	void ChangeMoveType(eLuxEnemyMoveType aMoveType);
-	void SetTeslaFadeDisabled(bool abX);
-	void SetTeslaSoundDisabled(bool abX);
-	void SetTeslaEasyEscapeDisabled(bool abX);
-	void ForceTeslaSighting();
-
-private:
-	bool IsLurker(){ return GetEnemyType() == eLuxEnemyType_WaterLurker;}
-	bool IsManPig(){ return GetEnemyType() == eLuxEnemyType_ManPig;}
-	int TeslaCall(OhplGa3Io *apIo);
-	bool InsidePlayerView();
-	void OnDisableTriggers();
-	float GetDamageMul(float afAmount, int alStrength) override;
-
-	cSoundEntry *mpMindFuckSound = NULL;
-	int mlMindFuckSoundId = -1;
+	void ChangePose(eLuxEnemyPoseType aPose, bool abSendMessage=true){ Life(kOhplAeLife_ChangePose, {{}, {aPose, abSendMessage}});}
+	void SetTeslaFadeDisabled(bool abX){ Life(kOhplAeLife_TeslaOption, {{}, {0, abX}});}
+	void SetTeslaSoundDisabled(bool abX){ Life(kOhplAeLife_TeslaOption, {{}, {1, abX}});}
+	void SetTeslaEasyEscapeDisabled(bool abX){ Life(kOhplAeLife_TeslaOption, {{}, {2, abX}});}
+	void ForceTeslaSighting(){ Life(kOhplAeLife_ForceSighting);}
 };
 
 #endif // LUX_Enemy_H

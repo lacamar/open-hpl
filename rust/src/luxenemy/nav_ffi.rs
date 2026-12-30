@@ -41,12 +41,6 @@ pub extern "C" fn ohpl_a4b_nav_win_len(nav: u64) -> i32 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_a4b_mover_set_move_state(nav: u64, s: i32) {
-    // SAFETY: `n` is live for the call.
-    with(nav, (), |n| unsafe { (*n).mover.move_state = s });
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn ohpl_a4b_mover_stuck(nav: u64) -> f32 {
     // SAFETY: `n` is live for the call.
     with(nav, 0.0, |n| unsafe { (*n).mover.stuck_counter })

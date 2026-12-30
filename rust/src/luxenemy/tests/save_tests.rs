@@ -2,7 +2,7 @@ use super::super::a4_state::{
     Base, H, Io as A4Io, OP_ANIM_FIND, OP_BODY_EXISTS, OP_GA3, OP_MESH_EXISTS, OP_MESH_SET_ACTIVE,
     OP_RAND_RECT, Table,
 };
-use super::super::en1::{self, KIND_LURKER, Pod};
+use super::super::en1::{self, KIND_LURKER, KIND_PIG, PigSave, Pod};
 use super::super::engine::OP_GAME;
 use super::super::life::*;
 use super::super::nav::{self, Nav};
@@ -775,6 +775,114 @@ fn lurker_detection_height_survives_a_save_and_load() {
     r.run(&mut b, bits, LIFE_LOAD, args);
     assert_eq!(unsafe { (*en).height }, 1.25);
     unsafe { en1::free(en) };
+    nav::destroy(bits);
+}
+
+#[test]
+fn pig_state_survives_a_save_and_load() {
+    const PIG: &[u8] = b"cLuxEnemy_ManPig_SaveData";
+    let (mut f, mut b, bits) = setup();
+    reg(PIG);
+    let mut c = f.ctx();
+    (b.c, b.kind) = (&raw mut c, KIND_PIG);
+    let mut data = [0_u64; 4096 / 8];
+    let d = data.as_mut_ptr().cast::<u8>();
+    let mut shell = Shell::new([0.0; 16], [1.0; 3]);
+    let mut x = shell.view(d);
+    let args = [(&raw mut x).cast(), std::ptr::null_mut()];
+    let null = std::ptr::null_mut::<c_void>();
+    let mut lantern = 2.5_f32;
+    let mut r = Rig::new(false);
+    r.counts = [0; 4];
+    r.en = unsafe {
+        en1::new(
+            KIND_PIG,
+            &raw mut c,
+            null.cast(),
+            &raw mut lantern,
+            null.cast(),
+        )
+    };
+    let en = unsafe { &mut *r.en };
+    let saved = PigSave {
+        threaten_on_alert: true,
+        flee_from_player: false,
+        auto_disable_after_flee: true,
+        allow_zero_wait: false,
+        tesla_terror: true,
+        tesla_fade_disabled: false,
+        tesla_sound_disabled: true,
+        tesla_easy_escape_disabled: false,
+        lantern_sensitivity: 0.25,
+        idle_behavior: 2,
+        patrol_move_speed: 1,
+        run_speed_mul: 1.5,
+        damage_mul: 1.75,
+        hunt_pause_time_mul: 0.5,
+        current_move_type: 1,
+    };
+    en.pig_load(&saved);
+    unsafe { (*c.pose, *c.skip_visibility_handicaps, *c.cur) = (1, true, 19) };
+    r.run(&mut b, bits, LIFE_SAVE, args);
+    unsafe {
+        point_list(d, ENEMY, b"mvPS", 0, 0);
+        point_list(d, ENEMY, b"mvMessages", 0, 0);
+    }
+    en.pig_load(&PigSave {
+        threaten_on_alert: false,
+        auto_disable_after_flee: false,
+        tesla_terror: false,
+        tesla_sound_disabled: false,
+        lantern_sensitivity: 0.0,
+        idle_behavior: 0,
+        patrol_move_speed: 0,
+        run_speed_mul: 0.0,
+        damage_mul: 0.0,
+        hunt_pause_time_mul: 0.0,
+        current_move_type: 0,
+        ..saved
+    });
+    lantern = 0.0;
+    unsafe { (*c.pose, *c.skip_visibility_handicaps) = (0, false) };
+    r.run(&mut b, bits, LIFE_LOAD, args);
+    assert_eq!(en.pig_save(), saved);
+    assert_eq!(lantern, 2.5);
+    unsafe {
+        assert_eq!(
+            (*c.pose, *c.skip_visibility_handicaps, *c.cur),
+            (1, true, 19)
+        );
+        en1::free(r.en);
+    }
+    nav::destroy(bits);
+}
+
+#[test]
+fn loading_a_lurker_drops_pig_range_states() {
+    let (mut f, mut b, bits) = setup();
+    reg(b"cLuxEnemy_WaterLurker_SaveData");
+    let mut c = f.ctx();
+    (b.c, b.kind) = (&raw mut c, KIND_LURKER);
+    let mut data = [0_u64; 1080 / 8];
+    let d = data.as_mut_ptr().cast::<u8>();
+    let mut shell = Shell::new([0.0; 16], [1.0; 3]);
+    let mut x = shell.view(d);
+    let args = [(&raw mut x).cast(), std::ptr::null_mut()];
+    let null = std::ptr::null_mut();
+    let mut r = Rig::new(false);
+    r.counts = [0; 4];
+    r.en = unsafe { en1::new(KIND_LURKER, &raw mut c, null, null.cast(), null) };
+    r.run(&mut b, bits, LIFE_SAVE, args);
+    unsafe {
+        point_list(d, ENEMY, b"mvPS", 0, 0);
+        point_list(d, ENEMY, b"mvMessages", 0, 0);
+        put(d, ENEMY, b"mlCurrentState", 19_i32);
+    }
+    r.run(&mut b, bits, LIFE_LOAD, args);
+    unsafe {
+        assert_eq!(*c.cur, 21);
+        en1::free(r.en);
+    }
     nav::destroy(bits);
 }
 

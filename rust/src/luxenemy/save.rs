@@ -1,7 +1,7 @@
 use super::a4_enemy::change_sound_state;
 use super::a4_state::{Base, H, Io, OP_ANIM_FIND, OP_BODY_EXISTS, OP_MESH_EXISTS};
 use super::ctx::{Ctx, g, s};
-use super::en1::KIND_LURKER;
+use super::en1::{self, KIND_LURKER, KIND_PIG, PigSave, Pod};
 use super::machine::Msg;
 use super::nav::Nav;
 use crate::luxsave::a8_props::{get, items, member, put, put_str, str_of};
@@ -34,6 +34,7 @@ pub const PART_BODY: i32 = 7;
 
 const LURKER: &[u8] = b"cLuxEnemy_WaterLurker_SaveData";
 const HEIGHT: &[u8] = b"mfPlayerDetectionHeight";
+const PIG: &[u8] = b"cLuxEnemy_ManPig_SaveData";
 const ENEMY: &[u8] = b"iLuxEnemy_SaveData";
 const PATROL: &[u8] = b"cLuxEnemyPatrolNode_SaveData";
 const MESSAGE: &[u8] = b"cLuxStateMessage_SaveData";
@@ -277,6 +278,79 @@ pub unsafe fn save(b: &mut Base, c: &Ctx, h: &H, nav: *const Nav, x: &SaveIn) {
         if b.kind == KIND_LURKER {
             put(d, LURKER, HEIGHT, (*h.0.en).height);
         }
+        if b.kind == KIND_PIG {
+            save_pig(c, &*h.0.en, d);
+        }
+    }
+}
+
+unsafe fn save_pig(c: &Ctx, p: &Pod, d: Obj) {
+    let v = p.pig_save();
+    unsafe {
+        put(d, PIG, b"mbThreatenOnAlert", v.threaten_on_alert);
+        put(d, PIG, b"mbFleeFromPlayer", v.flee_from_player);
+        put(d, PIG, b"mbAutoDisableAfterFlee", v.auto_disable_after_flee);
+        put(d, PIG, b"mbAllowZeroWaitTime", v.allow_zero_wait);
+        put(d, PIG, b"mbTeslaTerror", v.tesla_terror);
+        put(d, PIG, b"mbTeslaFadeDisabled", v.tesla_fade_disabled);
+        put(d, PIG, b"mbTeslaSoundDisabled", v.tesla_sound_disabled);
+        put(
+            d,
+            PIG,
+            b"mbTeslaEasyEscapeDisabled",
+            v.tesla_easy_escape_disabled,
+        );
+        put(d, PIG, b"mfLanternSensitivity", v.lantern_sensitivity);
+        put(d, PIG, b"mIdleBehavior", v.idle_behavior);
+        put(d, PIG, b"mPatrolMoveSpeed", v.patrol_move_speed);
+        put(d, PIG, b"mfRunSpeedMul", v.run_speed_mul);
+        put(d, PIG, b"mfDamageMul", v.damage_mul);
+        put(d, PIG, b"mfHuntPauseTimeMul", v.hunt_pause_time_mul);
+        put(d, PIG, b"mlCurrentMoveType", v.current_move_type);
+        put(
+            d,
+            PIG,
+            b"mfInLanternLightCount",
+            g(p.pig_ctx.in_lantern_count),
+        );
+        put(d, PIG, b"mlCurrentPose", g(c.pose));
+        put(
+            d,
+            PIG,
+            b"mbSkipVisibilityRangeHandicaps",
+            g(c.skip_visibility_handicaps),
+        );
+    }
+}
+
+unsafe fn load_pig(c: &Ctx, p: &mut Pod, d: Obj) {
+    unsafe {
+        p.pig_load(&PigSave {
+            threaten_on_alert: get(d, PIG, b"mbThreatenOnAlert"),
+            flee_from_player: get(d, PIG, b"mbFleeFromPlayer"),
+            auto_disable_after_flee: get(d, PIG, b"mbAutoDisableAfterFlee"),
+            allow_zero_wait: get(d, PIG, b"mbAllowZeroWaitTime"),
+            tesla_terror: get(d, PIG, b"mbTeslaTerror"),
+            tesla_fade_disabled: get(d, PIG, b"mbTeslaFadeDisabled"),
+            tesla_sound_disabled: get(d, PIG, b"mbTeslaSoundDisabled"),
+            tesla_easy_escape_disabled: get(d, PIG, b"mbTeslaEasyEscapeDisabled"),
+            lantern_sensitivity: get(d, PIG, b"mfLanternSensitivity"),
+            idle_behavior: get(d, PIG, b"mIdleBehavior"),
+            patrol_move_speed: get(d, PIG, b"mPatrolMoveSpeed"),
+            run_speed_mul: get(d, PIG, b"mfRunSpeedMul"),
+            damage_mul: get(d, PIG, b"mfDamageMul"),
+            hunt_pause_time_mul: get(d, PIG, b"mfHuntPauseTimeMul"),
+            current_move_type: get(d, PIG, b"mlCurrentMoveType"),
+        });
+        s(
+            p.pig_ctx.in_lantern_count,
+            get(d, PIG, b"mfInLanternLightCount"),
+        );
+        s(c.pose, get(d, PIG, b"mlCurrentPose"));
+        s(
+            c.skip_visibility_handicaps,
+            get(d, PIG, b"mbSkipVisibilityRangeHandicaps"),
+        );
     }
 }
 
@@ -376,6 +450,11 @@ pub unsafe fn load(b: &mut Base, c: &Ctx, h: &H, nav: *mut Nav, x: &SaveIn) {
         load_nav(nav, d);
         if b.kind == KIND_LURKER {
             (*h.0.en).height = get(d, LURKER, HEIGHT);
+        }
+        if b.kind == KIND_PIG {
+            load_pig(c, &mut *h.0.en, d);
+        } else {
+            en1::fix_states(c.cur, c.next, c.prev);
         }
     }
 }

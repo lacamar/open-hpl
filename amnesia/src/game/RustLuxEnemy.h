@@ -7,8 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "math/MathTypes.h"
-
 struct OhplGa3Queue;
 
 struct OhplGa3Msg
@@ -21,19 +19,6 @@ struct OhplGa3Msg
 	int customI;
 	int state;
 };
-
-struct OhplGa3Io
-{
-	union
-	{
-		int i[8];
-		void *p[4];
-	};
-	float f[4];
-	hpl::cVector3f v[3];
-};
-
-static_assert(sizeof(OhplGa3Io) == 88, "Ga3Io layout");
 
 struct OhplA4Host;
 struct OhplAeCfg;
@@ -117,7 +102,6 @@ enum
 
 extern "C" {
 void ohpl_ga3_send_message(const OhplGa3Ctx *c, const OhplA4Host *h, int ty, float time, bool local, const float *v, float f, int i);
-float ohpl_ga3_grunt_damage_mul(int cur);
 
 float ohpl_ga3_mover_speed_mul(const OhplGa3Ctx *c, const OhplA4Host *h);
 float ohpl_ga3_mover_move_speed(const OhplA4Host *h);
@@ -135,39 +119,9 @@ uintptr_t ohpl_a4b_nav_cand(uint64_t nav, int idx);
 uintptr_t ohpl_a4b_nav_path_front(uint64_t nav);
 void ohpl_a4b_nav_stop(uint64_t nav);
 int ohpl_a4b_nav_win_len(uint64_t nav);
-void ohpl_a4b_mover_set_move_state(uint64_t nav, int s);
 float ohpl_a4b_mover_stuck(uint64_t nav);
 void ohpl_a4b_nav_render(uint64_t nav, const OhplA4Host *h, const float *bodyPos);
 }
-
-enum
-{
-	eOhplGa3bOp_SeenByPlayer = 200,
-	eOhplGa3bOp_InFovAtFeet = 201,
-	eOhplGa3bOp_VisibleAtFeet = 202,
-	eOhplGa3bOp_TeleportFeet = 203,
-	eOhplGa3bOp_BodySetMoveDelay = 204,
-	eOhplGa3bOp_InsidePlayerView = 206,
-	eOhplGa3bOp_PatrolNodeInfo = 207,
-	eOhplGa3bOp_ForceTesla = 209,
-	eOhplGa3bOp_PlayerYaw = 210,
-	eOhplGa3bOp_Tesla = 230,
-	eOhplGa3bOp_WlDebug = 222,
-};
-
-// Animation kinds for eOhplGa3Op_PlayAnim; the name is built in C++ with the pose suffix.
-enum
-{
-	eOhplGa3bAnim_IdleExtraPose = 100,
-	eOhplGa3bAnim_NoticePose = 101,
-	eOhplGa3bAnim_ThreatLoop = 102,
-	eOhplGa3bAnim_AttackPose = 103,
-	eOhplGa3bAnim_Bite = 104,
-	eOhplGa3bAnim_Charge = 105,
-	eOhplGa3bAnim_FlinchPose = 106,
-	eOhplGa3bAnim_DeadPlain = 107,
-	eOhplGa3bAnim_PatrolNode = 108,
-};
 
 struct OhplAeAttack
 {
@@ -212,45 +166,6 @@ struct OhplAePig
 };
 
 static_assert(sizeof(OhplAePig) == 52, "AePig layout");
-
-struct OhplEn1;
-
-struct OhplEn1PigSave
-{
-	bool threatenOnAlert, fleeFromPlayer, autoDisableAfterFlee, allowZeroWait;
-	bool teslaTerror, teslaFadeDisabled, teslaSoundDisabled, teslaEasyEscapeDisabled;
-	float lanternSensitivity;
-	int32_t idleBehavior, patrolMoveSpeed;
-	float runSpeedMul, damageMul, huntPauseTimeMul;
-	int32_t currentMoveType;
-};
-
-static_assert(sizeof(OhplEn1PigSave) == 36, "PigSave layout");
-
-enum
-{
-	eOhplTesla_Env,
-	eOhplTesla_MeshVisible,
-	eOhplTesla_SetMeshVisible,
-	eOhplTesla_LightCount,
-	eOhplTesla_LightColor,
-	eOhplTesla_SetLightColor,
-	eOhplTesla_SetLightsVisible,
-	eOhplTesla_Illumination,
-	eOhplTesla_FxReset,
-	eOhplTesla_FadeAlpha,
-	eOhplTesla_SndLoop = 11,
-	eOhplTesla_SndFadeOut,
-};
-
-extern "C" void ohpl_en1_pig_save(const OhplEn1 *apPod, OhplEn1PigSave *apOut);
-extern "C" void ohpl_en1_pig_load(OhplEn1 *apPod, const OhplEn1PigSave *apIn);
-extern "C" int ohpl_en1_move_type(const OhplEn1 *apPod);
-extern "C" void ohpl_en1_set_move_type(OhplEn1 *apPod, int alType);
-extern "C" void ohpl_en1_tesla_force_sighting(OhplEn1 *apPod, const OhplA4Host *apHost);
-extern "C" void ohpl_en1_tesla_set(OhplEn1 *apPod, const OhplA4Host *apHost, int alWhich, bool abOn);
-extern "C" bool ohpl_en1_in_range_of_food(const OhplEn1 *apPod, float afYDist);
-extern "C" void ohpl_en1_fix_states(int *apCur, int *apNext, int *apPrev);
 
 extern "C" void ohpl_ae_load_pig(const void *vars, bool manpig, OhplAeCfg *cfg, OhplAePig *out);
 

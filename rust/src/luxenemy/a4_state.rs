@@ -47,7 +47,6 @@ pub const OP_FADE_TO_SMOKE: u32 = 60;
 pub const OP_GROUND_RAY: u32 = 62;
 pub const OP_SET_ENTITY_OFFSET: u32 = 63;
 pub const OP_DEBUG_DAMAGE: u32 = 70;
-pub const OP_DAMAGE_MUL: u32 = 71;
 pub const OP_ON_DAMAGE: u32 = 72;
 pub const OP_CALLBACK_DEATH: u32 = 73;
 pub const OP_ATTACK_SHAPE: u32 = 74;

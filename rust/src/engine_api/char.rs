@@ -45,6 +45,23 @@ impl Char {
         unsafe { (*self.s()).move_delay_count }
     }
 
+    pub fn set_move_delay(self, seconds: f32) {
+        unsafe { (*self.s()).move_delay_count = seconds };
+    }
+
+    pub fn stop_movement(self) {
+        self.set_force_velocity(Vector3f {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        });
+        let s = unsafe { &mut *self.s() };
+        s.current_move_acc = [0.0; 2];
+        s.moving = [false; 2];
+        s.move_acc = [0.0; 2];
+        s.move_speed = [0.0; 2];
+    }
+
     pub fn forward_speed(self) -> f32 {
         let [forward, _] = unsafe { (*self.s()).move_speed };
         forward

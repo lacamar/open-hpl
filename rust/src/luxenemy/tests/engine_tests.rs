@@ -1,11 +1,13 @@
-use super::super::a4_state::{self as a4, Base, H, Io as A4Io, Table};
+use super::super::a4_state::{self as a4, Base, Ga3Via, H, Io as A4Io, Table};
 use super::super::en1::{self, KIND_LURKER, KIND_PIG, Pod};
 use super::super::engine::*;
-use super::super::manpig::{ANIM_NOTICE_POSE, OP_ATTACK_EX, OP_PLAY_HUNT_SOUND, OP_PLAYER_YAW};
-use super::super::nav::{OP_NODE_USED_AS_GOAL, get_ptr};
+use super::super::life::*;
+use super::super::manpig::*;
+use super::super::nav::{self, OP_NODE_USED_AS_GOAL};
 use super::super::save::{OP_PART_COUNT, OP_PATROL_NODE, PART_PATROL};
-use super::super::tesla::{OP_TESLA, T_SND_LOOP};
+use super::super::tesla::*;
 use super::super::water::{OP_WATER_SPLASH, SPLASH_PS};
+use super::super::waterlurker::OP_WL_DEBUG;
 use super::super::waterlurker::{OP_WL_FOOD_BITE, OP_WL_SPLASH};
 use super::*;
 use crate::ai::Graph;
@@ -27,7 +29,6 @@ const SIZE: usize = 0x51;
 const NORMAL: usize = 0x52;
 const DOOR: usize = 0x53;
 const FOOD: usize = 0x54;
-const FORWARDED: i32 = 77;
 const PATROL_NODES: i32 = 2;
 
 struct Character {
@@ -69,6 +70,9 @@ struct World {
     node: usize,
     entity: usize,
     bounds: Box<BvObj>,
+    view: i32,
+    anim: &'static CStr,
+    looped: bool,
 }
 
 fn text(p: *mut c_void) -> String {
@@ -83,15 +87,6 @@ unsafe extern "C" fn host(ctx: *mut c_void, op: u32, io: *mut A4Io) -> i32 {
         OP_GAME => {
             unsafe { std::ptr::copy(&raw const w.game, io.p[0].cast(), 1) };
             return 1;
-        }
-        a4::OP_GA3 => {
-            let inner = unsafe { &*io.p[0].cast::<Io>() };
-            let name = match get_ptr(inner, 4) {
-                0 => String::new(),
-                p => format!(" {}", text(p as *mut c_void)),
-            };
-            w.log.push(format!("forward {i}{name}"));
-            return FORWARDED;
         }
         a4::OP_SOUND_EXISTS => return w.sound_exists.into(),
         a4::OP_SOUND_ID => return SOUND_ID,
@@ -110,6 +105,16 @@ unsafe extern "C" fn host(ctx: *mut c_void, op: u32, io: *mut A4Io) -> i32 {
             w.log
                 .push(format!("attack {size:#x} {damage:#x} {}", io.f[0]));
         }
+        a4::OP_FRUSTUM_BODY => return w.view,
+        a4::OP_BODY_RIGHT_UP_FWD => io.f[..3].copy_from_slice(&[1.0, 0.0, 0.0]),
+        OP_GUI_PLAY => {
+            w.log.push(format!("gui {}", text(io.p[0])));
+            (io.p[1], io.i[1]) = (SOUND as *mut c_void, SOUND_ID);
+        }
+        OP_GUI_VALID => return (w.sound_exists && i == SOUND_ID).into(),
+        OP_LIGHT_COLOR => io.f[..4].copy_from_slice(&[0.5, 0.25, i as f32, 1.0]),
+        OP_SET_LIGHT_COLOR => w.log.push(format!("light {i} {:?}", &io.f[..4])),
+        nav::OP_DRAW => w.log.push(format!("draw {i} {:?}", &io.f[7..11])),
         OP_BODY_BV => io.p[1] = (&raw mut *w.bounds).cast(),
         OP_PART_COUNT => {
             assert_eq!(i, PART_PATROL);
@@ -117,7 +122,9 @@ unsafe extern "C" fn host(ctx: *mut c_void, op: u32, io: *mut A4Io) -> i32 {
         }
         OP_PATROL_NODE => {
             io.f[0] = 1.5 + i as f32;
+            io.p[1] = w.anim.as_ptr().cast_mut().cast();
             io.p[2] = w.node as *mut c_void;
+            io.i[2] = w.looped.into();
         }
         OP_SOUND_PLAY => {
             w.log.push(format!("sound {}", text(io.p[0])));
@@ -169,6 +176,9 @@ impl World {
             node: 0,
             entity: 0,
             bounds: Box::new(BvObj { vptr: 0, bv }),
+            view: 0,
+            anim: c"",
+            looped: false,
         });
         let name = b"brute";
         w.game = Game {
@@ -188,7 +198,16 @@ impl World {
     fn call(&mut self, op: u32, io: &mut Io) -> i32 {
         let mut table = Table::to_host(std::ptr::from_mut(self).cast(), host);
         (table.base, table.en) = (&raw mut *self.base, self.en);
-        call(&H(&table), op, io)
+        super::super::engine::call(&H(&table), op, io)
+    }
+
+    fn life(&mut self, op: u32, i: [i32; 2], p: usize) -> u64 {
+        let mut table = Table::to_host(std::ptr::from_mut(self).cast(), host);
+        (table.base, table.en) = (&raw mut *self.base, self.en);
+        let h = H(&table);
+        let mut io = A4Io::new();
+        (io.i[0], io.i[1], io.p[0]) = (i[0], i[1], p as *mut c_void);
+        life(&mut self.base, &h, &mut Ga3Via(&h), op, &io)
     }
 
     fn run(&mut self, op: u32, i: i32, f: f32) -> (i32, Io) {
@@ -321,15 +340,22 @@ fn animation_names_depend_on_kind_pose_and_flight() {
 }
 
 #[test]
-fn play_anim_uses_the_live_pose_and_leaves_pose_animations_to_the_host() {
+fn play_anim_names_follow_the_live_pose() {
     let mut w = World::new(KIND_PIG);
     w.fix.pose = 1;
     w.pod().move_type = 1;
     assert_eq!(w.logged(OP_PLAY_ANIM, 3, 0.0), ["find FleeQuadruped"]);
     w.pod().move_type = 0;
     assert_eq!(w.logged(OP_PLAY_ANIM, 3, 0.0), ["find RunQuadruped"]);
-    let (r, _) = w.run(OP_PLAY_ANIM, ANIM_NOTICE_POSE, 0.0);
-    assert_eq!((r, &w.log[..]), (FORWARDED, &["forward 15".to_owned()][..]));
+    assert_eq!(
+        w.logged(OP_PLAY_ANIM, ANIM_NOTICE_POSE, 0.0),
+        ["find NoticeQuadruped"]
+    );
+    w.anim = c"Sniff";
+    assert_eq!(
+        w.logged(OP_PLAY_ANIM, ANIM_PATROL_NODE, 0.0),
+        ["find Sniff"]
+    );
 }
 
 #[test]
@@ -403,7 +429,6 @@ fn commands_reach_their_host_op() {
             0.0,
             format!("op {} 1 0", a4::OP_CALLBACK_DEATH),
         ),
-        (OP_PLAYER_YAW, 0, 0.0, format!("forward {OP_PLAYER_YAW}")),
     ] {
         assert_eq!(w.logged(op, i, f), [expected]);
     }
@@ -484,14 +509,142 @@ fn hunt_sound_starts_again_only_after_the_last_one_ended() {
 }
 
 #[test]
-fn tesla_loop_carries_its_sound_name_to_the_host() {
+fn tesla_loop_starts_once_then_follows_the_volume_until_faded_out() {
     let mut w = World::new(KIND_PIG);
     w.pod().extra[1] = b"loop.snt".to_vec();
+    assert_eq!(w.logged(OP_TESLA, T_SND_LOOP, 0.5), ["gui loop.snt"]);
+    w.sound_exists = true;
     assert_eq!(
         w.logged(OP_TESLA, T_SND_LOOP, 0.5),
-        [format!("forward {OP_TESLA} loop.snt")]
+        [format!("op {OP_GUI_VOLUME} 0 0.5")]
     );
-    assert_eq!(w.logged(OP_TESLA, 0, 0.5), [format!("forward {OP_TESLA}")]);
+    assert_eq!(
+        w.logged(OP_TESLA, T_SND_FADE_OUT, 0.0),
+        [format!("op {OP_GUI_FADE_OUT} 0 2")]
+    );
+    assert_eq!(w.logged(OP_TESLA, T_SND_LOOP, 0.5), ["gui loop.snt"]);
+}
+
+#[test]
+fn tesla_env_reports_health_and_stops_when_inactive_or_player_dead() {
+    let mut w = World::new(KIND_PIG);
+    w.game.player_health = 62.0;
+    for (dead, active, stop) in [(false, true, 0), (true, true, 1), (false, false, 1)] {
+        (w.game.player_dead, w.game.active) = (dead, active);
+        let (r, io) = w.run(OP_TESLA, T_ENV, 0.0);
+        assert_eq!((r, io.f[0]), (stop, 62.0));
+    }
+}
+
+#[test]
+fn tesla_light_colors_go_to_and_from_the_indexed_light() {
+    let mut w = World::new(KIND_PIG);
+    let (_, io) = w.run(OP_TESLA, T_LIGHT_COLOR, 0.0);
+    assert_eq!(io.f, [0.5, 0.25, 0.0, 1.0]);
+    let mut io = Io::default();
+    (io.i, io.f) = (
+        [T_SET_LIGHT_COLOR, 1, 0, 0, 0, 0, 0, 0],
+        [0.1, 0.2, 0.3, 0.4],
+    );
+    w.call(OP_TESLA, &mut io);
+    assert_eq!(w.log, ["light 1 [0.1, 0.2, 0.3, 0.4]"]);
+}
+
+#[test]
+fn player_view_needs_the_whole_body_unless_the_player_is_close() {
+    let mut w = World::new(0);
+    w.player.state.position = v3(10.0, 2.0, 3.0);
+    let seen = |w: &mut World, view| {
+        w.view = view;
+        w.run(OP_INSIDE_PLAYER_VIEW, 0, 0.0).0
+    };
+    assert_eq!([0, 1, 2].map(|v| seen(&mut w, v)), [0, 0, 0]);
+    w.player.state.position = v3(2.0, 2.0, 3.0);
+    assert_eq!([0, 1, 2].map(|v| seen(&mut w, v)), [0, 1, 1]);
+}
+
+#[test]
+fn patrol_node_info_tells_missing_empty_single_and_looped_apart() {
+    let mut w = World::new(KIND_PIG);
+    let info = |w: &mut World, i| w.run(OP_PATROL_NODE_INFO, i, 0.0).0;
+    assert_eq!(info(&mut w, PATROL_NODES), 0);
+    assert_eq!(info(&mut w, 0), 1);
+    w.anim = c"Sniff";
+    assert_eq!(info(&mut w, 0), 2);
+    w.looped = true;
+    assert_eq!(info(&mut w, 0), 3);
+}
+
+#[test]
+fn lurker_debug_texts_are_picked_by_kind() {
+    let mut w = World::new(KIND_LURKER);
+    assert_eq!(
+        w.logged(OP_WL_DEBUG, 1, 0.0),
+        [format!("message {MESSAGE_DEBUG} Found food but no node..")]
+    );
+    assert!(w.logged(OP_WL_DEBUG, 3, 0.0).is_empty());
+}
+
+#[test]
+fn player_yaw_and_move_delay_use_the_characters() {
+    let mut w = World::new(KIND_PIG);
+    w.player.state.yaw = 1.25;
+    assert_eq!(w.run(OP_PLAYER_YAW, 0, 0.0).1.f[0], 1.25);
+    w.run(OP_BODY_SET_MOVE_DELAY, 0, 0.75);
+    assert_eq!(w.enemy.state.move_delay_count, 0.75);
+}
+
+#[test]
+fn changing_pose_stops_the_body_and_ignores_the_current_pose() {
+    let mut w = World::new(KIND_PIG);
+    w.enemy.state.moving = [true, true];
+    w.life(LIFE_CHANGE_POSE, [0, 0], 0);
+    assert_eq!(w.enemy.state.moving, [true, true]);
+    w.life(LIFE_CHANGE_POSE, [1, 0], 0);
+    assert_eq!(w.fix.pose, 1);
+    assert_eq!(w.enemy.state.moving, [false, false]);
+    assert_eq!(w.enemy.state.move_delay_count, 0.5);
+}
+
+#[test]
+fn disabled_triggers_send_a_busy_pig_back_to_patrol() {
+    for (kind, from, to) in [(KIND_PIG, 9, 3), (KIND_PIG, 0, -1), (KIND_LURKER, 9, -1)] {
+        let mut w = World::new(kind);
+        (w.fix.cur, w.fix.next) = (from, -1);
+        w.life(LIFE_DISABLE_TRIGGERS, [0, 0], 0);
+        assert_eq!(w.fix.next, to);
+    }
+}
+
+#[test]
+fn food_is_in_range_within_the_detection_height_of_the_feet() {
+    let mut w = World::new(KIND_LURKER);
+    w.pod().height = 0.5;
+    for (y, near) in [(1.3, 1), (2.0, 0)] {
+        let food = fake_body("food");
+        unsafe { Body::from_entity(food) }.set_position(v3(0.0, y, 0.0));
+        assert_eq!(w.life(LIFE_IN_RANGE_OF_FOOD, [0, 0], food), near);
+    }
+}
+
+#[test]
+fn render_solid_draws_the_lurker_body_and_the_attack_shape() {
+    for (kind, state, shapes) in [
+        (KIND_PIG, 3, vec![]),
+        (KIND_PIG, 12, vec![3]),
+        (KIND_PIG, 15, vec![]),
+        (KIND_LURKER, 15, vec![2, 3]),
+    ] {
+        let mut w = World::new(kind);
+        w.fix.cur = state;
+        w.life(LIFE_RENDER_SOLID, [0, 0], 0);
+        let drawn: Vec<i32> = w
+            .log
+            .iter()
+            .filter_map(|l| l.strip_prefix("draw ")?.split(' ').next()?.parse().ok())
+            .collect();
+        assert_eq!(drawn, shapes);
+    }
 }
 
 #[test]

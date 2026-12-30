@@ -7,7 +7,7 @@ use super::a4_state::{
     OP_ANIM_SET_ACTIVE, OP_ANIM_SET_LOOP, OP_ANIM_SET_REL_TIME, OP_ANIM_SET_SPEED,
     OP_ANIM_SET_TIME, OP_ANIM_SET_WEIGHT, OP_ANIM_TIME, OP_ATTACK_HIT_SOUND, OP_ATTACK_SHAPE,
     OP_BODY_EXISTS, OP_BODY_RIGHT_UP_FWD, OP_BODY_SET_FEET, OP_CALLBACK_DEATH, OP_CAM_COLLIDE_MESH,
-    OP_CAM_POS, OP_DAMAGE_MUL, OP_DEBUG_DAMAGE, OP_FADE_TO_SMOKE, OP_FOOD_BEGIN, OP_FOOD_IS_FOOD,
+    OP_CAM_POS, OP_DEBUG_DAMAGE, OP_FADE_TO_SMOKE, OP_FOOD_BEGIN, OP_FOOD_IS_FOOD,
     OP_FOOD_IS_OBJECT, OP_FOOD_LOWEST_Y, OP_FOOD_POS, OP_FRUSTUM_BODY, OP_FRUSTUM_BODY_AT,
     OP_GROUND_RAY, OP_LIGHT_LEVEL_AT, OP_MESH_EXISTS, OP_MESH_SET_ACTIVE, OP_MESH_VISIBLE,
     OP_ON_DAMAGE, OP_ON_RESET_PROPERTIES, OP_PLAYER_SANITY, OP_RAND_RECT, OP_SET_ENTITY_OFFSET,
@@ -109,11 +109,7 @@ pub fn give_damage(b: &mut Base, h: &H, amount: f32, strength: i32) {
             amount *= 0.5;
         }
     }
-    let mut io = Io::new();
-    io.f[0] = amount;
-    io.i[0] = strength;
-    h.call(OP_DAMAGE_MUL, &mut io);
-    amount *= io.f[0];
+    amount *= super::grunt::damage_mul(g(c.cur));
     s(c.health, g(c.health) - amount);
     let mut io = Io::new();
     io.f[0] = amount;

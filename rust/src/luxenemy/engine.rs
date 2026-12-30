@@ -1,7 +1,9 @@
 use super::a4_enemy as e;
+use super::a4_state::Ga3Via;
 use super::a4_state::{
-    self as a4, Base, H, Io as A4Io, OP_ANIM_SET_SPEED as HOST_ANIM_SPEED, OP_CALLBACK_DEATH,
-    OP_CAM_POS, OP_SOUND_EXISTS, OP_SOUND_ID, OP_STEP_SIZE as HOST_STEP_SIZE,
+    self as a4, Base, H, Io as A4Io, OP_ANIM_SET_SPEED as HOST_ANIM_SPEED, OP_BODY_RIGHT_UP_FWD,
+    OP_BODY_SET_FEET, OP_CALLBACK_DEATH, OP_CAM_POS, OP_FRUSTUM_BODY, OP_MESH_VISIBLE,
+    OP_SOUND_EXISTS, OP_SOUND_ID, OP_STEP_SIZE as HOST_STEP_SIZE,
 };
 use super::ctx::g;
 use super::en1::{KIND_LURKER, KIND_PIG, Pod};
@@ -11,13 +13,14 @@ use super::grunt::{
 };
 use super::host::*;
 use super::machine::MSG_HELP_ME;
-use super::manpig::{ANIM_IDLE_EXTRA_POSE, OP_ATTACK_EX, OP_PLAY_HUNT_SOUND};
+use super::manpig::*;
 use super::mover::{ANIM_BACKWARD, ANIM_IDLE, ANIM_RUN, ANIM_WALK};
-use super::nav::{self, OP_NODE_USED_AS_GOAL, get_ptr, node_pos, put_ptr};
-use super::save::{OP_PART_COUNT, OP_PATROL_NODE, PART_PATROL};
-use super::tesla::{OP_TESLA, T_SND_LOOP};
+use super::nav::{self, OP_NODE_USED_AS_GOAL, get_ptr, node_pos};
+use super::save::{OP_PART_COUNT, OP_PATROL_NODE, PART_LIGHTS, PART_PATROL};
+use super::tesla::*;
 use super::water::{OP_WATER_SPLASH, SPLASH_PS};
-use super::waterlurker::{OP_WL_FOOD_BITE, OP_WL_SPLASH};
+use super::waterlurker::{OP_WL_DEBUG, OP_WL_FOOD_BITE, OP_WL_SPLASH};
+use super::{dist3, host::v_of as vec_of};
 use crate::engine_api::{body::Body, char::Char, ent::Ent};
 use crate::luxfx::ffi12::ohpl_a12b_music_enemy;
 use crate::luxmap::a7_ffi::Ctx as MapCtx;
@@ -25,11 +28,27 @@ use crate::luxmap::mhelper::check_line_of_sight;
 use crate::luxmap::mmap::{Broadcast, M};
 use crate::math::bv::{Bv, BvObj};
 use crate::math::ffi_bv::{ohpl_bv_intersect, ohpl_bv_point_inside};
-use crate::math::{Vector3f, normalized, sub3, v3};
+use crate::math::{Vector3f, add3, mul3, normalized, sub3, v3};
 use crate::string::float_to_string;
-use std::ffi::{CString, c_void};
+use std::ffi::{CStr, CString, c_void};
 
 pub const OP_GAME: u32 = 154;
+pub const OP_MESH_SET_VISIBLE: u32 = 170;
+pub const OP_MESH_ILLUMINATION: u32 = 171;
+pub const OP_LIGHT_COLOR: u32 = 172;
+pub const OP_SET_LIGHT_COLOR: u32 = 173;
+pub const OP_LIGHTS_VISIBLE: u32 = 174;
+pub const OP_FX_RESET: u32 = 175;
+pub const OP_FADE_ALPHA: u32 = 176;
+pub const OP_GUI_PLAY: u32 = 177;
+pub const OP_GUI_VALID: u32 = 178;
+pub const OP_GUI_VOLUME: u32 = 179;
+pub const OP_GUI_FADE_OUT: u32 = 180;
+
+const FRUSTUM_INSIDE: i32 = 2;
+const NEAR_VIEW_DIST: f32 = 2.25;
+const SIDE_SAMPLE: f32 = 0.4;
+const GUI_FADE_OUT_SPEED: f32 = 2.0;
 pub const OP_BODY_BV: u32 = 155;
 pub const OP_CHAR_SET_ACTIVE: u32 = 156;
 pub const OP_TERROR: u32 = 157;
@@ -76,11 +95,13 @@ pub struct Game {
     pub terror: f32,
     pub light_level: f32,
     pub avg_speed: f32,
+    pub player_health: f32,
     pub player_dead: bool,
     pub lantern: bool,
     pub crouching: bool,
     pub triggers_disabled: bool,
     pub activate_sound_allowed: bool,
+    pub active: bool,
 }
 
 const _: () = assert!(size_of::<Game>() == 96);
@@ -100,15 +121,17 @@ impl Game {
             terror: 0.0,
             light_level: 0.0,
             avg_speed: 0.0,
+            player_health: 0.0,
             player_dead: false,
             lantern: false,
             crouching: false,
             triggers_disabled: false,
             activate_sound_allowed: false,
+            active: false,
         }
     }
 
-    fn fetch(h: &H) -> Option<Self> {
+    pub(super) fn fetch(h: &H) -> Option<Self> {
         let mut game = Self::empty();
         (h.qp(OP_GAME, (&raw mut game).cast()) != 0).then_some(game)
     }
@@ -165,11 +188,12 @@ fn bounds(h: &H, kind: i32, object: usize) -> *mut Bv {
 }
 
 pub fn anim_name(kind: i32, n: i32, pig: bool, fleeing: bool, pose: i32) -> String {
-    let suffix = match pose {
-        0 if pig => "Biped",
-        1 if pig => "Quadruped",
+    let pose_suffix = match pose {
+        0 => "Biped",
+        1 => "Quadruped",
         _ => "",
     };
+    let suffix = if pig { pose_suffix } else { "" };
     match kind {
         ANIM_BACKWARD => "Backward".into(),
         ANIM_IDLE => format!("Idle{suffix}"),
@@ -182,7 +206,14 @@ pub fn anim_name(kind: i32, n: i32, pig: bool, fleeing: bool, pose: i32) -> Stri
         ANIM_SWING_CLAWS => format!("SwingClaws0{n}"),
         ANIM_SWING_LAUNCH => "SwingLaunch".into(),
         ANIM_FLINCH => "Flinch".into(),
-        ANIM_DEAD => "Dead".into(),
+        ANIM_DEAD | ANIM_DEAD_PLAIN => "Dead".into(),
+        ANIM_IDLE_EXTRA_POSE => format!("Idle{pose_suffix}Extra{n}"),
+        ANIM_NOTICE_POSE => format!("Notice{pose_suffix}"),
+        ANIM_THREAT_LOOP => format!("ThreatLoop{pose_suffix}"),
+        ANIM_ATTACK_POSE => format!("Attack{pose_suffix}{n}"),
+        ANIM_BITE => format!("Bite{pose_suffix}"),
+        ANIM_CHARGE => format!("Charge{pose_suffix}"),
+        ANIM_FLINCH_POSE => format!("Flinch{pose_suffix}"),
         _ => String::new(),
     }
 }
@@ -190,14 +221,12 @@ pub fn anim_name(kind: i32, n: i32, pig: bool, fleeing: bool, pose: i32) -> Stri
 fn play_anim(h: &H, io: &Io) -> bool {
     let b = base(h);
     let pose = g(unsafe { (*b.c).pose });
-    let name = anim_name(
-        io.i[0],
-        io.i[1],
-        b.kind == KIND_PIG,
-        pod(h).move_type != 0,
-        pose,
-    );
-    let name = c_text(name.as_bytes());
+    let name = if io.i[0] == ANIM_PATROL_NODE {
+        patrol_animation(h, io.i[1])
+    } else {
+        let (pig, fleeing) = (b.kind == KIND_PIG, pod(h).move_type != 0);
+        c_text(anim_name(io.i[0], io.i[1], pig, fleeing, pose).as_bytes())
+    };
     let [_, _, looped, by_speed, sync, _, use_move, _] = io.i.map(|v| v != 0);
     e::play_anim_impl(
         b,
@@ -314,6 +343,127 @@ fn patrol_node(h: &H, i: i32) -> Option<A4Io> {
     io.i[0] = i;
     h.call(OP_PATROL_NODE, &mut io);
     Some(io)
+}
+
+fn patrol_animation(h: &H, i: i32) -> CString {
+    let text = patrol_node(h, i).map_or(std::ptr::null_mut(), |n| n.p[1]);
+    if text.is_null() {
+        return CString::default();
+    }
+    unsafe { CStr::from_ptr(text.cast_const().cast()) }.to_owned()
+}
+
+fn patrol_node_info(h: &H, io: &mut Io) -> i32 {
+    let i = io.i[0];
+    let Some(node) = patrol_node(h, i) else {
+        return 0;
+    };
+    io.f[0] = node.f[0];
+    if patrol_animation(h, i).is_empty() {
+        1
+    } else if node.i[2] != 0 {
+        3
+    } else {
+        2
+    }
+}
+
+fn inside_player_view(h: &H, game: &Game) -> bool {
+    let (Some(body), Some(player)) =
+        (unsafe { (Char::from_body(game.body), Char::from_body(game.player)) })
+    else {
+        return false;
+    };
+    let pos = body.position();
+    let view = h.q(OP_FRUSTUM_BODY);
+    if dist3(pos, player.position()) < NEAR_VIEW_DIST {
+        return view != 0;
+    }
+    if view != FRUSTUM_INSIDE {
+        return false;
+    }
+    let mut basis = A4Io::new();
+    h.call(OP_BODY_RIGHT_UP_FWD, &mut basis);
+    let right = v3(basis.f[0], basis.f[1], basis.f[2]);
+    let side = mul3(mul3(right, body.size().x), SIDE_SAMPLE);
+    let eye = h.q3(OP_CAM_POS);
+    [pos, add3(pos, side), sub3(pos, side)]
+        .into_iter()
+        .any(|to| check_line_of_sight(eye, to, true))
+}
+
+pub(super) fn force_tesla_sighting(h: &H) {
+    let p = pod(h);
+    if p.is_tesla() {
+        p.tesla.force_sighting(&mut Ga3Via(h));
+    }
+}
+
+fn gui_sound_valid(h: &H, (sound, id): (*mut c_void, i32)) -> bool {
+    !sound.is_null() && h.pi(OP_GUI_VALID, sound, id) != 0
+}
+
+fn gui_sound_loop(h: &H, volume: f32) {
+    let p = pod(h);
+    if gui_sound_valid(h, p.gui) {
+        h.pf(OP_GUI_VOLUME, p.gui.0, volume);
+        return;
+    }
+    let name = c_text(&p.extra[1]);
+    let mut io = A4Io::new();
+    io.p[0] = name.as_ptr().cast_mut().cast();
+    h.call(OP_GUI_PLAY, &mut io);
+    let id = if io.p[1].is_null() { p.gui.1 } else { io.i[1] };
+    p.gui = (io.p[1], id);
+}
+
+fn gui_sound_fade_out(h: &H) {
+    let p = pod(h);
+    if gui_sound_valid(h, p.gui) {
+        h.pf(OP_GUI_FADE_OUT, p.gui.0, GUI_FADE_OUT_SPEED);
+    }
+    p.gui.0 = std::ptr::null_mut();
+}
+
+fn tesla_effect(h: &H, game: &Game, io: &mut Io) -> i32 {
+    let [what, i, ..] = io.i;
+    let mut host = A4Io::new();
+    host.i[0] = i;
+    match what {
+        T_ENV => {
+            io.f[0] = game.player_health;
+            return (game.player_dead || !game.active).into();
+        }
+        T_MESH_VISIBLE => return h.q(OP_MESH_VISIBLE),
+        T_SET_MESH_VISIBLE => {
+            h.qi(OP_MESH_SET_VISIBLE, i);
+        }
+        T_LIGHT_COUNT => return h.qi(OP_PART_COUNT, PART_LIGHTS),
+        T_LIGHT_COLOR => {
+            h.call(OP_LIGHT_COLOR, &mut host);
+            io.f.copy_from_slice(&host.f[..4]);
+        }
+        T_SET_LIGHT_COLOR => {
+            host.f[..4].copy_from_slice(&io.f);
+            h.call(OP_SET_LIGHT_COLOR, &mut host);
+        }
+        T_SET_LIGHTS_VISIBLE => {
+            h.qi(OP_LIGHTS_VISIBLE, i);
+        }
+        T_ILLUMINATION => {
+            h.pf(OP_MESH_ILLUMINATION, std::ptr::null_mut(), io.f[0]);
+        }
+        T_FX_RESET => {
+            h.q(OP_FX_RESET);
+        }
+        T_FADE_ALPHA => {
+            h.pf(OP_FADE_ALPHA, std::ptr::null_mut(), io.f[0]);
+        }
+        T_SND_LOOP => gui_sound_loop(h, io.f[0]),
+        T_SND_FADE_OUT => gui_sound_fade_out(h),
+        _ => {}
+    }
+    0
 }
 
 fn hunt_sound(h: &H) {
@@ -435,7 +585,36 @@ fn engine_call(h: &H, op: u32, io: &mut Io) -> i32 {
         OP_BODY_SET_ACTIVE => {
             h.pi(OP_CHAR_SET_ACTIVE, game.body as *mut c_void, i);
         }
-        OP_PLAY_ANIM if i < ANIM_IDLE_EXTRA_POSE => return play_anim(h, io).into(),
+        OP_PLAY_ANIM => return play_anim(h, io).into(),
+        OP_SEEN_BY_PLAYER => return e::is_seen_by_player(base(h), h).into(),
+        OP_IN_FOV_AT_FEET => return e::in_player_fov_at_feet(h, vec_of(io.v[0])).into(),
+        OP_VISIBLE_AT_FEET => {
+            return e::visible_to_player_at_feet(base(h), h, vec_of(io.v[0])).into();
+        }
+        OP_TELEPORT_FEET => {
+            let mut feet = A4Io::new();
+            feet.f[..3].copy_from_slice(&io.v[0]);
+            h.call(OP_BODY_SET_FEET, &mut feet);
+        }
+        OP_BODY_SET_MOVE_DELAY => {
+            if let Some(c) = unsafe { Char::from_body(game.body) } {
+                c.set_move_delay(io.f[0]);
+            }
+        }
+        OP_INSIDE_PLAYER_VIEW => return inside_player_view(h, &game).into(),
+        OP_FORCE_TESLA => force_tesla_sighting(h),
+        OP_PLAYER_YAW => character(h, game.player, OP_BODY_YAW, io),
+        OP_PATROL_NODE_INFO => return patrol_node_info(h, io),
+        OP_TESLA => return tesla_effect(h, &game, io),
+        OP_WL_DEBUG => {
+            let text: &[u8] = match i {
+                0 => b"Found food!",
+                1 => b"Found food but no node..",
+                2 => b"to eat state!\n",
+                _ => return 0,
+            };
+            message(h, MESSAGE_DEBUG, text);
+        }
         OP_ANIM_EXISTS => return (!base(h).cur_anim.is_null()).into(),
         OP_ANIM_SET_SPEED => {
             h.pf(HOST_ANIM_SPEED, base(h).cur_anim, io.f[0]);
@@ -541,11 +720,6 @@ fn engine_call(h: &H, op: u32, io: &mut Io) -> i32 {
         OP_PLAY_HUNT_SOUND => hunt_sound(h),
         OP_WL_SPLASH => splash(h, &game, i),
         OP_WL_FOOD_BITE => return bite_food(h, &game, io).into(),
-        OP_TESLA if i == T_SND_LOOP => {
-            let name = c_text(&pod(h).extra[1]);
-            put_ptr(io, 4, name.as_ptr() as usize);
-            return forward(h, op, io);
-        }
         _ => return forward(h, op, io),
     }
     0

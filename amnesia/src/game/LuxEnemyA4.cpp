@@ -4,6 +4,7 @@
 #include "LuxMapHelper.h"
 #include "LuxMapHandler.h"
 #include "LuxPlayer.h"
+#include "LuxEffectHandler.h"
 #include "LuxEffectRenderer.h"
 #include "LuxDebugHandler.h"
 #include "LuxHelpFuncs.h"
@@ -16,11 +17,6 @@
 #include "LuxProgressLogHandler.h"
 
 // Host table of the Rust enemy logic: one engine call per op, no decisions.
-
-static cVector3f A4Get(const float *apSrc)
-{
-	return cVector3f(apSrc[0], apSrc[1], apSrc[2]);
-}
 
 static void A4Put(float *apDest, const cVector3f &avV)
 {
@@ -66,6 +62,8 @@ void iLuxEnemy::FillGame(OhplAeGame &aGame)
 	aGame.terror = pPlayer->GetTerror();
 	aGame.lightLevel = pPlayer->GetHelperLightLevel()->GetNormalLightLevel();
 	aGame.avgSpeed = pPlayer->GetAvgSpeed();
+	aGame.playerHealth = pPlayer->GetHealth();
+	aGame.active = IsActive();
 	aGame.playerDead = pPlayer->IsDead();
 	aGame.lantern = pPlayer->GetHelperLantern()->IsActive();
 	aGame.crouching = pPlayer->GetCurrentMoveState() == eLuxMoveState_Normal && pPlayer->GetCurrentMoveStateData()->IsCrouching();
@@ -83,7 +81,6 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 
 	switch(alOp)
 	{
-	case kOhplA4Op_GA3:				return pEnemy->Ga3bCall(apIo->i[0], static_cast<OhplGa3Io*>(apIo->p[0]));
 	case kOhplA4Op_NODE_CONTAINER:
 	{
 		tString sType = cString::SetFileExt(cString::GetFileName(pEnemy->msFileName),"");
@@ -194,7 +191,7 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 		iEntity3D *pSplash = NULL;
 		if(apIo->i[0] == kOhplAeSplash_PS)	pSplash = pWorld->CreateParticleSystem(sName, sFile, 1);
 		else								pSplash = pWorld->CreateSoundEntity(sName, sFile, true);
-		if(pSplash) pSplash->SetPosition(A4Get(f));
+		if(pSplash) pSplash->SetPosition(cVector3f(f[0], f[1], f[2]));
 		return 0;
 	}
 
@@ -231,7 +228,7 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	case kOhplA4Op_PLAYER_SANITY:	f[0] = pPlayer->GetSanity(); return 0;
 	case kOhplA4Op_SUBMESH_NUM:		return pEnemy->mpMeshEntity->GetSubMeshEntityNum();
 	case kOhplA4Op_ADD_GLOW:		gpBase->mpEffectRenderer->AddEnemyGlow(pEnemy->mpMeshEntity->GetSubMeshEntity(apIo->i[0]), f[0]); return 0;
-	case kOhplA4Op_LIGHT_LEVEL_AT:	f[0] = gpBase->mpMapHelper->GetLightLevelAtPos(A4Get(f)); return 0;
+	case kOhplA4Op_LIGHT_LEVEL_AT:	f[0] = gpBase->mpMapHelper->GetLightLevelAtPos(cVector3f(f[0], f[1], f[2])); return 0;
 	case kOhplA4Op_MESH_VISIBLE:	return pEnemy->mpMeshEntity->IsVisible() ? 1 : 0;
 
 	case kOhplA4Op_FADE_TO_SMOKE:	pEnemy->FadeToSmoke(apIo->i[0] != 0); return 0;
@@ -239,7 +236,7 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	{
 		float fDist = 0;
 		cVector3f vNormal;
-		bool bHit = gpBase->mpMapHelper->GetClosestCharCollider(A4Get(f), cVector3f(0,-1,0), 0.5f, &fDist, &vNormal, NULL);
+		bool bHit = gpBase->mpMapHelper->GetClosestCharCollider(cVector3f(f[0], f[1], f[2]), cVector3f(0,-1,0), 0.5f, &fDist, &vNormal, NULL);
 		f[3] = fDist;
 		return bHit ? 1 : 0;
 	}
@@ -252,7 +249,6 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	}
 
 	case kOhplA4Op_DEBUG_DAMAGE:	gpBase->mpDebugHandler->AddMessage(_W("Enemy damage ") + cString::ToStringW(f[0]), false); return 0;
-	case kOhplA4Op_DAMAGE_MUL:		f[0] = pEnemy->GetDamageMul(f[0], apIo->i[0]); return 0;
 	case kOhplA4Op_ON_DAMAGE:		pEnemy->OnDamage(f[0], apIo->i[0]); return 0;
 	case kOhplA4Op_CALLBACK_DEATH:	pEnemy->RunCallbackFunc(apIo->i[0] ? "OnAutoDisabled" : "OnDeath"); return 0;
 	case kOhplA4Op_ATTACK_SHAPE:
@@ -277,15 +273,18 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	case kOhplA4Op_MESH_EXISTS:		return pEnemy->mpMeshEntity ? 1 : 0;
 	case kOhplA4Op_MESH_SET_ACTIVE:	pEnemy->mpMeshEntity->SetActive(apIo->i[0] != 0); pEnemy->mpMeshEntity->SetVisible(apIo->i[0] != 0); return 0;
 	case kOhplA4Op_ON_RESET_PROPERTIES:	pEnemy->OnResetProperties(); return 0;
-	case kOhplA4Op_BODY_SET_FEET:	pEnemy->mpCharBody->SetFeetPosition(A4Get(f)); return 0;
+	case kOhplA4Op_BODY_SET_FEET:	pEnemy->mpCharBody->SetFeetPosition(cVector3f(f[0], f[1], f[2])); return 0;
 
 	case kOhplA4Op_FRUSTUM_BODY:
-		return pPlayer->GetCamera()->GetFrustum()->CollideBoundingVolume(pEnemy->mpCharBody->GetCurrentBody()->GetBoundingVolume()) != eCollision_Outside ? 1 : 0;
+	{
+		eCollision view = pPlayer->GetCamera()->GetFrustum()->CollideBoundingVolume(pEnemy->mpCharBody->GetCurrentBody()->GetBoundingVolume());
+		return view == eCollision_Inside ? 2 : (view != eCollision_Outside ? 1 : 0);
+	}
 	case kOhplA4Op_FRUSTUM_BODY_AT:
 	{
 		cBoundingVolume bv;
 		bv = *pEnemy->mpCharBody->GetCurrentBody()->GetBoundingVolume();
-		bv.SetPosition(A4Get(f));
+		bv.SetPosition(cVector3f(f[0], f[1], f[2]));
 		return pPlayer->GetCamera()->GetFrustum()->CollideBoundingVolume(&bv) != eCollision_Outside ? 1 : 0;
 	}
 
@@ -364,12 +363,47 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 	{
 		iLowLevelGraphics *pGfx = pEnemy->mpNavDraw->GetLowLevelGfx();
 		cColor color(f[7], f[8], f[9], f[10]);
-		if(apIo->i[0] == kOhplAeDraw_Line)	pGfx->DrawLine(A4Get(f), A4Get(f+3), color);
-		else								pGfx->DrawSphere(A4Get(f), f[6], color);
+		switch(apIo->i[0])
+		{
+		case kOhplAeDraw_Sphere:	pGfx->DrawSphere(cVector3f(f[0], f[1], f[2]), f[6], color); break;
+		case kOhplAeDraw_Line:		pGfx->DrawLine(cVector3f(f[0], f[1], f[2]), cVector3f(f[3], f[4], f[5]), color); break;
+		case kOhplAeDraw_Body:		pEnemy->mpCharBody->GetCurrentBody()->RenderDebugGeometry(pGfx, color); break;
+		case kOhplAeDraw_Shape:
+			pEnemy->GetMap()->GetPhysicsWorld()->RenderShapeDebugGeometry(pEnemy->GetAttackShape(0), *static_cast<cMatrixf*>(apIo->p[0]), pGfx, color);
+			break;
+		}
 		return 0;
 	}
+	case kOhplA4Op_MESH_SET_VISIBLE:	pEnemy->mpMeshEntity->SetVisible(apIo->i[0] != 0); return 0;
+	case kOhplA4Op_MESH_ILLUMINATION:	pEnemy->mpMeshEntity->SetIlluminationAmount(f[0]); return 0;
+	case kOhplA4Op_LIGHT_COLOR:
+	{
+		cColor col = pEnemy->mvLights[apIo->i[0]]->GetDiffuseColor();
+		f[0] = col.r; f[1] = col.g; f[2] = col.b; f[3] = col.a;
+		return 0;
+	}
+	case kOhplA4Op_SET_LIGHT_COLOR:	pEnemy->mvLights[apIo->i[0]]->SetDiffuseColor(cColor(f[0], f[1], f[2], f[3])); return 0;
+	case kOhplA4Op_LIGHTS_VISIBLE:
+		for(size_t i=0; i<pEnemy->mvLights.size(); ++i) pEnemy->mvLights[i]->SetVisible(apIo->i[0] != 0);
+		return 0;
+	case kOhplA4Op_FX_RESET:
+		gpBase->mpEffectHandler->GetImageTrail()->FadeTo(0, 1);
+		pPlayer->FadeAspectMulTo(1.0f, 10.0f);
+		pPlayer->FadeFOVMulTo(1.0f,1.0f);
+		return 0;
+	case kOhplA4Op_FADE_ALPHA:		gpBase->mpEffectHandler->GetFade()->SetDirectAlpha(f[0]); return 0;
+	case kOhplA4Op_GUI_PLAY:
+	{
+		cSoundEntry *pEntry = gpBase->mpEngine->GetSound()->GetSoundHandler()->PlayGui(static_cast<const char*>(apIo->p[0]), true, 1.0f);
+		apIo->p[1] = pEntry;
+		if(pEntry) apIo->i[1] = pEntry->GetId();
+		return 0;
+	}
+	case kOhplA4Op_GUI_VALID:		return gpBase->mpEngine->GetSound()->GetSoundHandler()->IsValid(static_cast<cSoundEntry*>(apIo->p[0]), apIo->i[0]) ? 1 : 0;
+	case kOhplA4Op_GUI_VOLUME:		static_cast<cSoundEntry*>(apIo->p[0])->FadeVolumeMulTo(f[0], 10.0f); return 0;
+	case kOhplA4Op_GUI_FADE_OUT:	static_cast<cSoundEntry*>(apIo->p[0])->FadeOut(f[0]); return 0;
 	case kOhplA4Op_FOOD_BODY:		apIo->p[1] = static_cast<cLuxProp_Object*>(apIo->p[0])->GetBody(0); return 0;
-	case kOhplA4Op_BODY_IMPULSE:	static_cast<iPhysicsBody*>(apIo->p[0])->AddImpulse(A4Get(f)); return 0;
+	case kOhplA4Op_BODY_IMPULSE:	static_cast<iPhysicsBody*>(apIo->p[0])->AddImpulse(cVector3f(f[0], f[1], f[2])); return 0;
 	case kOhplA4Op_FOOD_DAMAGE:
 	{
 		cLuxProp_Object *pFood = static_cast<cLuxProp_Object*>(apIo->p[0]);

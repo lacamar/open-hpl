@@ -1,7 +1,6 @@
 //! Data of the Grunt and WaterLurker shell `cLuxEnemyRs`: loader variables, the pointers the
 //! Rust handlers read, and the save data state fix-up. The shell keeps a pointer to a [`Pod`].
 
-use super::a4_state::{Ga3Via, H, Table};
 use super::ctx::{Ctx, Env, P};
 use super::engine::Door;
 use super::host::Host;
@@ -40,29 +39,29 @@ pub(super) struct PigVars {
     lantern_sensitivity: f32,
 }
 
-#[repr(C)]
+#[derive(Debug, PartialEq)]
 pub struct PigSave {
-    threaten_on_alert: bool,
-    flee_from_player: bool,
-    auto_disable_after_flee: bool,
-    allow_zero_wait: bool,
-    tesla_terror: bool,
-    tesla_fade_disabled: bool,
-    tesla_sound_disabled: bool,
-    tesla_easy_escape_disabled: bool,
-    lantern_sensitivity: f32,
-    idle_behavior: i32,
-    patrol_move_speed: i32,
-    run_speed_mul: f32,
-    damage_mul: f32,
-    hunt_pause_time_mul: f32,
-    current_move_type: i32,
+    pub(super) threaten_on_alert: bool,
+    pub(super) flee_from_player: bool,
+    pub(super) auto_disable_after_flee: bool,
+    pub(super) allow_zero_wait: bool,
+    pub(super) tesla_terror: bool,
+    pub(super) tesla_fade_disabled: bool,
+    pub(super) tesla_sound_disabled: bool,
+    pub(super) tesla_easy_escape_disabled: bool,
+    pub(super) lantern_sensitivity: f32,
+    pub(super) idle_behavior: i32,
+    pub(super) patrol_move_speed: i32,
+    pub(super) run_speed_mul: f32,
+    pub(super) damage_mul: f32,
+    pub(super) hunt_pause_time_mul: f32,
+    pub(super) current_move_type: i32,
 }
 
 pub struct Pod {
     pub(super) pv: PigVars,
     pub(super) pig_ctx: PigCtx,
-    tesla: Tesla,
+    pub(super) tesla: Tesla,
     pub(super) move_type: i32,
     pub(super) extra: [Vec<u8>; 2],
     wait_time: f32,
@@ -76,6 +75,7 @@ pub struct Pod {
     pub(super) ps: [Vec<u8>; 4],
     pub(super) snd: [Vec<u8>; 4],
     pub(super) hunt: (*mut c_void, i32),
+    pub(super) gui: (*mut c_void, i32),
     pub(super) doors: Vec<Door>,
 }
 
@@ -132,6 +132,7 @@ pub(super) unsafe fn new(
         ps: Default::default(),
         snd: Default::default(),
         hunt: (null_mut(), -1),
+        gui: (null_mut(), -1),
         doors: Vec::new(),
     });
     let c = unsafe { &mut *ctx };
@@ -190,6 +191,15 @@ pub(super) unsafe fn new(
     Box::into_raw(p)
 }
 
+pub(super) unsafe fn fix_states(cur: *mut i32, next: *mut i32, prev: *mut i32) {
+    for s in [cur, next, prev] {
+        let s = unsafe { &mut *s };
+        if *s >= STATE_PIG_START {
+            *s = STATE_LAST;
+        }
+    }
+}
+
 pub(super) unsafe fn free(p: *mut Pod) {
     if !p.is_null() {
         // SAFETY: caller contract.
@@ -223,31 +233,6 @@ pub(super) unsafe fn load(p: &mut Pod, kind: i32, v: &Vars, cfg: *mut AeCfg) {
     for ((n, ps), snd) in SPLASH.iter().zip(&mut p.ps).zip(&mut p.snd) {
         *ps = s(&format!("SplashPS_{n}"));
         *snd = s(&format!("SplashSound_{n}"));
-    }
-}
-
-/// `InRangeOfFood`: the food is within the detection height of the feet.
-///
-/// # Safety
-/// `p` live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_in_range_of_food(p: *const Pod, y_dist: f32) -> bool {
-    // SAFETY: caller contract.
-    y_dist.abs() <= unsafe { (*p).height }
-}
-
-/// Saves of the other pig types hold states of the pig range; these enemies cannot be in it.
-///
-/// # Safety
-/// The three pointers are live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_fix_states(cur: *mut i32, next: *mut i32, prev: *mut i32) {
-    for s in [cur, next, prev] {
-        // SAFETY: caller contract.
-        let s = unsafe { &mut *s };
-        if *s >= STATE_PIG_START {
-            *s = STATE_LAST;
-        }
     }
 }
 
@@ -328,6 +313,63 @@ impl Pod {
         self.tesla.after_world_load(h);
     }
 
+    pub(super) fn in_range_of_food(&self, y_dist: f32) -> bool {
+        y_dist.abs() <= self.height
+    }
+
+    pub(super) fn set_tesla_option(&mut self, h: &mut dyn Host, which: i32, on: bool) {
+        match which {
+            0 => self.tesla.fade_disabled = on,
+            1 => {
+                self.tesla.sound_disabled = on;
+                if on {
+                    Tesla::fade_out_sound(h);
+                }
+            }
+            _ => self.tesla.easy_escape_disabled = on,
+        }
+    }
+
+    pub(super) fn pig_save(&self) -> PigSave {
+        let (v, t) = (&self.pv, &self.tesla);
+        PigSave {
+            threaten_on_alert: v.threaten_on_alert,
+            flee_from_player: v.flee_from_player,
+            auto_disable_after_flee: v.auto_disable_after_flee,
+            allow_zero_wait: v.allow_zero_wait,
+            tesla_terror: t.terror,
+            tesla_fade_disabled: t.fade_disabled,
+            tesla_sound_disabled: t.sound_disabled,
+            tesla_easy_escape_disabled: t.easy_escape_disabled,
+            lantern_sensitivity: v.lantern_sensitivity,
+            idle_behavior: v.idle_behavior,
+            patrol_move_speed: v.patrol_move_speed,
+            run_speed_mul: v.run_speed_mul,
+            damage_mul: v.damage_mul,
+            hunt_pause_time_mul: v.hunt_pause_time_mul,
+            current_move_type: self.move_type,
+        }
+    }
+
+    pub(super) fn pig_load(&mut self, i: &PigSave) {
+        let v = &mut self.pv;
+        v.threaten_on_alert = i.threaten_on_alert;
+        v.flee_from_player = i.flee_from_player;
+        v.auto_disable_after_flee = i.auto_disable_after_flee;
+        v.allow_zero_wait = i.allow_zero_wait;
+        v.lantern_sensitivity = i.lantern_sensitivity;
+        v.idle_behavior = i.idle_behavior;
+        v.patrol_move_speed = i.patrol_move_speed;
+        v.run_speed_mul = i.run_speed_mul;
+        v.damage_mul = i.damage_mul;
+        v.hunt_pause_time_mul = i.hunt_pause_time_mul;
+        self.tesla.terror = i.tesla_terror;
+        self.tesla.fade_disabled = i.tesla_fade_disabled;
+        self.tesla.sound_disabled = i.tesla_sound_disabled;
+        self.tesla.easy_escape_disabled = i.tesla_easy_escape_disabled;
+        self.move_type = i.current_move_type;
+    }
+
     pub(super) fn reset_tesla(&mut self, h: &mut dyn Host) {
         if self.is_tesla() {
             self.tesla.reset_effects(h);
@@ -348,86 +390,6 @@ pub(super) unsafe fn update_tesla(p: *mut Pod, e: &mut Env, dt: f32) {
         if (*p).pig.is_tesla {
             let (n, w) = (&raw mut (*p).pv.tesla_notice, &raw mut (*p).wait_time);
             (*p).tesla.update(e, n, w, dt);
-        }
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_pig_save(p: *const Pod, out: *mut PigSave) {
-    let (p, o) = unsafe { (&*p, &mut *out) };
-    let (v, t) = (&p.pv, &p.tesla);
-    *o = PigSave {
-        threaten_on_alert: v.threaten_on_alert,
-        flee_from_player: v.flee_from_player,
-        auto_disable_after_flee: v.auto_disable_after_flee,
-        allow_zero_wait: v.allow_zero_wait,
-        tesla_terror: t.terror,
-        tesla_fade_disabled: t.fade_disabled,
-        tesla_sound_disabled: t.sound_disabled,
-        tesla_easy_escape_disabled: t.easy_escape_disabled,
-        lantern_sensitivity: v.lantern_sensitivity,
-        idle_behavior: v.idle_behavior,
-        patrol_move_speed: v.patrol_move_speed,
-        run_speed_mul: v.run_speed_mul,
-        damage_mul: v.damage_mul,
-        hunt_pause_time_mul: v.hunt_pause_time_mul,
-        current_move_type: p.move_type,
-    };
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_pig_load(p: *mut Pod, i: *const PigSave) {
-    let (p, i) = unsafe { (&mut *p, &*i) };
-    let v = &mut p.pv;
-    v.threaten_on_alert = i.threaten_on_alert;
-    v.flee_from_player = i.flee_from_player;
-    v.auto_disable_after_flee = i.auto_disable_after_flee;
-    v.allow_zero_wait = i.allow_zero_wait;
-    v.lantern_sensitivity = i.lantern_sensitivity;
-    v.idle_behavior = i.idle_behavior;
-    v.patrol_move_speed = i.patrol_move_speed;
-    v.run_speed_mul = i.run_speed_mul;
-    v.damage_mul = i.damage_mul;
-    v.hunt_pause_time_mul = i.hunt_pause_time_mul;
-    p.tesla.terror = i.tesla_terror;
-    p.tesla.fade_disabled = i.tesla_fade_disabled;
-    p.tesla.sound_disabled = i.tesla_sound_disabled;
-    p.tesla.easy_escape_disabled = i.tesla_easy_escape_disabled;
-    p.move_type = i.current_move_type;
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_move_type(p: *const Pod) -> i32 {
-    unsafe { (*p).move_type }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_set_move_type(p: *mut Pod, t: i32) {
-    unsafe { (*p).move_type = t }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_tesla_force_sighting(p: *mut Pod, h: *const Table) {
-    unsafe {
-        if (*p).pig.is_tesla {
-            (*p).tesla.force_sighting(&mut Ga3Via(&H(&*h)));
-        }
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_en1_tesla_set(p: *mut Pod, h: *const Table, which: i32, on: bool) {
-    unsafe {
-        let t = &mut (*p).tesla;
-        match which {
-            0 => t.fade_disabled = on,
-            1 => {
-                t.sound_disabled = on;
-                if on {
-                    Tesla::fade_out_sound(&mut Ga3Via(&H(&*h)));
-                }
-            }
-            _ => t.easy_escape_disabled = on,
         }
     }
 }
@@ -495,8 +457,8 @@ mod tests {
         let p = pod(KIND_LURKER, &mut c);
         unsafe { load(p, KIND_LURKER, &v, &mut cfg) };
         assert_eq!(p.height, 0.6);
-        assert!(unsafe { ohpl_en1_in_range_of_food(p, -0.6) });
-        assert!(!unsafe { ohpl_en1_in_range_of_food(p, 0.61) });
+        assert!(p.in_range_of_food(-0.6));
+        assert!(!p.in_range_of_food(0.61));
         let sounds: [&[u8]; 4] = [b"", b"", b"eat.snt", b""];
         let systems: [&[u8]; 4] = [b"", b"", b"", b"attack.ps"];
         assert_eq!(p.preloads(KIND_LURKER), (sounds.to_vec(), systems.to_vec()));
@@ -568,8 +530,7 @@ mod tests {
     #[test]
     fn pig_states_are_reset() {
         let (mut a, mut b, mut c) = (3, 17, 20);
-        // SAFETY: live locals.
-        unsafe { ohpl_en1_fix_states(&mut a, &mut b, &mut c) };
+        unsafe { fix_states(&mut a, &mut b, &mut c) };
         assert_eq!((a, b, c), (3, STATE_LAST, STATE_LAST));
     }
 }

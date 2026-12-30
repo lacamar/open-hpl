@@ -15,6 +15,7 @@ const IO_BYTES: usize = std::mem::size_of::<Io>();
 const MSG_BYTES: usize = std::mem::size_of::<Msg>();
 const GA3_IO: usize = 84;
 const RECORDED_SET_ACTIVE_SPECIFIC: u32 = 80;
+const RECORDED_DAMAGE_MUL: u32 = 71;
 /// Only reached from `ohpl_a4_on_update`, whose vectors cover them.
 const INSIDE_ON_UPDATE: &[&str] = &[
     "ohpl_a4_update_sound_state",
@@ -296,7 +297,7 @@ fn replay_one(rec: &[u8]) -> Result<(), String> {
     while r.u32() == 1 {
         events.push(rd_event(&mut r));
     }
-    events.retain(|e| e.op != RECORDED_SET_ACTIVE_SPECIFIC);
+    events.retain(|e| e.op != RECORDED_SET_ACTIVE_SPECIFIC && e.op != RECORDED_DAMAGE_MUL);
     let ret = r.u32();
     let outs = r
         .bytes(OUT_BYTES.get(id as usize).copied().unwrap_or(0))
