@@ -103,8 +103,7 @@ pub struct Contact {
 
 const _: () = assert!(size_of::<Contact>() == 44);
 
-type BreakFn = unsafe extern "C" fn(*mut c_void);
-type CollideFn = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, *const Contact);
+type CollideFn = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, *const Contact, f64);
 
 #[repr(C)]
 pub struct Host {
@@ -142,7 +141,7 @@ pub struct Host {
     pub play_particles: unsafe extern "C" fn(usize, Text, Text, *const Matrixf),
     pub own_map: unsafe extern "C" fn(*mut c_void) -> usize,
     pub arm_contacts: unsafe extern "C" fn(*mut c_void, f64) -> bool,
-    pub set_contact_hooks: unsafe extern "C" fn(BreakFn, CollideFn),
+    pub set_contact_hooks: unsafe extern "C" fn(CollideFn),
     pub names: unsafe extern "C" fn(*mut c_void) -> *mut Names,
     pub update_gui_screen: unsafe extern "C" fn(*mut c_void),
     pub gui: unsafe extern "C" fn(*mut c_void, *mut Gui),

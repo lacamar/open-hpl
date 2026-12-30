@@ -6,7 +6,7 @@ use super::procanim;
 use crate::engine_api::body::Body;
 use crate::engine_api::char::Char;
 use crate::engine_api::ent::Ent;
-use crate::math::{add3, fma, mul3, normalized, sub3, translation, v3};
+use crate::math::{add3, fma, len3, mul3, normalized, sub3, translation, v3};
 use crate::resources::vars::{Vars, vars};
 use crate::somalux::s5c_game::ohpl_s5c_game_interact_distance;
 use crate::somalux::s5d_player::ohpl_s5d_body;
@@ -53,7 +53,7 @@ fn names_of<'a>(ent: *mut c_void) -> &'a mut Names {
     unsafe { &mut *(host().names)(ent) }
 }
 
-fn script_call(ent: *mut c_void, decl: &str, args: &[Arg], ret: *mut bool) {
+pub(super) fn script_call(ent: *mut c_void, decl: &str, args: &[Arg], ret: *mut bool) {
     let decl = Text::new(decl.as_bytes());
     unsafe { (host().call_entity)(ent, decl, args.as_ptr(), args.len(), ret) };
 }
@@ -252,10 +252,6 @@ pub(super) fn break_entity(ent: *mut c_void) {
     queue(&BREAKS, map, ent as usize);
 }
 
-pub(super) unsafe extern "C" fn break_from_contact(ent: *mut c_void) {
-    break_entity(ent);
-}
-
 pub(super) fn add_body_callback(ent: *mut c_void) {
     let h = host();
     let start = match unsafe { (h.own_map)(ent) } {
@@ -288,18 +284,49 @@ pub(crate) unsafe extern "C" fn collide_from_contact(
     body: *mut c_void,
     other: *mut c_void,
     contact: *const Contact,
+    armed_at: f64,
 ) {
     let map = unsafe { (host().map_or_current)(ent) };
-    if map == 0 || !core_at(ent).mbScriptCollision {
+    let contact = unsafe { *contact };
+    if map != 0 && core_at(ent).mbScriptCollision {
+        let hit = Collision {
+            ent: ent as usize,
+            body: body as usize,
+            other: other as usize,
+            contact,
+        };
+        queue(&COLLISIONS, map, hit);
+    }
+    let c = core_at(ent);
+    let gate = logic::break_gate(
+        c.mbBreakable,
+        c.mbBroken,
+        c.mbActive,
+        contact.normal_speed,
+        map != 0,
+        map_time(map),
+        armed_at,
+    );
+    if !gate {
         return;
     }
-    let hit = Collision {
-        ent: ent as usize,
-        body: body as usize,
-        other: other as usize,
-        contact: unsafe { *contact },
+    let (body, other) = unsafe {
+        (
+            Body::from_entity(body as usize),
+            Body::from_entity(other as usize),
+        )
     };
-    queue(&COLLISIONS, map, hit);
+    let exceeds = logic::break_energy_exceeds(
+        contact.normal_speed,
+        body.mass(),
+        other.mass(),
+        len3(body.velocity_at(contact.position)),
+        len3(other.velocity_at(contact.position)),
+        vars_of(ent, false).get_float(b"BreakMinEnergy", 1000.0),
+    );
+    if exceeds {
+        break_entity(ent);
+    }
 }
 
 unsafe fn write_contact(contact: &Contact, props: &[Prop], out: *mut c_void) {
@@ -672,7 +699,7 @@ mod tests {
     #[test]
     fn a_freed_map_drops_its_breaks() {
         let mut e = FakeEnt::on_map(105);
-        unsafe { break_from_contact(e.ptr()) };
+        break_entity(e.ptr());
         assert!(e.core.mbBroken);
         crate::somalux::s9_map::ohpl_s9_map_free(105);
         flush_pending(105);
@@ -786,7 +813,53 @@ mod tests {
 
     fn hit(e: &mut FakeEnt, body: usize) {
         let (body, other) = (body as *mut c_void, 3 as *mut c_void);
-        unsafe { collide_from_contact(e.ptr(), body, other, &CONTACT) };
+        unsafe { collide_from_contact(e.ptr(), body, other, &CONTACT, 0.0) };
+    }
+
+    fn moving_body(mass: f32, speed: f32) -> usize {
+        let b = fake_body("b");
+        let motion = nt::Motion {
+            mass,
+            velocity: v3(speed, 0.0, 0.0),
+            ..Default::default()
+        };
+        nt::set_motion(unsafe { Body::from_entity(b) }.state(), motion);
+        b
+    }
+
+    fn breaks(map: usize, min_energy: &str, armed_at: f64, mine: f32, theirs: f32) -> bool {
+        let mut e = breakable("vase", map, &[("BreakMinEnergy", min_energy)]);
+        e.core.mbActive = true;
+        e.core.mbBreakable = true;
+        let body = moving_body(10.0, mine) as *mut c_void;
+        let other = moving_body(2.0, theirs) as *mut c_void;
+        let contact = Contact {
+            normal_speed: 2.0,
+            ..CONTACT
+        };
+        unsafe { collide_from_contact(e.ptr(), body, other, &contact, armed_at) };
+        crate::somalux::s9_map::ohpl_s9_map_free(map);
+        e.core.mbBroken
+    }
+
+    #[test]
+    fn contact_breaks_above_the_minimum_energy_of_the_faster_body() {
+        let hit = |map, min, mine, theirs| {
+            advance_time(map, 1.0);
+            breaks(map, min, 0.0, mine, theirs)
+        };
+        assert!(hit(120, "19", 0.0, 0.0));
+        assert!(!hit(121, "21", 0.0, 0.0));
+        assert!(!hit(122, "5", 0.0, 1.0));
+        assert!(hit(123, "19", 1.0, 0.0));
+    }
+
+    #[test]
+    fn contact_breaks_only_half_a_second_after_arming() {
+        advance_time(124, 1.0);
+        assert!(!breaks(124, "1", 0.5, 0.0, 0.0));
+        advance_time(125, 1.25);
+        assert!(breaks(125, "1", 0.5, 0.0, 0.0));
     }
 
     fn script_collider(map: usize) -> FakeEnt {

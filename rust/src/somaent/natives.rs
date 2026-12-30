@@ -1,6 +1,7 @@
 use super::actions;
 use super::driver::{Ent, Host};
 use super::ent_core::Core;
+use super::interact;
 use crate::somascript::s2_as::{Engine, Frame, Soma};
 use crate::types::Color;
 use std::ffi::{c_char, c_void};
@@ -313,6 +314,7 @@ fn register_props(e: Engine) {
     );
     if has_type(e, "cLuxProp") {
         register_prop_only(&s);
+        interact::register(&s);
     }
     if has_type(e, "cLuxArea") {
         s.method("cLuxArea", "const cVector3f& GetSize()", |f| {
@@ -385,9 +387,7 @@ pub unsafe extern "C" fn ohpl_se_register_props(
     CORE_OFFSET.store(core_offset, Ordering::Relaxed);
     HOST.store(host.cast_mut(), Ordering::Relaxed);
     ENGINE.store(engine, Ordering::Relaxed);
-    unsafe {
-        ((*host).set_contact_hooks)(actions::break_from_contact, actions::collide_from_contact)
-    };
+    unsafe { ((*host).set_contact_hooks)(actions::collide_from_contact) };
     register_props(Engine(engine));
 }
 

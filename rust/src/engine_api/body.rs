@@ -2,6 +2,7 @@ use super::ent::Ent;
 use crate::backend::newton::body as nb;
 use crate::backend::newton::reg::Buoy;
 use crate::math::{Planef, matrix_mul_vec};
+use crate::physics::body::{lever_arm, point_velocity};
 use crate::physics::shell::BodyState;
 use crate::types::{Matrixf, Vector3f};
 
@@ -22,6 +23,16 @@ mod nt {
 
     pub fn set_velocity(s: &BodyState, v: Vector3f) {
         unsafe { nb::ohpl_ntb_set_velocity(s.rust, &v) };
+    }
+
+    pub fn omega(s: &BodyState) -> Vector3f {
+        let mut v = Vector3f::default();
+        unsafe { nb::ohpl_ntb_omega(s.rust, &mut v) };
+        v
+    }
+
+    pub fn mass(s: &BodyState) -> f32 {
+        nb::ohpl_ntb_mass(s.rust)
     }
 
     pub fn set_omega(s: &BodyState, v: Vector3f) {
@@ -63,6 +74,36 @@ pub(crate) mod nt {
 
     thread_local! {
         static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+        static MOTION: RefCell<Vec<(usize, Motion)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    #[derive(Clone, Copy, Default)]
+    pub struct Motion {
+        pub mass: f32,
+        pub velocity: Vector3f,
+        pub omega: Vector3f,
+    }
+
+    pub fn set_motion(body: &BodyState, motion: Motion) {
+        MOTION.with_borrow_mut(|m| m.push((std::ptr::from_ref(body) as usize, motion)));
+    }
+
+    fn motion(s: &BodyState) -> Motion {
+        let key = std::ptr::from_ref(s) as usize;
+        MOTION.with_borrow(|m| {
+            m.iter()
+                .rev()
+                .find(|e| e.0 == key)
+                .map_or_else(Motion::default, |e| e.1)
+        })
+    }
+
+    pub fn omega(s: &BodyState) -> Vector3f {
+        motion(s).omega
+    }
+
+    pub fn mass(s: &BodyState) -> f32 {
+        motion(s).mass
     }
 
     pub fn take() -> Vec<String> {
@@ -73,8 +114,8 @@ pub(crate) mod nt {
         LOG.with(|l| l.borrow_mut().push(s));
     }
 
-    pub fn velocity(_: &BodyState) -> Vector3f {
-        Vector3f::default()
+    pub fn velocity(s: &BodyState) -> Vector3f {
+        motion(s).velocity
     }
 
     pub fn set_velocity(_: &BodyState, v: Vector3f) {
@@ -171,7 +212,7 @@ impl Body {
     }
 
     pub fn mass(self) -> f32 {
-        nb::ohpl_ntb_mass(self.handle())
+        nt::mass(self.state())
     }
 
     pub fn set_mass(self, mass: f32) {
@@ -196,6 +237,16 @@ impl Body {
 
     pub fn set_linear_velocity(self, v: Vector3f) {
         nt::set_velocity(self.state(), v);
+    }
+
+    pub fn velocity_at(self, pos: Vector3f) -> Vector3f {
+        let arm = lever_arm(
+            pos,
+            self.local_position(),
+            &self.local_matrix(),
+            self.mass_centre(),
+        );
+        point_velocity(self.linear_velocity(), nt::omega(self.state()), arm)
     }
 
     pub fn set_angular_velocity(self, v: Vector3f) {

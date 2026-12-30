@@ -1,5 +1,4 @@
 use super::*;
-use crate::somaent::ffi::ohpl_gs1_break_gate;
 use std::cell::RefCell;
 
 struct Mock(RefCell<Vec<String>>, fn(usize, &[u8]));
@@ -55,22 +54,6 @@ fn map_time_is_the_time_of_its_own_map() {
     ohpl_s9_map_free(a);
     assert_eq!(map_time(a), 0.0);
     assert_eq!(map_time(b), 0.25);
-    ohpl_s9_map_free(b);
-}
-
-#[test]
-fn break_gate_opens_half_a_second_after_the_start_on_its_own_map() {
-    let (a, b) = (0x7400, 0x7500);
-    fired(a, 1.0, |_, _| {});
-    fired(b, 9.0, |_, _| {});
-    let start = map_time(a);
-    let gate = |map| ohpl_gs1_break_gate(true, false, true, 1.0, map, start);
-    fired(a, 0.5, |_, _| {});
-    assert!(!gate(a));
-    fired(a, 0.25, |_, _| {});
-    assert!(gate(a));
-    assert!(!ohpl_gs1_break_gate(true, false, true, 1.0, 0, -1.0));
-    ohpl_s9_map_free(a);
     ohpl_s9_map_free(b);
 }
 

@@ -210,16 +210,6 @@ public:
 		int mlStatesUsed;
 	};
 	std::vector<cConnection> mvConnections;
-	struct cInteractConnection
-	{
-		tString msName;
-		cSomaID mPropID;
-		bool mbInvert;
-		int mlEasing;
-	};
-	std::vector<cInteractConnection> mvInteractConnections;
-	void UpdateInteractConnectionLeader();
-	void ChangeInteractConnectionState(float afT);
 	void ChangeConnectionState(int alState);
 
 	std::vector<cColor> mvEffectDefaults;

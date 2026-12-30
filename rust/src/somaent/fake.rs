@@ -286,11 +286,7 @@ pub unsafe extern "C" fn arm_contacts(e: P, start: f64) -> bool {
     first
 }
 
-pub unsafe extern "C" fn set_contact_hooks(
-    _: unsafe extern "C" fn(P),
-    _: unsafe extern "C" fn(P, P, P, *const Contact),
-) {
-}
+pub unsafe extern "C" fn set_contact_hooks(_: unsafe extern "C" fn(P, P, P, *const Contact, f64)) {}
 
 const CONTACT_TYPE: usize = 5;
 const CONTACT_PROPS: [(&CStr, usize); 5] = [

@@ -197,7 +197,7 @@ struct OhplSeHost
 	void (*play_particles)(size_t map, OhplSeText name, OhplSeText file, const cMatrixf *);
 	size_t (*own_map)(void *);
 	bool (*arm_contacts)(void *, double start);
-	void (*set_contact_hooks)(void (*break_entity)(void *), void (*collide)(void *, void *body, void *other, const hpl::cPhysicsContactData *));
+	void (*set_contact_hooks)(void (*collide)(void *, void *body, void *other, const hpl::cPhysicsContactData *, double armed_at));
 	struct OhplSeNames *(*names)(void *);
 	void (*update_gui_screen)(void *);
 	void (*gui)(void *, OhplSeGui *);

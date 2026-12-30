@@ -1,6 +1,7 @@
 //! Name and callback strings of `cSomaLuxEntity`; the C++ shell holds one box and indexes it by `eSeStr`.
 
 use super::gui_screen::Target;
+use super::interact::Link;
 use super::procanim::Anim;
 use std::collections::BTreeMap;
 
@@ -12,6 +13,7 @@ pub struct Names {
     vars: BTreeMap<Vec<u8>, Vec<u8>>,
     pub(super) procs: Vec<Anim>,
     pub(super) screen: Target,
+    pub(super) links: Vec<Link>,
 }
 
 impl Names {

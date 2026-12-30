@@ -12,6 +12,7 @@ pub(crate) mod fake;
 pub(crate) mod ffi;
 pub mod geom;
 mod gui_screen;
+mod interact;
 pub mod logic;
 pub mod motion;
 pub mod names;

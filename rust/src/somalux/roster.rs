@@ -98,7 +98,7 @@ impl Roster {
         0
     }
 
-    fn by_id(&self, id: Id) -> usize {
+    pub(crate) fn by_id(&self, id: Id) -> usize {
         let live = self.ents.iter().find(|e| e.id() == id);
         let dead = || {
             self.destroyed
@@ -341,7 +341,7 @@ mod tests {
         e.core.mbActive = true;
         e.core.mbScriptCollision = true;
         let none = std::ptr::null_mut();
-        unsafe { collide_from_contact(e.ptr(), none, none, &Contact::default()) };
+        unsafe { collide_from_contact(e.ptr(), none, none, &Contact::default(), 0.0) };
         let calls = |map| {
             post_update(&Quiet, None, map, &mut Roster::default(), 0.5);
             let log = crate::somaent::driver::tests::take();

@@ -6,7 +6,6 @@ use super::geom::{self, Obb};
 use super::logic;
 use super::motion::{self, Move, Rotate};
 use super::props::{self, Op, Vars};
-use crate::somalux::s9_map::map_time;
 use crate::string_ffi::units;
 use crate::types::{Color, Matrixf, Vector3f};
 use std::ffi::c_void;
@@ -194,31 +193,6 @@ pub unsafe extern "C" fn ohpl_gs1_light_lit(col: *const Color, on: bool) -> bool
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_gs1_break_gate(
-    breakable: bool,
-    broken: bool,
-    active: bool,
-    speed: f32,
-    map: usize,
-    start: f64,
-) -> bool {
-    let time = map_time(map);
-    logic::break_gate(breakable, broken, active, speed, map != 0, time, start)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_gs1_break_energy_exceeds(
-    speed: f32,
-    mass: f32,
-    other_mass: f32,
-    v1: f32,
-    v2: f32,
-    min_energy: f32,
-) -> bool {
-    logic::break_energy_exceeds(speed, mass, other_mass, v1, v2, min_energy)
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn ohpl_gs1_anim_update_action(
     has_mesh: bool,
     current: i32,
@@ -259,11 +233,6 @@ pub unsafe extern "C" fn ohpl_gs1_connection_state(
         }
         None => false,
     }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_gs1_interact_connection_input(t: f32, invert: bool) -> f32 {
-    logic::interact_connection_input(t, invert)
 }
 
 /// # Safety

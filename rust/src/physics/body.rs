@@ -62,20 +62,35 @@ pub(super) fn rotation(m: &Matrixf) -> Matrixf {
 }
 
 fn local_pos_from_centre<Ho: Host>(h: &Ho, b: H, pos: Vector3f) -> Vector3f {
-    let mut local = sub3(pos, h.body_local_position(b));
-    let mut centre = h.body_mass_centre(b);
-    if centre != ZERO {
-        centre = matrix_mul_vec(&rotation(&h.body_local_matrix(b)), centre);
-        local = sub3(local, centre);
+    lever_arm(
+        pos,
+        h.body_local_position(b),
+        &h.body_local_matrix(b),
+        h.body_mass_centre(b),
+    )
+}
+
+pub(crate) fn lever_arm(
+    pos: Vector3f,
+    at: Vector3f,
+    local: &Matrixf,
+    centre: Vector3f,
+) -> Vector3f {
+    let arm = sub3(pos, at);
+    if centre == ZERO {
+        return arm;
     }
-    local
+    sub3(arm, matrix_mul_vec(&rotation(local), centre))
+}
+
+pub(crate) fn point_velocity(linear: Vector3f, omega: Vector3f, arm: Vector3f) -> Vector3f {
+    let cross = cross3(omega, arm);
+    v3(linear.x + cross.x, linear.y + cross.y, linear.z + cross.z)
 }
 
 pub fn velocity_at_position<Ho: Host>(h: &Ho, b: H, pos: Vector3f) -> Vector3f {
-    let local = local_pos_from_centre(h, b, pos);
-    let lin = h.body_linear_velocity(b);
-    let cross = cross3(h.body_angular_velocity(b), local);
-    v3(lin.x + cross.x, lin.y + cross.y, lin.z + cross.z)
+    let arm = local_pos_from_centre(h, b, pos);
+    point_velocity(h.body_linear_velocity(b), h.body_angular_velocity(b), arm)
 }
 
 pub fn torque_from_force_at_position<Ho: Host>(

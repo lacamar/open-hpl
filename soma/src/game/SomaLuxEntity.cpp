@@ -469,8 +469,7 @@ static void SetScriptArgs(asIScriptContext *apCtx, const OhplSeArg *apArgs, size
 	}
 }
 
-static void (*gpSeBreak)(void *) = NULL;
-static void (*gpSeCollide)(void *, void *, void *, const cPhysicsContactData *) = NULL;
+static void (*gpSeCollide)(void *, void *, void *, const cPhysicsContactData *, double) = NULL;
 
 static void ScreenTextureSet(size_t alTexture, int alOp, int x, int y)
 {
@@ -566,7 +565,7 @@ static const OhplSeHost gSeHost = {
 		b.mfStartTime = t;
 		return true;
 	},
-	+[](void (*b)(void *), void (*c)(void *, void *, void *, const cPhysicsContactData *)) { gpSeBreak = b; gpSeCollide = c; },
+	+[](void (*c)(void *, void *, void *, const cPhysicsContactData *, double)) { gpSeCollide = c; },
 	+[](void *c) { return ((cSomaLuxEntity *)c)->mpNames; },
 	+[](void *c) { ((cSomaLuxEntity *)c)->UpdateGuiScreen(); },
 	+[](void *c, OhplSeGui *g) {
@@ -889,15 +888,7 @@ void cSomaGuiScreenRenderer::OnPostSolidDraw(cRendererCallbackFunctions *apFunct
 
 void cSomaLuxEntity::cBreakBodyCallback::OnBodyCollide(iPhysicsBody *apBody, iPhysicsBody *apCollideBody, cPhysicsContactData *apContactData)
 {
-	cSomaLuxMap *pMap = mpEntity->mpMap ? mpEntity->mpMap : cSomaLuxMap::GetCurrent();
-	gpSeCollide(mpEntity, apBody, apCollideBody, apContactData);
-	float fSpeed = apContactData->mfMaxContactNormalSpeed;
-	if (ohpl_gs1_break_gate(mpEntity->mpCore->mbBreakable, mpEntity->mpCore->mbBroken, mpEntity->mpCore->mbActive, fSpeed, (size_t)pMap, mfStartTime) == false)
-		return;
-	float fV1 = apBody->GetVelocityAtPosition(apContactData->mvContactPosition).Length();
-	float fV2 = apCollideBody->GetVelocityAtPosition(apContactData->mvContactPosition).Length();
-	if (ohpl_gs1_break_energy_exceeds(fSpeed, apBody->GetMass(), apCollideBody->GetMass(), fV1, fV2, mpEntity->mVars.GetVarFloat("BreakMinEnergy", 1000)))
-		gpSeBreak(mpEntity);
+	gpSeCollide(mpEntity, apBody, apCollideBody, apContactData, mfStartTime);
 }
 
 // iLuxEntity::ChangeConnectionState: the map callback, then every connected entity's script
@@ -924,47 +915,6 @@ void cSomaLuxEntity::ChangeConnectionState(int alState)
 					c->SetArgAddress(0, this);
 					c->SetArgDWord(1, lState);
 				});
-	}
-}
-
-// cLuxProp interact connections as in the Rebirth binary: the prop being driven leads its neighbours
-void cSomaLuxEntity::UpdateInteractConnectionLeader()
-{
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	mpCore->mInteractLeaderID = mpCore->mID;
-	for (const cInteractConnection &conn : mvInteractConnections)
-	{
-		cSomaLuxEntity *pProp = pMap ? pMap->GetEntity(conn.mPropID) : NULL;
-		if (pProp == NULL)
-			continue;
-		pProp->mpCore->mInteractLeaderID = mpCore->mID;
-		for (const cInteractConnection &conn2 : pProp->mvInteractConnections)
-		{
-			cSomaLuxEntity *pProp2 = pMap->GetEntity(conn2.mPropID);
-			if (pProp2 && pProp2 != this)
-				pProp2->mpCore->mInteractLeaderID = pProp->mpCore->mID;
-		}
-	}
-}
-
-void cSomaLuxEntity::ChangeInteractConnectionState(float afT)
-{
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	std::vector<cInteractConnection> vConnections = mvInteractConnections;
-	for (const cInteractConnection &conn : vConnections)
-	{
-		float fT = SomaEasing(conn.mlEasing, ohpl_gs1_interact_connection_input(afT, conn.mbInvert));
-		cSomaLuxEntity *pProp = pMap ? pMap->GetEntity(conn.mPropID) : NULL;
-		if (pProp == NULL)
-			continue;
-		pProp->mpCore->mfInteractConnectionState = fT;
-		if (pProp->mpCore->mInteractLeaderID == cSomaID())
-			pProp->mpCore->mInteractLeaderID = mpCore->mID;
-		if (pProp->mpCore->mInteractLeaderID == mpCore->mID)
-			pProp->Call("void OnInteractConnectionStateChange(cLuxProp@ apProp, float afT)", [&](asIScriptContext *c) {
-				c->SetArgAddress(0, this);
-				c->SetArgFloat(1, fT);
-			});
 	}
 }
 
@@ -2439,17 +2389,6 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 	}
 	if (e->GetTypeInfoByName("cLuxProp"))
 	{
-		SOMA_METHOD(e, "cLuxProp", "void AddInteractConnection(const tString&in asName, cLuxProp@ apProp, bool abInvert, eEasing aEasing=eEasing_Linear)",
-					+[](cSomaLuxEntity *p, const tString &n, cSomaLuxEntity *pProp, bool bInvert, int lEasing) {
-						if (pProp) p->mvInteractConnections.push_back({n, pProp->mpCore->mID, bInvert, lEasing});
-					});
-		SOMA_METHOD(e, "cLuxProp", "int GetInteractConnectionNum()", +[](cSomaLuxEntity *p) { return (int)p->mvInteractConnections.size(); });
-		SOMA_METHOD(e, "cLuxProp", "void RemoveInteractConnection(const tString&in asName)", +[](cSomaLuxEntity *p, const tString &n) {
-			std::erase_if(p->mvInteractConnections, [&](const cSomaLuxEntity::cInteractConnection &c) { return c.msName == n; });
-		});
-		SOMA_METHOD(e, "cLuxProp", "void RemoveAllInteractConnections()", +[](cSomaLuxEntity *p) { p->mvInteractConnections.clear(); });
-		SOMA_METHOD(e, "cLuxProp", "void UpdateInteractConnectionLeader()", +[](cSomaLuxEntity *p) { p->UpdateInteractConnectionLeader(); });
-		SOMA_METHOD(e, "cLuxProp", "void ChangeInteractConnectionState(float afT)", +[](cSomaLuxEntity *p, float t) { p->ChangeInteractConnectionState(t); });
 		SOMA_METHOD(e, "cLuxProp", "void SetStaticPhysics(bool abX)", +[](cSomaLuxEntity *p, bool b) { p->SetStaticPhysics(b); });
 		SOMA_METHOD(e, "cLuxProp", "void SetDisableCollisionUntilOutSidePlayer(bool abX)", +[](cSomaLuxEntity *p, bool b) { p->SetDisableCollisionUntilOutSidePlayer(b); });
 		SOMA_METHOD(e, "cLuxProp", "void FadeInMeshEntity(float afTime)", +[](cSomaLuxEntity *p, float t) {
