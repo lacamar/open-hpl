@@ -522,16 +522,13 @@ pub fn register(e: Engine) {
         },
     );
     s.func("void cLux_DisableSaving(float afDuration)", |f| {
-        // SAFETY: main-thread static, no other reference is live.
         let st = unsafe { &mut *PAUSE.0.get() };
         pause::disable_saving(st, f.arg(0));
     });
     s.func("void cLux_EnableSaving()", |_| {
-        // SAFETY: as above.
         unsafe { (*PAUSE.0.get()).saving_enabled = true };
     });
     s.func("bool cLux_GetSavingEnabled()", |f| {
-        // SAFETY: as above.
         f.ret(unsafe { (*PAUSE.0.get()).saving_enabled });
     });
     s.func("bool cLux_GetFootageModeActive()", |f| f.ret(false));

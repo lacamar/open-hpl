@@ -1,8 +1,3 @@
-//! Game pause/resume and saving-lock bookkeeping.
-//!
-//! Official pause (`cLuxMap::PauseSoundsAndMusic`): music and sounds pause once each, ambience
-//! follows the sounds unless it is excluded, and resuming clears every flag.
-
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pause {
