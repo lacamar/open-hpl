@@ -82,6 +82,7 @@ pub(crate) mod nt {
         pub mass: f32,
         pub velocity: Vector3f,
         pub omega: Vector3f,
+        pub mass_centre: Vector3f,
     }
 
     pub fn set_motion(body: &BodyState, motion: Motion) {
@@ -126,8 +127,8 @@ pub(crate) mod nt {
         log(format!("omega {} {} {}", v.x, v.y, v.z));
     }
 
-    pub fn mass_centre(_: &BodyState) -> Vector3f {
-        Vector3f::default()
+    pub fn mass_centre(s: &BodyState) -> Vector3f {
+        motion(s).mass_centre
     }
 
     pub fn set_mass(_: &mut BodyState, mass: f32) {

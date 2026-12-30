@@ -59,3 +59,19 @@ fn active_flag_is_the_entity_flag() {
     e.set_active(false);
     assert!(!e.active());
 }
+
+#[test]
+fn point_velocity_turns_about_the_mass_centre_of_the_body() {
+    use super::body::nt;
+    use crate::math::v3;
+    let b = unsafe { Body::from_entity(fake_body("spinner")) };
+    b.set_position(v3(1.0, 0.0, 0.0));
+    let motion = nt::Motion {
+        velocity: v3(0.0, 0.0, 5.0),
+        omega: v3(0.0, 0.0, 2.0),
+        mass_centre: v3(1.0, 0.0, 0.0),
+        ..Default::default()
+    };
+    nt::set_motion(b.state(), motion);
+    assert_eq!(b.velocity_at(v3(5.0, 0.0, 0.0)), v3(0.0, 6.0, 5.0));
+}

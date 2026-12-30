@@ -1,5 +1,6 @@
 use super::driver::Arg;
 use super::ent_core::Id;
+use super::logic::interact_connection_input;
 use super::natives::{core_at, host};
 use crate::somalux::scriptable::easing;
 use crate::somascript::s2_as::Soma;
@@ -63,8 +64,7 @@ fn update_leader(ent: *mut c_void) {
 fn change_state(ent: *mut c_void, t: f32) {
     let own = core_at(ent).mID;
     for link in links(ent).clone() {
-        let input = if link.invert { 1.0 - t } else { t };
-        let state = easing(link.easing, input.clamp(0.0, 1.0));
+        let state = easing(link.easing, interact_connection_input(t, link.invert));
         let Some(prop) = prop_of(ent, link.prop) else {
             continue;
         };
@@ -166,6 +166,18 @@ mod tests {
         assert_eq!(take(), [call]);
         change_state(a.ptr(), 2.0);
         assert_eq!(b.core.mfInteractConnectionState, 0.0);
+    }
+
+    #[test]
+    fn state_follows_the_easing_of_its_link() {
+        let mut map = Roster::default();
+        let mut a = prop(&mut map, "a", 1);
+        let mut b = prop(&mut map, "b", 2);
+        add(a.ptr(), b"ab", b.ptr(), true, 1);
+        change_state(a.ptr(), 0.75);
+        assert_eq!(b.core.mfInteractConnectionState, easing(1, 0.25));
+        assert_ne!(b.core.mfInteractConnectionState, 0.25);
+        take();
     }
 
     #[test]
