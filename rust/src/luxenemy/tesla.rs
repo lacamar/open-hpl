@@ -128,6 +128,11 @@ impl Tesla {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn sighting_forced(&self) -> bool {
+        self.force_sighting
+    }
+
     pub fn force_sighting(&mut self, h: &mut dyn Host) {
         if self.blink_state == 1 {
             if self.blink_amount >= 1.0 {

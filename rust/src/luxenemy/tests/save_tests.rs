@@ -10,7 +10,7 @@ use super::super::save::*;
 use super::*;
 use crate::luxsave::a8_props::{get, member, put, put_str, str_of};
 use crate::luxsave::{a8_table, layout, layout_gcc};
-use crate::system::serialize::{Class, Field, register};
+use crate::system::serialize::{Class, CreateFn, Field, register};
 use std::ffi::{CStr, c_void};
 use std::sync::Arc;
 
@@ -21,6 +21,23 @@ fn size_of_class(name: &[u8]) -> usize {
     layout::size(name)
         .or_else(|| layout_gcc::size(name))
         .expect("known size")
+}
+
+const PIG_SAVE: usize = 0x71;
+const LURKER_SAVE: usize = 0x72;
+const GRUNT_SAVE: usize = 0x73;
+
+unsafe extern "C" fn made<const A: usize>() -> *mut u8 {
+    A as *mut u8
+}
+
+fn creator(name: &[u8]) -> Option<CreateFn> {
+    match name {
+        b"cLuxEnemy_ManPig_SaveData" => Some(made::<PIG_SAVE>),
+        b"cLuxEnemy_WaterLurker_SaveData" => Some(made::<LURKER_SAVE>),
+        b"cLuxEnemy_Grunt_SaveData" => Some(made::<GRUNT_SAVE>),
+        _ => None,
+    }
 }
 
 fn reg(name: &[u8]) {
@@ -41,7 +58,7 @@ fn reg(name: &[u8]) {
         parent: Vec::new(),
         fields: fields.collect(),
         size: size_of_class(name),
-        create: None,
+        create: creator(name),
     });
 }
 
@@ -888,4 +905,27 @@ fn loading_a_lurker_drops_pig_range_states() {
 
 fn dist3_of(a: [f32; 3], b: [f32; 3]) -> f32 {
     super::super::dist3(v_of(a), v_of(b))
+}
+
+#[test]
+fn each_enemy_kind_creates_its_own_save_data_class() {
+    for c in [
+        b"cLuxEnemy_ManPig_SaveData".as_slice(),
+        b"cLuxEnemy_WaterLurker_SaveData",
+        b"cLuxEnemy_Grunt_SaveData",
+    ] {
+        reg(c);
+    }
+    let (_, mut b, bits) = setup();
+    let mut r = Rig::new(false);
+    for (kind, class) in [
+        (KIND_PIG, PIG_SAVE),
+        (KIND_LURKER, LURKER_SAVE),
+        (0, GRUNT_SAVE),
+    ] {
+        b.kind = kind;
+        let made = r.run(&mut b, bits, LIFE_CREATE_SAVE, [std::ptr::null_mut(); 2]);
+        assert_eq!(made, class as u64);
+    }
+    nav::destroy(bits);
 }

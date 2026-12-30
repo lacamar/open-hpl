@@ -3,6 +3,7 @@ use super::super::en1::{self, KIND_LURKER, KIND_PIG, Pod};
 use super::super::engine::*;
 use super::super::life::*;
 use super::super::manpig::*;
+use super::super::mover::MOVE_NONE;
 use super::super::nav::{self, OP_NODE_USED_AS_GOAL};
 use super::super::save::{OP_PART_COUNT, OP_PATROL_NODE, PART_PATROL};
 use super::super::tesla::*;
@@ -71,6 +72,7 @@ struct World {
     entity: usize,
     bounds: Box<BvObj>,
     view: i32,
+    nav: u64,
     anim: &'static CStr,
     looped: bool,
 }
@@ -177,6 +179,7 @@ impl World {
             entity: 0,
             bounds: Box::new(BvObj { vptr: 0, bv }),
             view: 0,
+            nav: 0,
             anim: c"",
             looped: false,
         });
@@ -203,7 +206,7 @@ impl World {
 
     fn life(&mut self, op: u32, i: [i32; 2], p: usize) -> u64 {
         let mut table = Table::to_host(std::ptr::from_mut(self).cast(), host);
-        (table.base, table.en) = (&raw mut *self.base, self.en);
+        (table.base, table.en, table.nav) = (&raw mut *self.base, self.en, self.nav);
         let h = H(&table);
         let mut io = A4Io::new();
         (io.i[0], io.i[1], io.p[0]) = (i[0], i[1], p as *mut c_void);
@@ -746,4 +749,67 @@ fn map_queries_go_to_the_map_of_the_enemy() {
         )]
     );
     mhost::set_host(None);
+}
+
+#[test]
+fn a_pose_change_message_resets_the_mover_and_reports_the_pose_only_on_request() {
+    for (send, poses) in [(0, vec![]), (1, vec![1])] {
+        let mut w = World::new(KIND_PIG);
+        w.nav = nav::create();
+        let n = unsafe { &mut *nav::ptr(w.nav) };
+        n.mover.move_state = MOVE_NONE + 3;
+        w.life(LIFE_CHANGE_POSE, [1, send], 0);
+        assert_eq!(n.mover.move_state, MOVE_NONE);
+        let sent: Vec<i32> = w
+            .fix
+            .queue
+            .msgs
+            .iter()
+            .filter(|m| m.ty == MSG_CHANGE_POSE)
+            .map(|m| m.custom_i)
+            .collect();
+        assert_eq!(sent, poses);
+        nav::destroy(w.nav);
+    }
+}
+
+#[test]
+fn each_tesla_option_switches_its_own_effect() {
+    for which in 0..3 {
+        let mut w = World::new(KIND_PIG);
+        w.sound_exists = true;
+        w.pod().gui = (SOUND as *mut c_void, SOUND_ID);
+        w.life(LIFE_TESLA_OPTION, [which, 1], 0);
+        let t = &w.pod().tesla;
+        assert_eq!(
+            [t.fade_disabled, t.sound_disabled, t.easy_escape_disabled],
+            [which == 0, which == 1, which == 2]
+        );
+        let faded = w
+            .log
+            .iter()
+            .any(|l| l.starts_with(&format!("op {OP_GUI_FADE_OUT} ")));
+        assert_eq!(faded, which == 1);
+        w.life(LIFE_TESLA_OPTION, [which, 0], 0);
+        let t = &w.pod().tesla;
+        assert_eq!(
+            [t.fade_disabled, t.sound_disabled, t.easy_escape_disabled],
+            [false; 3]
+        );
+    }
+}
+
+#[test]
+fn only_a_tesla_pig_is_forced_into_sight() {
+    for is_tesla in [false, true] {
+        let mut by_life = World::new(KIND_PIG);
+        let mut by_op = World::new(KIND_PIG);
+        for w in [&mut by_life, &mut by_op] {
+            unsafe { *w.pod().pig_ctx.is_tesla = is_tesla };
+        }
+        by_life.life(LIFE_FORCE_SIGHTING, [0, 0], 0);
+        by_op.run(OP_FORCE_TESLA, 0, 0.0);
+        assert_eq!(by_life.pod().tesla.sighting_forced(), is_tesla);
+        assert_eq!(by_op.pod().tesla.sighting_forced(), is_tesla);
+    }
 }

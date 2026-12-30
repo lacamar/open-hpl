@@ -720,7 +720,7 @@ fn engine_call(h: &H, op: u32, io: &mut Io) -> i32 {
         OP_PLAY_HUNT_SOUND => hunt_sound(h),
         OP_WL_SPLASH => splash(h, &game, i),
         OP_WL_FOOD_BITE => return bite_food(h, &game, io).into(),
-        _ => return forward(h, op, io),
+        _ => {}
     }
     0
 }
