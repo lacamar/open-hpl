@@ -122,7 +122,16 @@ fn player_looks_at_needs_the_frustum_the_range_and_a_clear_ray() {
     hits(&[]);
     assert!(looks(&mut e));
     hits(&[(0.5, body)]);
+    PHYSICS.with_borrow_mut(|p| p.ray_ends.clear());
     assert!(!looks(&mut e));
+    let aims: Vec<_> = PHYSICS.with_borrow(|p| {
+        let toward = |v: f32| if v.abs() > 0.02 { v.signum() as i8 } else { 0 };
+        p.ray_ends
+            .iter()
+            .map(|a| (toward(a.x), toward(a.y)))
+            .collect()
+    });
+    assert_eq!(aims, [(0, 0), (0, 1), (0, -1), (1, 0), (-1, 0)]);
     e.core.mbLookAtCheckRay = false;
     assert!(looks(&mut e));
     e.core.mfLookAtMaxDistance = 1.0;
@@ -176,4 +185,17 @@ fn script_lookups_search_the_current_map() {
     assert_eq!(seen, [door.ptr()]);
     PHYSICS.with_borrow_mut(|p| p.current_map = 0);
     assert!(find(b"lamp").is_null());
+}
+
+#[test]
+fn without_a_map_only_the_plain_sight_line_is_clear() {
+    let _ = map();
+    PHYSICS.with_borrow_mut(|p| p.current_map = 0);
+    hits(&[(0.5, wall())]);
+    assert!(sight(v3(10.0, 0.0, 0.0), &mut FakeEnt::new()));
+    assert!(!script_sight(false, false));
+    let (mut dist, mut normal) = (7.0, v3(1.0, 1.0, 1.0));
+    let (from, dir) = (v3(0.0, 0.0, 0.0), v3(1.0, 0.0, 0.0));
+    let body = unsafe { (HOOKS.closest_body)(&from, &dir, 5.0, &mut dist, &mut normal) };
+    assert_eq!((body, dist, normal.x), (0, 0.0, 0.0));
 }

@@ -56,6 +56,7 @@ pub struct Physics {
     pub hits: Option<Vec<(f32, usize)>>,
     pub current_map: usize,
     pub sub_meshes: Vec<(usize, Vec<SubMesh>)>,
+    pub ray_ends: Vec<Vector3f>,
     pub owners: Vec<(usize, usize)>,
     pub ray: Option<(Vector3f, Vector3f)>,
     pub dead: Vec<usize>,
@@ -158,7 +159,10 @@ pub unsafe extern "C" fn cast_ray(
     push: PushHit,
     user: P,
 ) -> bool {
-    PHYSICS.with_borrow_mut(|p| p.ray = Some(unsafe { (*from, *to) }));
+    PHYSICS.with_borrow_mut(|p| {
+        p.ray = Some(unsafe { (*from, *to) });
+        p.ray_ends.push(unsafe { *to });
+    });
     let hits = PHYSICS.with_borrow(|p| p.hits.clone());
     for &(dist, body) in hits.iter().flatten() {
         unsafe { push(user, dist, body, &crate::math::v3(0.0, 1.0, 0.0)) };
