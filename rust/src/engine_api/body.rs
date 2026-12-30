@@ -196,6 +196,10 @@ impl Body {
         self.state().collide
     }
 
+    pub fn blocks_light(self) -> bool {
+        self.state().blocks_light
+    }
+
     pub fn is_character(self) -> bool {
         self.state().is_character
     }

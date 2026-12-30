@@ -1,10 +1,14 @@
 use super::driver::tests::{HOST, log};
-use super::driver::{ARG_ADDRESS, ARG_FLOAT, ARG_INT, ARG_STRING, Arg, Contact, Gui, Text};
+use super::driver::{
+    ARG_ADDRESS, ARG_BOOL, ARG_FLOAT, ARG_INT, ARG_STRING, Arg, Contact, Gui, Text,
+};
 use super::ent_core::Core;
 use super::interaction::{Hooks, PushConnection, PushHit, Shape};
 use super::liquid::{Fog, GridVert, PushBody, PushImpact};
 use super::names::Names;
 use super::natives::install;
+use super::rays::PushSub;
+use crate::luxmap::helper::SubMesh;
 use crate::material::h7::MatState;
 use crate::resources::vars::Vars;
 use crate::somalux::roster::{Roster, ohpl_so_roster_add};
@@ -41,7 +45,6 @@ pub struct FakeEnt {
     pub sub_mesh: usize,
     pub materials: [*mut MatState; 2],
     pub sub_mesh_rendered: bool,
-    pub collides: bool,
     pub bounds: crate::math::bv::Bv,
     pub connections: Vec<(&'static str, i32, bool)>,
 }
@@ -51,6 +54,8 @@ pub struct Physics {
     pub shapes: Vec<(Shape, Vec<usize>)>,
     pub body_shapes: Vec<(usize, usize)>,
     pub hits: Option<Vec<(f32, usize)>>,
+    pub current_map: usize,
+    pub sub_meshes: Vec<(usize, Vec<SubMesh>)>,
     pub owners: Vec<(usize, usize)>,
     pub ray: Option<(Vector3f, Vector3f)>,
     pub dead: Vec<usize>,
@@ -156,7 +161,7 @@ pub unsafe extern "C" fn cast_ray(
     PHYSICS.with_borrow_mut(|p| p.ray = Some(unsafe { (*from, *to) }));
     let hits = PHYSICS.with_borrow(|p| p.hits.clone());
     for &(dist, body) in hits.iter().flatten() {
-        unsafe { push(user, dist, body) };
+        unsafe { push(user, dist, body, &crate::math::v3(0.0, 1.0, 0.0)) };
     }
     hits.is_some()
 }
@@ -187,7 +192,6 @@ impl FakeEnt {
         let mut e = FakeEnt::new();
         e.names.set_name(name.as_bytes());
         e.core.mbActive = true;
-        e.collides = true;
         e
     }
 
@@ -211,6 +215,7 @@ fn show_args(args: *const Arg, n: usize) -> String {
         .map(|a| match a.kind {
             ARG_FLOAT => format!(" {}", a.f),
             ARG_INT => format!(" {}", a.i),
+            ARG_BOOL => format!(" {}", a.i != 0),
             ARG_ADDRESS => format!(" @{}", a.p as usize),
             ARG_STRING => format!(" '{}'", show(a.s)),
             k => format!(" ?{k}"),
@@ -344,6 +349,9 @@ pub unsafe extern "C" fn render_set(_: P, set: *mut crate::gui::g1_set::Pub) {
 }
 
 pub unsafe extern "C" fn map_or_current(e: P) -> usize {
+    if e.is_null() {
+        return PHYSICS.with_borrow(|p| p.current_map);
+    }
     unsafe { (*e.cast::<FakeEnt>()).map }
 }
 
@@ -485,19 +493,25 @@ pub unsafe extern "C" fn roster(map: usize) -> *const Roster {
     map as *const Roster
 }
 
-pub unsafe extern "C" fn entities_collide(a: P, b: P) -> bool {
-    let other = String::from_utf8_lossy(unsafe { &*names(b) }.name());
-    log(format!("collide {other}"));
-    unsafe { (*a.cast::<FakeEnt>()).collides }
+pub unsafe extern "C" fn sub_meshes(body: usize, ent: P, push: PushSub, user: P) -> bool {
+    let key = if ent.is_null() { body } else { ent as usize };
+    let found = PHYSICS.with_borrow(|p| {
+        p.sub_meshes
+            .iter()
+            .find(|s| s.0 == key)
+            .map(|s| s.1.clone())
+    });
+    for sub in found.iter().flatten() {
+        unsafe { push(user, sub) };
+    }
+    ent.is_null() || found.is_some()
 }
 
-pub unsafe extern "C" fn box_collides(e: P, min: *const Vector3f, max: *const Vector3f) -> bool {
-    let (a, b) = unsafe { (*min, *max) };
-    log(format!(
-        "box {} {} {} {} {} {}",
-        a.x, a.y, a.z, b.x, b.y, b.z
-    ));
-    unsafe { (*e.cast::<FakeEnt>()).collides }
+pub unsafe extern "C" fn camera_axes(up: *mut Vector3f, right: *mut Vector3f) {
+    unsafe {
+        *up = crate::math::v3(0.0, 1.0, 0.0);
+        *right = crate::math::v3(1.0, 0.0, 0.0);
+    }
 }
 
 pub unsafe extern "C" fn mesh_new(_: Text) -> P {
@@ -592,7 +606,7 @@ pub unsafe extern "C" fn camera_sees(_: *const Vector3f, _: *const Vector3f) -> 
     PHYSICS.with_borrow(|p| p.sees)
 }
 
-pub unsafe extern "C" fn line_of_sight(_: *const Vector3f, _: *const Vector3f, _: P) -> bool {
+pub fn line_of_sight(_: Vector3f, _: Vector3f, _: P) -> bool {
     PHYSICS.with_borrow_mut(|p| {
         p.sight_lines += 1;
         p.sight_lines <= p.clear_rays

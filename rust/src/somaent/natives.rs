@@ -2,8 +2,11 @@ use super::actions;
 use super::driver::{Ent, Host};
 use super::ent_core::Core;
 use super::interact;
-use super::interaction;
+use super::interaction::{self, TYPE_PLAYER, entities};
 use crate::somascript::s2_as::{Engine, Frame, Soma};
+use crate::string::{
+    float_to_string, int_to_string, matches_wildcard, to_bool, token_to_float, token_to_int,
+};
 use crate::types::Color;
 use std::ffi::{c_char, c_void};
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
@@ -64,11 +67,55 @@ pub(super) fn stop_move(c: &mut Core) {
 }
 
 fn for_matching<F: FnMut(*mut c_void)>(name: &[u8], mut each: F) {
-    unsafe extern "C" fn call<F: FnMut(*mut c_void)>(ent: *mut c_void, user: *mut c_void) {
-        unsafe { (*user.cast::<F>())(ent) }
+    let map = unsafe { (host().map_or_current)(std::ptr::null_mut()) };
+    if map == 0 {
+        return;
     }
-    let h = host();
-    unsafe { (h.for_matching)(name.as_ptr(), name.len(), call::<F>, (&raw mut each).cast()) }
+    let player_pattern = name.eq_ignore_ascii_case(b"player");
+    for (ent, core, names) in entities(map) {
+        let (core, names) = unsafe { (&*core, &*names) };
+        if matches_wildcard(name, names.name()) || (player_pattern && core.meType == TYPE_PLAYER) {
+            each(ent as *mut c_void);
+        }
+    }
+}
+
+fn var_of<'a>(ent: *mut c_void, key: &[u8]) -> &'a [u8] {
+    unsafe { &*(host().names)(ent) }.var(key)
+}
+
+fn set_var(ent: *mut c_void, key: &[u8], value: Vec<u8>) {
+    unsafe { &mut *(host().names)(ent) }.set_var(key, value);
+}
+
+fn inc_var_int(ent: *mut c_void, key: &[u8], by: i32) {
+    let sum = token_to_int(var_of(ent, key)).wrapping_add(by);
+    set_var(ent, key, int_to_string(sum, 0));
+}
+
+fn inc_var_float(ent: *mut c_void, key: &[u8], by: f32) {
+    let sum = token_to_float(var_of(ent, key)) + by;
+    set_var(ent, key, float_to_string(sum, 20, false));
+}
+
+fn register_vars(s: &Soma, t: &str) {
+    s.method_new(t, "void IncVarInt(const tString&in asName, int alX)", |f| {
+        inc_var_int(f.this, f.str_arg(0), f.arg(1))
+    });
+    s.method_new(
+        t,
+        "void IncVarFloat(const tString&in asName, float afX)",
+        |f| inc_var_float(f.this, f.str_arg(0), f.arg(1)),
+    );
+    s.method_new(t, "bool GetVarBool(const tString&in asName)", |f| {
+        f.ret(to_bool(var_of(f.this, f.str_arg(0))))
+    });
+    s.method_new(t, "int GetVarInt(const tString&in asName)", |f| {
+        f.ret(token_to_int(var_of(f.this, f.str_arg(0))))
+    });
+    s.method_new(t, "float GetVarFloat(const tString&in asName)", |f| {
+        f.ret(token_to_float(var_of(f.this, f.str_arg(0))))
+    });
 }
 
 fn mesh_owner(mesh: *mut c_void) -> Option<*mut c_void> {
@@ -95,6 +142,7 @@ macro_rules! setters {
 
 fn register_entity(e: Engine, t: &str) {
     let s = Soma(e);
+    register_vars(&s, t);
     s.method_new(t, "const tID& GetID()", |f| f.ret_ref(&raw mut core(f).mID));
     s.method_new(t, "const cMatrixf& GetOnLoadTransform()", |f| {
         f.ret_ref(&raw mut core(f).m_mtxOnLoad)
@@ -414,6 +462,8 @@ mod tests {
     use super::*;
     use crate::somaent::driver::tests::{MESH, take};
     use crate::somaent::fake::FakeEnt;
+    use crate::somaent::fake::PHYSICS;
+    use crate::somalux::roster::Roster;
     use crate::somascript::s2_as::testreg;
 
     #[test]
@@ -447,9 +497,33 @@ mod tests {
     }
 
     #[test]
+    fn script_variables_increment_from_missing_or_present_values() {
+        let mut e = FakeEnt::named("door");
+        inc_var_int(e.ptr(), b"n", 3);
+        inc_var_int(e.ptr(), b"n", -5);
+        assert_eq!(var_of(e.ptr(), b"n"), b"-2");
+        set_var(e.ptr(), b"f", b"1.5".to_vec());
+        inc_var_float(e.ptr(), b"f", 0.25);
+        assert_eq!(token_to_float(var_of(e.ptr(), b"f")), 1.75);
+        assert_eq!(var_of(e.ptr(), b"absent"), b"");
+    }
+
+    #[test]
     fn mesh_owner_is_the_first_entity_with_that_mesh() {
-        let _e = FakeEnt::new();
-        assert_eq!(mesh_owner(MESH).map(|p| p as usize), Some(1));
+        let (mut first, mut second) = (FakeEnt::named("door"), FakeEnt::named("player"));
+        let mut map = Roster::default();
+        first.join(&mut map);
+        second.join(&mut map);
+        PHYSICS.with_borrow_mut(|p| p.current_map = &raw const map as usize);
+        assert_eq!(mesh_owner(MESH), Some(first.ptr()));
+        let found = |pattern: &[u8]| {
+            let mut out = Vec::new();
+            for_matching(pattern, |e| out.push(e));
+            out
+        };
+        assert_eq!(found(b"do*"), [first.ptr()]);
+        second.core.meType = TYPE_PLAYER;
+        assert_eq!(found(b"PLAYER"), [second.ptr()]);
         assert_eq!(mesh_owner(std::ptr::null_mut()), None);
     }
 

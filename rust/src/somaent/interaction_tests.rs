@@ -2,8 +2,8 @@ use super::driver::Text;
 use super::driver::tests::take;
 use super::fake::{FakeEnt, PHYSICS, Physics};
 use super::geom::Obb;
-use super::interaction::on_interact;
 use super::interaction::{HOOKS, SHAPE_COMPOUND, SHAPE_NULL, Shape, change_connection_state};
+use super::interaction::{entity_boxes, on_interact};
 use super::s3::OhplS3Id;
 use crate::engine_api::body::Body;
 use crate::engine_api::tests::fake_body;
@@ -226,7 +226,9 @@ unsafe extern "C" fn push(user: *mut c_void, b: *const Obb) {
 
 fn boxes(ent: &mut FakeEnt, shapes: bool) -> Vec<(f32, f32)> {
     let mut out: Vec<(f32, f32)> = Vec::new();
-    unsafe { (HOOKS.entity_boxes)(ent.ptr(), shapes, push, (&raw mut out).cast()) };
+    for b in entity_boxes(ent.ptr(), shapes) {
+        unsafe { push((&raw mut out).cast(), &b) };
+    }
     out
 }
 
@@ -272,7 +274,7 @@ fn entity_boxes_follow_the_entity_type_and_body_shapes() {
 #[test]
 fn box_helpers_answer_through_the_hook_table() {
     let (min, max): (Vector3f, Vector3f) = (v3(0.0, 0.0, 0.0), v3(2.0, 2.0, 2.0));
-    let b = unsafe { (HOOKS.aabb_to_obb)(&min, &max) };
+    let b = super::geom::aabb_to_obb(min, max);
     assert!(unsafe { (HOOKS.point_in_obb)(&b, &v3(1.0, 1.0, 1.0)) });
     assert!(!unsafe { (HOOKS.point_in_obb)(&b, &v3(3.0, 1.0, 1.0)) });
 }

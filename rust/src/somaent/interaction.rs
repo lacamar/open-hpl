@@ -5,6 +5,7 @@ use super::geom::{self, Obb};
 use super::logic::connection_state;
 use super::names::Names;
 use super::natives::{core_at, host};
+use super::rays;
 use super::s3::{IdHost, Ids, OhplS3Id};
 use super::{liquid, sight};
 use crate::engine_api::body::Body;
@@ -24,7 +25,7 @@ const CONNECTION_CALLBACK: usize = 9;
 
 const TYPE_AREA: i32 = 1;
 const TYPE_LIQUID_AREA: i32 = 2;
-const TYPE_PLAYER: i32 = 6;
+pub(super) const TYPE_PLAYER: i32 = 6;
 
 pub const SHAPE_COMPOUND: i32 = 1;
 pub const SHAPE_NULL: i32 = 2;
@@ -43,7 +44,7 @@ pub struct Shape {
 const _: () = assert!(size_of::<Shape>() == 108);
 
 pub(super) type PushBox = unsafe extern "C" fn(P, *const Obb);
-pub(super) type PushHit = unsafe extern "C" fn(P, f32, usize);
+pub(super) type PushHit = unsafe extern "C" fn(P, f32, usize, *const Vector3f);
 pub(super) type PushConnection = unsafe extern "C" fn(P, Text, i32, bool);
 
 #[repr(C)]
@@ -64,9 +65,7 @@ pub struct Hooks {
         *mut usize,
         *mut f32,
     ) -> bool,
-    pub aabb_to_obb: unsafe extern "C" fn(*const Vector3f, *const Vector3f) -> Obb,
     pub point_in_obb: unsafe extern "C" fn(*const Obb, *const Vector3f) -> bool,
-    pub entity_boxes: unsafe extern "C" fn(P, bool, PushBox, P),
     pub shape_boxes: unsafe extern "C" fn(P, *const Matrixf, PushBox, P),
     pub create_liquid: unsafe extern "C" fn(P, P),
     pub place_liquid: unsafe extern "C" fn(P),
@@ -78,11 +77,21 @@ pub struct Hooks {
     pub ray_hits_entity:
         unsafe extern "C" fn(P, *const Vector3f, *const Vector3f, f32, *mut f32) -> bool,
     pub obb_overlap: unsafe extern "C" fn(*const Obb, *const Obb) -> bool,
-    pub ray_hits_obb:
-        unsafe extern "C" fn(*const Obb, *const Vector3f, *const Vector3f, f32, *mut f32) -> bool,
+    pub line_of_sight: unsafe extern "C" fn(*const Vector3f, *const Vector3f, P) -> bool,
+    pub script_line_of_sight:
+        unsafe extern "C" fn(*const Vector3f, *const Vector3f, bool, bool, P) -> bool,
+    pub player_looks_at: unsafe extern "C" fn(P) -> bool,
+    pub entities_collide: unsafe extern "C" fn(P, P) -> bool,
+    pub closest_body_callback:
+        unsafe extern "C" fn(P, usize, Text, *const Vector3f, *const Vector3f, f32),
 }
 
 pub(super) static HOOKS: Hooks = Hooks {
+    line_of_sight: rays::line_of_sight_hook,
+    script_line_of_sight: rays::script_line_of_sight_hook,
+    player_looks_at: rays::player_looks_at_hook,
+    entities_collide: rays::entities_collide_hook,
+    closest_body_callback: rays::closest_body_callback_hook,
     on_interact: on_interact_hook,
     create_area_body: create_area_body_hook,
     clear_ids,
@@ -90,9 +99,7 @@ pub(super) static HOOKS: Hooks = Hooks {
     object_id: object_id_hook,
     object_from_id: object_from_id_hook,
     closest_entity: closest_entity_hook,
-    aabb_to_obb: aabb_to_obb_hook,
     point_in_obb: point_in_obb_hook,
-    entity_boxes: entity_boxes_hook,
     shape_boxes: shape_boxes_hook,
     create_liquid: liquid::create_liquid,
     place_liquid: liquid::place_liquid,
@@ -103,7 +110,6 @@ pub(super) static HOOKS: Hooks = Hooks {
     in_player_los: sight::in_player_los_hook,
     ray_hits_entity: sight::ray_hits_entity_hook,
     obb_overlap: sight::obb_overlap_hook,
-    ray_hits_obb: sight::ray_hits_obb_hook,
 };
 
 fn names_at<'a>(ent: P) -> &'a mut Names {
@@ -309,7 +315,7 @@ struct Found {
     is_entity: bool,
 }
 
-unsafe extern "C" fn push_hit(user: P, dist: f32, body: usize) {
+unsafe extern "C" fn push_hit(user: P, dist: f32, body: usize, _: *const Vector3f) {
     unsafe { &mut *user.cast::<Vec<(f32, usize)>>() }.push((dist, body));
 }
 
@@ -420,10 +426,6 @@ unsafe extern "C" fn closest_entity_hook(
     found.is_entity
 }
 
-unsafe extern "C" fn aabb_to_obb_hook(min: *const Vector3f, max: *const Vector3f) -> Obb {
-    geom::aabb_to_obb(unsafe { *min }, unsafe { *max })
-}
-
 unsafe extern "C" fn point_in_obb_hook(b: *const Obb, p: *const Vector3f) -> bool {
     geom::point_in_obb(unsafe { &*b }, unsafe { *p })
 }
@@ -494,12 +496,6 @@ pub(super) fn entity_boxes(ent: P, shapes: bool) -> Vec<Obb> {
         }
     }
     out
-}
-
-unsafe extern "C" fn entity_boxes_hook(ent: P, shapes: bool, push: PushBox, user: P) {
-    for b in entity_boxes(ent, shapes) {
-        unsafe { push(user, &b) };
-    }
 }
 
 unsafe extern "C" fn shape_boxes_hook(shape: P, m: *const Matrixf, push: PushBox, user: P) {

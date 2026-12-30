@@ -3,6 +3,7 @@ use super::logic::{self, GuiGate};
 use super::names::Names;
 use super::natives::{core_at, ent_at, host, script_engine};
 use super::procanim;
+use super::rays;
 use crate::engine_api::body::Body;
 use crate::engine_api::char::Char;
 use crate::engine_api::ent::Ent;
@@ -171,18 +172,17 @@ pub(super) fn collides_with_player(ent: *mut c_void) -> bool {
         return false;
     }
     let player = unsafe { &*(h.roster)(map) }.by_name(b"Player");
-    player != 0 && unsafe { (h.entities_collide)(ent, player as *mut c_void) }
+    player != 0 && rays::entities_collide(ent, player as *mut c_void)
 }
 
 pub(super) fn collides_with_entity(ent: *mut c_void, other: *mut c_void) -> bool {
     if other.is_null() || !core_at(ent).mbActive {
         return false;
     }
-    let h = host();
     if names_of(other).name() == b"Player" {
         return collides_with_player(ent);
     }
-    unsafe { (h.entities_collide)(ent, other) }
+    rays::entities_collide(ent, other)
 }
 
 pub(super) fn collides_with_character(ent: *mut c_void, body: *mut c_void) -> bool {
@@ -197,7 +197,7 @@ pub(super) fn collides_with_character(ent: *mut c_void, body: *mut c_void) -> bo
     }
     let half = mul3(b.size(), 0.5);
     let (min, max) = (sub3(b.position(), half), add3(b.position(), half));
-    unsafe { (host().box_collides)(ent, &min, &max) }
+    rays::collides_aabb(ent, min, max)
 }
 
 pub(crate) fn set_health(ent: *mut c_void, health: f32) {
@@ -927,36 +927,46 @@ mod tests {
         assert!(take().is_empty());
     }
 
+    fn area(name: &str, size: f32) -> FakeEnt {
+        let mut e = FakeEnt::named(name);
+        e.core.meType = 1;
+        e.core.mvSize = v3(size, size, size);
+        e
+    }
+
+    fn player_at(x: f32) {
+        crate::somaent::fake::PHYSICS
+            .with_borrow_mut(|p| p.player = Some((v3(x, 0.0, 0.0), v3(1.0, 1.0, 1.0))));
+    }
+
     #[test]
-    fn player_collision_needs_an_active_entity_and_a_player_on_the_map() {
-        let (mut e, mut player) = (FakeEnt::named("door"), FakeEnt::named("Player"));
+    fn player_collision_needs_an_active_entity_and_an_overlapping_player_on_the_map() {
+        let (mut e, mut player) = (area("door", 2.0), FakeEnt::named("Player"));
+        player.core.meType = 6;
+        player_at(0.0);
         let mut map = Roster::default();
         assert!(!collides_with_player(e.ptr()));
         e.map = &raw const map as usize;
         assert!(!collides_with_player(e.ptr()));
         player.join(&mut map);
         e.map = &raw const map as usize;
-        assert!(take().is_empty());
         assert!(collides_with_player(e.ptr()));
-        e.collides = false;
+        player_at(10.0);
         assert!(!collides_with_player(e.ptr()));
-        assert_eq!(take(), ["collide Player"; 2]);
+        player_at(0.0);
         e.core.mbActive = false;
         assert!(!collides_with_player(e.ptr()));
-        assert!(take().is_empty());
     }
 
     #[test]
-    fn entity_collision_resolves_the_player_through_the_map() {
-        let (mut e, mut other) = (FakeEnt::named("door"), FakeEnt::named("crate"));
-        let mut player = FakeEnt::named("Player");
+    fn entity_collision_needs_overlapping_boxes() {
+        let (mut e, mut other) = (area("door", 2.0), area("crate", 2.0));
+        let mut ghost = FakeEnt::named("ghost");
         assert!(collides_with_entity(e.ptr(), other.ptr()));
-        assert_eq!(take(), ["collide crate"]);
+        assert!(!collides_with_entity(e.ptr(), ghost.ptr()));
         assert!(!collides_with_entity(e.ptr(), std::ptr::null_mut()));
-        assert!(!collides_with_entity(e.ptr(), player.ptr()));
         e.core.mbActive = false;
         assert!(!collides_with_entity(e.ptr(), other.ptr()));
-        assert!(take().is_empty());
     }
 
     #[test]
@@ -966,22 +976,23 @@ mod tests {
         state.size = v3(1.0, 2.0, 4.0);
         let mut body = [0, &raw const *state as usize];
         let body: *mut c_void = body.as_mut_ptr().cast();
-        let mut e = FakeEnt::named("door");
+        let mut e = area("door", 4.0);
         assert!(collides_with_character(e.ptr(), body));
-        assert_eq!(take(), ["box 0.5 1 1 1.5 3 5"]);
+        e.core.mvSize = v3(0.5, 0.5, 0.5);
+        assert!(!collides_with_character(e.ptr(), body));
         assert!(!collides_with_character(e.ptr(), std::ptr::null_mut()));
 
         s5d_player::new(1);
         s5d_player::set_body(body as usize);
         let (mut map, mut player) = (Roster::default(), FakeEnt::named("Player"));
+        player.core.meType = 6;
+        player_at(0.0);
         player.join(&mut map);
         e.map = &raw const map as usize;
         assert!(collides_with_character(e.ptr(), body));
-        assert_eq!(take(), ["collide Player"]);
         s5d_player::free();
 
         e.core.mbActive = false;
         assert!(!collides_with_character(e.ptr(), body));
-        assert!(take().is_empty());
     }
 }

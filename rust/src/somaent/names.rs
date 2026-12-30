@@ -20,6 +20,12 @@ impl Names {
     pub(crate) fn name(&self) -> &[u8] {
         &self.s[0]
     }
+    pub(super) fn var(&self, key: &[u8]) -> &[u8] {
+        self.vars.get(key).map_or(&[], Vec::as_slice)
+    }
+    pub(super) fn set_var(&mut self, key: &[u8], value: Vec<u8>) {
+        self.vars.insert(key.to_vec(), value);
+    }
     pub(crate) fn str_at(&self, i: usize) -> &[u8] {
         self.s.get(i).map_or(&[], Vec::as_slice)
     }

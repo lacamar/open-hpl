@@ -130,7 +130,7 @@ struct OhplSeText
 	hpl::tString Str() const { return hpl::tString((const char *)p, n); }
 };
 
-enum { kOhplSeArg_FLOAT, kOhplSeArg_INT, kOhplSeArg_ADDRESS, kOhplSeArg_STRING };
+enum { kOhplSeArg_FLOAT, kOhplSeArg_INT, kOhplSeArg_ADDRESS, kOhplSeArg_STRING, kOhplSeArg_BOOL };
 
 struct OhplSeArg
 {
@@ -204,9 +204,7 @@ struct OhplSeHooks
 	void (*object_id)(size_t obj, OhplSeText type, cSomaID *);
 	size_t (*object_from_id)(const cSomaID &, OhplSeText type);
 	bool (*closest_entity)(size_t map, const cVector3f &start, const cVector3f &dir, float len, int type, void **ent, size_t *body, float *dist);
-	OhplGs1Obb (*aabb_to_obb)(const cVector3f &min, const cVector3f &max);
 	bool (*point_in_obb)(const OhplGs1Obb &, const cVector3f &);
-	void (*entity_boxes)(void *, bool shapes, OhplSePushBox, void *);
 	void (*shape_boxes)(void *shape, const cMatrixf &, OhplSePushBox, void *);
 	void (*create_liquid)(void *, void *world);
 	void (*place_liquid)(void *);
@@ -217,10 +215,19 @@ struct OhplSeHooks
 	bool (*in_player_los)(void *, bool check_fov);
 	bool (*ray_hits_entity)(void *, const cVector3f &start, const cVector3f &dir, float max_dist, float *dist);
 	bool (*obb_overlap)(const OhplGs1Obb &, const OhplGs1Obb &);
-	bool (*ray_hits_obb)(const OhplGs1Obb &, const cVector3f &start, const cVector3f &dir, float max_dist, float *t);
+	bool (*line_of_sight)(const cVector3f *from, const cVector3f *to, void *ignore);
+	bool (*script_line_of_sight)(const cVector3f *from, const cVector3f *to, bool shadow, bool only_static, void *skip);
+	bool (*player_looks_at)(void *);
+	bool (*entities_collide)(void *, void *);
+	void (*closest_body_callback)(void *, size_t map, OhplSeText func, const cVector3f *from, const cVector3f *dir, float len);
 };
 
 extern OhplSeHooks gSomaSeHooks;
+
+struct OhplSeSubMesh
+{
+	bool parent_is_body, has_material, translucent, shadow_caster;
+};
 
 struct OhplSeHost
 {
@@ -238,7 +245,6 @@ struct OhplSeHost
 	void (*anim_fade_out)(void *, int, float);
 	void (*anim_off)(void *, int);
 	void (*anim_reset)(void *);
-	void (*for_matching)(const unsigned char *, size_t, void (*)(void *, void *), void *);
 	void (*call_entity)(void *, OhplSeText decl, const OhplSeArg *, size_t, bool *ret);
 	void (*call_map)(size_t map, OhplSeText decl, const OhplSeArg *, size_t);
 	size_t (*map_or_current)(void *);
@@ -257,8 +263,6 @@ struct OhplSeHost
 	void (*update_gui_screen)(void *);
 	void (*gui)(void *, OhplSeGui *);
 	const void *(*roster)(size_t map);
-	bool (*entities_collide)(void *, void *);
-	bool (*box_collides)(void *, const cVector3f *min, const cVector3f *max);
 	size_t (*screen_texture)(OhplSeText name);
 	void (*screen_texture_set)(size_t texture, int op, int x, int y);
 	size_t (*screen_buffer)(OhplSeText name, size_t texture);
@@ -287,7 +291,7 @@ struct OhplSeHost
 	void (*body_bounds)(size_t body, cVector3f *min, cVector3f *max);
 	bool (*mesh_bounds)(void *, cVector3f *min, cVector3f *max);
 	bool (*player_box)(cVector3f *center, cVector3f *size);
-	bool (*cast_ray)(size_t map, const cVector3f *from, const cVector3f *to, void (*push)(void *, float dist, size_t body), void *);
+	bool (*cast_ray)(size_t map, const cVector3f *from, const cVector3f *to, void (*push)(void *, float dist, size_t body, const cVector3f *normal), void *);
 	void *(*character_owner)(size_t body);
 	void *(*mesh_new)(OhplSeText name);
 	void (*mesh_add_grid)(void *mesh, OhplSeText sub, OhplSeText material, float normal_y, const OhplSeGridVert *, size_t, const int *indices, size_t);
@@ -301,8 +305,9 @@ struct OhplSeHost
 	bool (*player_camera)(cVector3f *position, cVector3f *forward);
 	bool (*player_dead)();
 	bool (*camera_sees)(const cVector3f *min, const cVector3f *max);
-	bool (*line_of_sight)(const cVector3f *from, const cVector3f *to, void *ignore);
 	size_t (*agent_body)(void *);
+	bool (*sub_meshes)(size_t body, void *ent, void (*push)(void *, const OhplSeSubMesh *), void *);
+	void (*camera_axes)(cVector3f *up, cVector3f *right);
 };
 
 extern "C"

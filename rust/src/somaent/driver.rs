@@ -4,6 +4,7 @@ use super::interaction::{Hooks, PushConnection, PushHit, Shape};
 use super::liquid::{Fog, GridVert, PushBody, PushImpact};
 use super::logic::{self, STOP_CLEAR_CURRENT, STOP_FADE, STOP_OFF};
 use super::names::Names;
+use super::rays::PushSub;
 use crate::material::h7::MatState;
 use crate::somalux::roster::Roster;
 use crate::somaui::s8d::ImGui;
@@ -33,6 +34,7 @@ pub const ARG_FLOAT: i32 = 0;
 pub const ARG_INT: i32 = 1;
 pub const ARG_ADDRESS: i32 = 2;
 pub const ARG_STRING: i32 = 3;
+pub const ARG_BOOL: i32 = 4;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -52,6 +54,13 @@ impl Arg {
             i: 0,
             p: std::ptr::null_mut(),
             s: Text::new(b""),
+        }
+    }
+
+    pub fn boolean(on: bool) -> Arg {
+        Arg {
+            i: i32::from(on),
+            ..Arg::of(ARG_BOOL)
         }
     }
 
@@ -123,12 +132,6 @@ pub struct Host {
     pub anim_fade_out: unsafe extern "C" fn(*mut c_void, i32, f32),
     pub anim_off: unsafe extern "C" fn(*mut c_void, i32),
     pub anim_reset: unsafe extern "C" fn(*mut c_void),
-    pub for_matching: unsafe extern "C" fn(
-        *const u8,
-        usize,
-        unsafe extern "C" fn(*mut c_void, *mut c_void),
-        *mut c_void,
-    ),
     pub call_entity: unsafe extern "C" fn(*mut c_void, Text, *const Arg, usize, *mut bool),
     pub call_map: unsafe extern "C" fn(usize, Text, *const Arg, usize),
     pub map_or_current: unsafe extern "C" fn(*mut c_void) -> usize,
@@ -148,8 +151,6 @@ pub struct Host {
     pub update_gui_screen: unsafe extern "C" fn(*mut c_void),
     pub gui: unsafe extern "C" fn(*mut c_void, *mut Gui),
     pub roster: unsafe extern "C" fn(usize) -> *const Roster,
-    pub entities_collide: unsafe extern "C" fn(*mut c_void, *mut c_void) -> bool,
-    pub box_collides: unsafe extern "C" fn(*mut c_void, *const Vector3f, *const Vector3f) -> bool,
     pub screen_texture: unsafe extern "C" fn(Text) -> usize,
     pub screen_texture_set: unsafe extern "C" fn(usize, i32, i32, i32),
     pub screen_buffer: unsafe extern "C" fn(Text, usize) -> usize,
@@ -217,8 +218,9 @@ pub struct Host {
     pub player_camera: unsafe extern "C" fn(*mut Vector3f, *mut Vector3f) -> bool,
     pub player_dead: unsafe extern "C" fn() -> bool,
     pub camera_sees: unsafe extern "C" fn(*const Vector3f, *const Vector3f) -> bool,
-    pub line_of_sight: unsafe extern "C" fn(*const Vector3f, *const Vector3f, *mut c_void) -> bool,
     pub agent_body: unsafe extern "C" fn(*mut c_void) -> usize,
+    pub(super) sub_meshes: unsafe extern "C" fn(usize, *mut c_void, PushSub, *mut c_void) -> bool,
+    pub camera_axes: unsafe extern "C" fn(*mut Vector3f, *mut Vector3f),
 }
 
 pub(super) struct Ent<'a> {
@@ -423,13 +425,13 @@ pub(crate) mod tests {
     use super::*;
     use crate::math::IDENTITY;
     use crate::somaent::fake::{
-        agent_body, arm_contacts, bodies, bodies_in_box, body_bounds, body_shape, box_collides,
-        break_callback, break_joints, call_entity, call_map, camera_sees, cast_object, cast_ray,
-        character_owner, connections, create_area_body, create_entity, destroy_entity,
-        entities_collide, fog_new, gui, impact, line_of_sight, map_or_current, mesh_add_grid,
-        mesh_bounds, mesh_entity, mesh_new, names, object_alive, own_map, place_liquid,
-        play_particles, play_sound, player_box, player_camera, player_dead, player_motion, roster,
-        set_hooks, shape, sound_creation_id, sub_shape, underwater, update_gui_screen, vars,
+        agent_body, arm_contacts, bodies, bodies_in_box, body_bounds, body_shape, break_callback,
+        break_joints, call_entity, call_map, camera_axes, camera_sees, cast_object, cast_ray,
+        character_owner, connections, create_area_body, create_entity, destroy_entity, fog_new,
+        gui, impact, map_or_current, mesh_add_grid, mesh_bounds, mesh_entity, mesh_new, names,
+        object_alive, own_map, place_liquid, play_particles, play_sound, player_box, player_camera,
+        player_dead, player_motion, roster, set_hooks, shape, sound_creation_id, sub_meshes,
+        sub_shape, underwater, update_gui_screen, vars,
     };
     use crate::somaent::fake::{
         bind, free_vars, material, material_named, material_new, material_set, material_state,
@@ -486,16 +488,6 @@ pub(crate) mod tests {
     unsafe extern "C" fn anim_reset(_: *mut c_void) {
         log("reset".into());
     }
-    unsafe extern "C" fn for_matching(
-        _: *const u8,
-        _: usize,
-        f: unsafe extern "C" fn(*mut c_void, *mut c_void),
-        u: *mut c_void,
-    ) {
-        for ent in 1..3 {
-            unsafe { f(ent as *mut c_void, u) };
-        }
-    }
 
     pub const HOST: Host = Host {
         get_matrix,
@@ -512,7 +504,6 @@ pub(crate) mod tests {
         anim_fade_out,
         anim_off,
         anim_reset,
-        for_matching,
         call_entity,
         call_map,
         map_or_current,
@@ -531,8 +522,6 @@ pub(crate) mod tests {
         update_gui_screen,
         gui,
         roster,
-        entities_collide,
-        box_collides,
         screen_texture,
         screen_texture_set,
         screen_buffer,
@@ -575,8 +564,9 @@ pub(crate) mod tests {
         player_camera,
         player_dead,
         camera_sees,
-        line_of_sight,
         agent_body,
+        sub_meshes,
+        camera_axes,
     };
 
     pub fn take() -> Vec<String> {

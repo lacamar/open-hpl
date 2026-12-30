@@ -23,6 +23,9 @@ pub mod names;
 pub mod natives;
 pub mod procanim;
 pub mod props;
+mod rays;
+#[cfg(test)]
+mod rays_tests;
 pub mod s3;
 #[cfg(test)]
 mod s3_tests;

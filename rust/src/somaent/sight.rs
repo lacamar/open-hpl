@@ -1,9 +1,13 @@
 use super::actions::script_call;
 use super::driver::Arg;
+#[cfg(test)]
+use super::fake::line_of_sight;
 use super::geom::{self, Obb};
 use super::interaction::{P, bodies_of, entities, entity_boxes};
 use super::liquid::{TYPE_LIQUID_AREA, camera};
 use super::natives::{core_at, host};
+#[cfg(not(test))]
+use super::rays::line_of_sight;
 use crate::engine_api::body::Body;
 use crate::math::{add3, cross3, len3, mul3, sub3, translation, v3};
 use crate::types::{Matrixf, Vector3f};
@@ -39,10 +43,6 @@ fn half_extent(b: &Obb) -> Vector3f {
             + geom::get(z, k).abs() * b.half.z
     };
     v3(at(0), at(1), at(2))
-}
-
-fn line_of_sight(from: Vector3f, to: Vector3f, ignore: P) -> bool {
-    unsafe { (host().line_of_sight)(&from, &to, ignore) }
 }
 
 pub(super) fn is_on_screen(ent: P, ray_cast: bool) -> bool {
@@ -237,18 +237,4 @@ pub(super) unsafe extern "C" fn ray_hits_entity_hook(
 
 pub(super) unsafe extern "C" fn obb_overlap_hook(a: *const Obb, b: *const Obb) -> bool {
     geom::obb_overlap(unsafe { &*a }, unsafe { &*b })
-}
-
-pub(super) unsafe extern "C" fn ray_hits_obb_hook(
-    b: *const Obb,
-    start: *const Vector3f,
-    dir: *const Vector3f,
-    max_dist: f32,
-    t: *mut f32,
-) -> bool {
-    let hit = geom::ray_hits_obb(unsafe { &*b }, unsafe { *start }, unsafe { *dir }, max_dist);
-    if let Some(v) = hit {
-        unsafe { t.write(v) };
-    }
-    hit.is_some()
 }

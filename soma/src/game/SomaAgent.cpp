@@ -540,7 +540,12 @@ namespace
 				PlayerBody()->AddForceVelocity(Get(io->f));
 			break;
 
-		case 70: io->i[0] = SomaLineOfSight(Get(io->f), Get(io->f + 3), e); break;
+		case 70:
+		{
+			cVector3f vFrom = Get(io->f), vTo = Get(io->f + 3);
+			io->i[0] = gSomaSeHooks.line_of_sight(&vFrom, &vTo, e);
+			break;
+		}
 		case 71: io->i[0] = gSomaSeHooks.in_player_los(e, io->i[0] != 0); break;
 		case 72: io->i[0] = gSomaSeHooks.is_on_screen(e, io->i[0] != 0); break;
 		case 73:

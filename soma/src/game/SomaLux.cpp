@@ -511,7 +511,7 @@ static int32_t EntOp(cSomaLuxEntity *pEnt, OhplS5Io *io, const tString &asIn)
 	case kOhplS9Ent_MOVE: pEnt->UpdateMove(fDt); return 0;
 	case kOhplS9Ent_CHAR_COLLISION: pEnt->UpdateCharCollision(); return 0;
 	case kOhplS9Ent_ATTACHMENT: pEnt->UpdateAttachment(); return 0;
-	case kOhplS9Ent_LOOKS_AT: return SomaPlayerLooksAt(pEnt, (cCamera *)io->p[1]);
+	case kOhplS9Ent_LOOKS_AT: return gSomaSeHooks.player_looks_at(pEnt);
 	case kOhplS9Ent_COLL_NUM: return (int32_t)pEnt->mvCollideCallbacks.size();
 	case kOhplS9Ent_COLL_GET:
 	{
@@ -537,7 +537,7 @@ static int32_t EntOp(cSomaLuxEntity *pEnt, OhplS5Io *io, const tString &asIn)
 	case kOhplS9Ent_COLL_NOW:
 	{
 		cSomaLuxEntity *pChild = (cSomaLuxEntity *)io->p[1];
-		bool bNow = SomaEntitiesCollide(pEnt, pChild);
+		bool bNow = gSomaSeHooks.entities_collide(pEnt, pChild);
 		if (bNow)
 			setNow.insert(std::make_tuple(pEnt, pChild, asIn));
 		return bNow;
@@ -1180,7 +1180,7 @@ float SomaLightLevelAtPos(const cVector3f &p, iLight *pSkip, float fAdd)
 			if (pSpot->GetCastShadows())
 			{
 				cVector3f vStart = pSpot->GetWorldPosition() - pSpot->GetFrustum()->GetForward() * (pSpot->GetNearClipPlane() * sqrtf(2.0f));
-				if (SomaLineOfSight(vStart, p, NULL) == false) continue;
+				if (gSomaSeHooks.line_of_sight(&vStart, &p, NULL) == false) continue;
 			}
 		}
 		else continue;

@@ -450,7 +450,6 @@ static void RunMoveCallback(cSomaLuxEntity *apEnt, cSomaLuxEntity::eSeStr aWhich
 		cSomaScriptRuntime::Get()->Call(pMap->GetScript(), "void " + sCallback + "(const tString &in)", [&](asIScriptContext *c) { c->SetArgObject(0, &sArgName1); });
 }
 
-template <class F> static void ForMatching(const tString &asName, F aFunc);
 
 static void SetScriptArgs(asIScriptContext *apCtx, const OhplSeArg *apArgs, size_t alNum, std::vector<tString> &avStrings)
 {
@@ -463,6 +462,7 @@ static void SetScriptArgs(asIScriptContext *apCtx, const OhplSeArg *apArgs, size
 		case kOhplSeArg_FLOAT: apCtx->SetArgFloat(i, a.f); break;
 		case kOhplSeArg_INT: apCtx->SetArgDWord(i, a.i); break;
 		case kOhplSeArg_ADDRESS: apCtx->SetArgAddress(i, a.p); break;
+		case kOhplSeArg_BOOL: apCtx->SetArgByte(i, a.i); break;
 		case kOhplSeArg_STRING: apCtx->SetArgObject(i, &avStrings.emplace_back(a.s.Str())); break;
 		}
 	}
@@ -549,7 +549,6 @@ static const OhplSeHost gSeHost = {
 		p->mvAnimQueue.clear();
 		p->SetAnimCallback("");
 	},
-	+[](const unsigned char *n, size_t l, void (*f)(void *, void *), void *u) { ForMatching(tString((const char *)n, l), [&](cSomaLuxEntity *p) { f(p, u); }); },
 	+[](void *c, OhplSeText d, const OhplSeArg *a, size_t n, bool *r) {
 		std::vector<tString> v;
 		auto args = [&](asIScriptContext *x) { SetScriptArgs(x, a, n, v); };
@@ -563,7 +562,7 @@ static const OhplSeHost gSeHost = {
 		if (asIScriptObject *o = ((cSomaLuxMap *)m)->GetScript())
 			cSomaScriptRuntime::Get()->Call(o, d.Str(), [&](asIScriptContext *x) { SetScriptArgs(x, a, n, v); });
 	},
-	+[](void *c) { cSomaLuxMap *m = ((cSomaLuxEntity *)c)->mpMap; return (size_t)(m ? m : cSomaLuxMap::GetCurrent()); },
+	+[](void *c) { cSomaLuxMap *m = c ? ((cSomaLuxEntity *)c)->mpMap : NULL; return (size_t)(m ? m : cSomaLuxMap::GetCurrent()); },
 	+[](void *c, bool i) { return (const void *)(i ? &((cSomaLuxEntity *)c)->mInstanceVars : &((cSomaLuxEntity *)c)->mVars); },
 	+[](void *c, size_t *n) {
 		auto &v = ((cSomaLuxEntity *)c)->mvBodies;
@@ -607,8 +606,6 @@ static const OhplSeHost gSeHost = {
 		*g = {p->mpImGui, s, s && s->GetRenderFrameCount() == iRenderer::GetRenderFrameCount()};
 	},
 	+[](size_t m) { return (const void *)((cSomaLuxMap *)m)->GetRoster(); },
-	+[](void *a, void *b) { return SomaEntitiesCollide((cSomaLuxEntity *)a, (cSomaLuxEntity *)b); },
-	+[](void *c, const cVector3f *a, const cVector3f *b) { return SomaEntityCollidesAABB((cSomaLuxEntity *)c, *a, *b); },
 	+[](OhplSeText n) { return (size_t)gpSomaBase->mpEngine->GetGraphics()->CreateTexture(n.Str(), eTextureType_2D, eTextureUsage_RenderTarget); },
 	ScreenTextureSet,
 	+[](OhplSeText n, size_t t) {
@@ -700,23 +697,23 @@ static const OhplSeHost gSeHost = {
 		*size = pBody->GetSize();
 		return true;
 	},
-	+[](size_t m, const cVector3f *from, const cVector3f *to, void (*push)(void *, float, size_t), void *u) {
+	+[](size_t m, const cVector3f *from, const cVector3f *to, void (*push)(void *, float, size_t, const cVector3f *), void *u) {
 		iPhysicsWorld *pWorld = ((cSomaLuxMap *)m)->GetWorld()->GetPhysicsWorld();
 		if (pWorld == NULL)
 			return false;
 		struct cRay : iPhysicsRayCallback
 		{
-			void (*mpPush)(void *, float, size_t);
+			void (*mpPush)(void *, float, size_t, const cVector3f *);
 			void *mpUser;
 			bool OnIntersect(iPhysicsBody *apBody, cPhysicsRayParams *apParams) override
 			{
-				mpPush(mpUser, apParams->mfDist, (size_t)apBody);
+				mpPush(mpUser, apParams->mfDist, (size_t)apBody, &apParams->mvNormal);
 				return true;
 			}
 		} ray;
 		ray.mpPush = push;
 		ray.mpUser = u;
-		pWorld->CastRay(&ray, *from, *to, true, false, false);
+		pWorld->CastRay(&ray, *from, *to, true, true, false);
 		return true;
 	},
 	+[](size_t b) {
@@ -809,10 +806,33 @@ static const OhplSeHost gSeHost = {
 		bv.SetLocalMinMax(*min, *max);
 		return cSomaLuxPlayer::Get()->GetCamera()->GetFrustum()->CollideBoundingVolume(&bv) != eCollision_Outside;
 	},
-	+[](const cVector3f *from, const cVector3f *to, void *ignore) { return SomaLineOfSight(*from, *to, (cSomaLuxEntity *)ignore); },
 	+[](void *e) {
 		iCharacterBody *pChar = SomaAgentGetBody((cSomaLuxEntity *)e);
 		return pChar ? (size_t)pChar->GetCurrentBody() : (size_t)0;
+	},
+	+[](size_t b, void *c, void (*push)(void *, const OhplSeSubMesh *), void *u) {
+		auto report = [&](cSubMeshEntity *p) {
+			cMaterial *pMat = p->GetMaterial();
+			OhplSeSubMesh sub = {true, pMat != NULL, pMat && pMat->GetType()->IsTranslucent(), p->GetRenderFlagBit(eRenderableFlag_ShadowCaster)};
+			push(u, &sub);
+		};
+		if (c)
+		{
+			cMeshEntity *pMesh = ((cSomaLuxEntity *)c)->mpMesh;
+			for (int i = 0; pMesh && i < pMesh->GetSubMeshEntityNum(); ++i)
+				report(pMesh->GetSubMeshEntity(i));
+			return pMesh != NULL;
+		}
+		cEntity3DIterator it = ((iPhysicsBody *)b)->GetChildIterator();
+		while (it.HasNext())
+			if (cSubMeshEntity *pSub = dynamic_cast<cSubMeshEntity *>(it.Next()))
+				report(pSub);
+		return true;
+	},
+	+[](cVector3f *up, cVector3f *right) {
+		cCamera *pCam = cSomaLuxPlayer::Get()->GetCamera();
+		*up = pCam->GetUp();
+		*right = pCam->GetRight();
 	},
 };
 
@@ -1135,226 +1155,12 @@ static void *CastEntity3D(iEntity3D *e, const tString &asType)
 	return NULL;
 }
 
-typedef OhplGs1Obb cSomaOBB;
-
-static void PushBox(void *apOut, const cSomaOBB *apBox) { ((std::vector<cSomaOBB> *)apOut)->push_back(*apBox); }
-
-static void EntityBoxes(cSomaLuxEntity *apEnt, std::vector<cSomaOBB> &avOut, bool abShapes = true)
-{
-	gSomaSeHooks.entity_boxes(apEnt, abShapes, PushBox, &avOut);
-}
-
-class cSomaLosRay : public iPhysicsRayCallback
-{
-public:
-	std::set<iPhysicsBody *> msetIgnore;
-	bool mbBlocked = false;
-	bool OnIntersect(iPhysicsBody *apBody, cPhysicsRayParams *apParams) override
-	{
-		if (apBody->IsCharacter() || apBody->GetCollide() == false || apBody->GetBlocksLight() == false || msetIgnore.count(apBody) ||
-			apParams->mfDist < 0.001f) // ray starting inside a shape
-			return true;
-		mbBlocked = true;
-		return false;
-	}
-};
-
-// cLuxLineOfSightCallback::BeforeIntersect: only solid sub-meshes block, shadow casters only if asked
-class cSomaScriptLosRay : public cSomaLosRay
-{
-public:
-	bool mbShadowCasters = false, mbStatic = false;
-	static bool SubMeshBlocks(cSubMeshEntity *apSub, bool abShadow)
-	{
-		cMaterial *pMat = apSub->GetMaterial();
-		return pMat && pMat->GetType()->IsTranslucent() == false && (abShadow == false || apSub->GetRenderFlagBit(eRenderableFlag_ShadowCaster));
-	}
-	bool Blocks(iPhysicsBody *apBody)
-	{
-		if (mbStatic && apBody->GetMass() != 0)
-			return false;
-		bool bAttached = false;
-		cEntity3DIterator it = apBody->GetChildIterator();
-		while (it.HasNext())
-			if (cSubMeshEntity *pSub = dynamic_cast<cSubMeshEntity *>(it.Next()))
-			{
-				if (SubMeshBlocks(pSub, mbShadowCasters))
-					return true;
-				bAttached = true;
-			}
-		if (bAttached || mbShadowCasters == false)
-			return bAttached == false;
-		for (cSomaLuxEntity *pEnt : cSomaLuxMap::GetCurrent()->GetEntities())
-			if (std::find(pEnt->mvBodies.begin(), pEnt->mvBodies.end(), apBody) != pEnt->mvBodies.end())
-			{
-				if (pEnt->mpMesh == NULL)
-					return true;
-				for (int i = 0; i < pEnt->mpMesh->GetSubMeshEntityNum(); ++i)
-					if (SubMeshBlocks(pEnt->mpMesh->GetSubMeshEntity(i), true))
-						return true;
-				return false;
-			}
-		return true;
-	}
-	bool OnIntersect(iPhysicsBody *apBody, cPhysicsRayParams *apParams) override
-	{
-		if (Blocks(apBody) == false)
-			return true;
-		return cSomaLosRay::OnIntersect(apBody, apParams);
-	}
-};
-
-static bool ScriptLineOfSight(const cVector3f &a, const cVector3f &b, bool bShadow, bool bStatic, cSomaLuxEntity *pSkip)
-{
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	if (pMap == NULL || pMap->GetWorld()->GetPhysicsWorld() == NULL)
-		return false;
-	cSomaScriptLosRay ray;
-	ray.mbShadowCasters = bShadow;
-	ray.mbStatic = bStatic;
-	if (pSkip)
-		ray.msetIgnore.insert(pSkip->mvBodies.begin(), pSkip->mvBodies.end());
-	pMap->GetWorld()->GetPhysicsWorld()->CastRay(&ray, a, b, true, false, false);
-	return ray.mbBlocked == false;
-}
-
-
-bool SomaLineOfSight(const cVector3f &avStart, const cVector3f &avEnd, cSomaLuxEntity *apIgnore)
-{
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	if (pMap == NULL || pMap->GetWorld()->GetPhysicsWorld() == NULL || (avEnd - avStart).SqrLength() < 0.0001f)
-		return true;
-	cSomaLosRay ray;
-	if (apIgnore)
-		ray.msetIgnore.insert(apIgnore->mvBodies.begin(), apIgnore->mvBodies.end());
-	// Stop short of the target surface
-	cVector3f vEnd = avEnd - (avEnd - avStart) * (0.05f / std::max((avEnd - avStart).Length(), 0.05f));
-	pMap->GetWorld()->GetPhysicsWorld()->CastRay(&ray, avStart, vEnd, true, false, false);
-	return ray.mbBlocked == false;
-}
-
-// iLuxEntity::UpdatePlayerLookAt: per body, in frustum, within distance, optionally under the crosshair,
-// then line of sight to the near side of its bounding sphere and four points around it
-bool SomaPlayerLooksAt(cSomaLuxEntity *apEnt, cCamera *apCam)
-{
-	std::vector<cSomaOBB> vBoxes;
-	EntityBoxes(apEnt, vBoxes, false);
-	cVector3f vCam = apCam->GetPosition();
-	float fMax = std::max(apEnt->mpCore->mfLookAtMaxDistance, 50.0f), t;
-	for (const cSomaOBB &b : vBoxes)
-	{
-		float fR = b.half.Length(), fDist = cMath::Vector3Dist(b.center, vCam);
-		cBoundingVolume bv;
-		bv.SetLocalMinMax(b.center - fR, b.center + fR);
-		if (apCam->GetFrustum()->CollideBoundingVolume(&bv) == eCollision_Outside || fDist > fMax ||
-			(apEnt->mpCore->mfLookAtMaxDistance > 0 && fDist > apEnt->mpCore->mfLookAtMaxDistance))
-			continue;
-		if (apEnt->mpCore->mbLookAtCheckCenter && gSomaSeHooks.ray_hits_obb(b, vCam, apCam->GetForward(), fMax, &t) == false)
-			continue;
-		if (apEnt->mpCore->mbLookAtCheckRay == false || fR * fR + 0.05f > fDist * fDist)
-			return true;
-		cVector3f vNear = b.center - (b.center - vCam) * (fR / fDist), vUp = apCam->GetUp() * (fR * 0.5f), vRight = apCam->GetRight() * (fR * 0.5f);
-		for (const cVector3f &p : {vNear, vNear + vUp, vNear - vUp, vNear + vRight, vNear - vRight})
-			if (SomaLineOfSight(vCam, p, apEnt))
-				return true;
-	}
-	return false;
-}
-
-bool SomaEntityCollidesAABB(cSomaLuxEntity *apEnt, const cVector3f &avMin, const cVector3f &avMax)
-{
-	std::vector<cSomaOBB> vA;
-	EntityBoxes(apEnt, vA);
-	cSomaOBB b = gSomaSeHooks.aabb_to_obb(avMin, avMax);
-	for (const cSomaOBB &a : vA)
-		if (gSomaSeHooks.obb_overlap(a, b))
-			return true;
-	return false;
-}
-
-bool SomaEntitiesCollide(cSomaLuxEntity *apA, cSomaLuxEntity *apB)
-{
-	std::vector<cSomaOBB> vA, vB;
-	EntityBoxes(apA, vA);
-	EntityBoxes(apB, vB);
-	for (const cSomaOBB &a : vA)
-		for (const cSomaOBB &b : vB)
-			if (gSomaSeHooks.obb_overlap(a, b))
-				return true;
-	return false;
-}
-
-static cSomaLuxEntity *Find(const tString &asName)
-{
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	return pMap ? pMap->GetEntity(asName) : NULL;
-}
-
-template <class F> static void ForMatching(const tString &asName, F aFunc)
-{
-	if (cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent())
-		for (cSomaLuxEntity *pEnt : pMap->GetEntities())
-			if (cString::MatchesWildcard(asName, pEnt->GetName()) || (pEnt->mpCore->meType == eSomaLuxEntityType_Player && cString::ToLowerCase(asName) == "player"))
-				aFunc(pEnt);
-}
-
-static tString VarGet(cSomaLuxEntity *e, const tString &n)
-{
-	tString s;
-	e->VarFind(n, s);
-	return s;
-}
-
-static iPhysicsBody *SomaClosestBody(const cVector3f &st, const cVector3f &dir, float len, float &fDist, cVector3f &vNormal)
-{
-	struct cRay : iPhysicsRayCallback
-	{
-		iPhysicsBody *mpBody = NULL;
-		float mfDist = 0;
-		cVector3f mvNormal;
-		bool OnIntersect(iPhysicsBody *apBody, cPhysicsRayParams *apParams) override
-		{
-			if (apBody->GetCollide() && apBody->IsCharacter() == false && (mpBody == NULL || apParams->mfDist < mfDist))
-			{
-				mpBody = apBody;
-				mfDist = apParams->mfDist;
-				mvNormal = apParams->mvNormal;
-			}
-			return true;
-		}
-	} ray;
-	fDist = 0;
-	vNormal = 0;
-	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
-	if (pMap == NULL || pMap->GetWorld()->GetPhysicsWorld() == NULL)
-		return NULL;
-	pMap->GetWorld()->GetPhysicsWorld()->CastRay(&ray, st, st + dir * len, true, true, false);
-	fDist = ray.mfDist;
-	vNormal = ray.mvNormal;
-	return ray.mpBody;
-}
-
-// iLuxEntity/cLuxMap::GetClosestBody: the official one defers via CreateDelayedScriptCallback; no caller depends on the delay
-static void SomaClosestBodyCallback(asIScriptObject *apObj, const tString &asFunc, const cVector3f &st, const cVector3f &dir, float len)
-{
-	float fDist;
-	cVector3f vNormal;
-	iPhysicsBody *pBody = SomaClosestBody(st, dir, len, fDist, vNormal);
-	bool bOk = pBody != NULL;
-	cSomaScriptRuntime::Get()->Call(apObj, "void " + asFunc + "(bool, float, const cVector3f&in, iPhysicsBody@)", [&](asIScriptContext *c) {
-		c->SetArgByte(0, bOk);
-		c->SetArgFloat(1, fDist);
-		c->SetArgObject(2, &vNormal);
-		c->SetArgAddress(3, pBody);
-	});
-}
-
 static void RegisterEntityMethods(asIScriptEngine *e, const char *T)
 {
 	typedef cSomaLuxEntity E;
 	typedef const tString &S;
 	SOMA_METHOD_NEW(e, T, "void GetClosestBody(const tString&in asCallbackFunc, const cVector3f&in avStart,const cVector3f&in avDir, float afRayLength)",
-					+[](E *p, S f, const cVector3f &st, const cVector3f &dir, float len) { SomaClosestBodyCallback(p->GetScript(), f, st, dir, len); });
+					+[](E *p, S f, const cVector3f &st, const cVector3f &dir, float len) { gSomaSeHooks.closest_body_callback(p, 0, {(const unsigned char *)f.data(), f.size()}, &st, &dir, len); });
 	SOMA_METHOD_NEW(e, T, "const tString& GetName()", +[](E *p) -> const tString & { return p->SeStrRef(cSomaLuxEntity::eSeStr_Name); });
 	ohpl_se_register_entity(e, T, offsetof(cSomaLuxEntity, mpCore), &gSeHost);
 	SOMA_METHOD_NEW(e, T, "const tString& GetClassName()", +[](E *p) -> const tString & {
@@ -1579,12 +1385,7 @@ static void RegisterEntityMethods(asIScriptEngine *e, const char *T)
 	SOMA_METHOD_NEW(e, T, "void SetVarBool(const tString&in asName, bool abX)", +[](E *p, S n, bool v) { p->SetVar(n, v ? "true" : "false"); });
 	SOMA_METHOD_NEW(e, T, "void SetVarInt(const tString&in asName, int alX)", +[](E *p, S n, int v) { p->SetVar(n, cString::ToString(v)); });
 	SOMA_METHOD_NEW(e, T, "void SetVarFloat(const tString&in asName, float afX)", +[](E *p, S n, float v) { p->SetVar(n, cString::ToString(v)); });
-	SOMA_METHOD_NEW(e, T, "void IncVarInt(const tString&in asName, int alX)", +[](E *p, S n, int v) { p->SetVar(n, cString::ToString(cString::ToInt(VarGet(p, n).c_str(), 0) + v)); });
-	SOMA_METHOD_NEW(e, T, "void IncVarFloat(const tString&in asName, float afX)", +[](E *p, S n, float v) { p->SetVar(n, cString::ToString(cString::ToFloat(VarGet(p, n).c_str(), 0) + v)); });
 	SOMA_METHOD_NEW(e, T, "const tString& GetVarString(const tString&in asName)", +[](E *p, S n) -> const tString & { return p->Var(n); });
-	SOMA_METHOD_NEW(e, T, "bool GetVarBool(const tString&in asName)", +[](E *p, S n) { return cString::ToBool(VarGet(p, n).c_str(), false); });
-	SOMA_METHOD_NEW(e, T, "int GetVarInt(const tString&in asName)", +[](E *p, S n) { return cString::ToInt(VarGet(p, n).c_str(), 0); });
-	SOMA_METHOD_NEW(e, T, "float GetVarFloat(const tString&in asName)", +[](E *p, S n) { return cString::ToFloat(VarGet(p, n).c_str(), 0); });
 	SOMA_METHOD_NEW(e, T, "void SetVarVector2f(const tString&in asName, const cVector2f&in avX)", +[](E *p, S n, const cVector2f &v) { p->SetVar(n, v.ToFileString()); });
 	SOMA_METHOD_NEW(e, T, "void SetVarVector3f(const tString&in asName, const cVector3f&in avX)", +[](E *p, S n, const cVector3f &v) { p->SetVar(n, v.ToFileString()); });
 	SOMA_METHOD_NEW(e, T, "void SetVarColor(const tString&in asName, const cColor&in aX)", +[](E *p, S n, const cColor &v) { p->SetVar(n, v.ToFileString()); });
@@ -2015,11 +1816,12 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 	SOMA_FUNC(e, "void Entity_SetMaxInteractionDistance(const tString &in asEntityName, float afDistance)",
 			  +[](S n, float f) { ForMatching(n, [f](cSomaLuxEntity *p) { p->mpCore->mfMaxInteractDistance = f; }); });
 	SOMA_FUNC(e, "bool Entity_IsInteractedWith(const tString &in asName)", +[](S n) { cSomaLuxEntity *p = Find(n); return p && p->mpCore->mbInteractedWith; });
-	SOMA_FUNC(e, "bool cLux_CheckLineOfSight(const cVector3f&in avStart, const cVector3f&in avEnd, bool abCheckOnlyShadowCasters, bool abCheckOnlyStatic, iLuxEntity@ apSkipEntity=null)", ScriptLineOfSight);
+	SOMA_FUNC(e, "bool cLux_CheckLineOfSight(const cVector3f&in avStart, const cVector3f&in avEnd, bool abCheckOnlyShadowCasters, bool abCheckOnlyStatic, iLuxEntity@ apSkipEntity=null)",
+			  +[](const cVector3f &a, const cVector3f &b, bool bShadow, bool bStatic, cSomaLuxEntity *pSkip) { return gSomaSeHooks.script_line_of_sight(&a, &b, bShadow, bStatic, pSkip); });
 	// ponytail: official queues the ray and calls back later; answered synchronously
 	SOMA_METHOD_NEW(e, "cLuxUserModule", "void CheckLineOfSight(const tString&in asCallbackFunc, const cVector3f&in avStart, const cVector3f&in avEnd, bool abCheckOnlyShadowCasters, bool abCheckStaticOnly, int alUserValue = 0, iLuxEntity@ apSkipEntity = null)",
 					+[](cSomaLuxScriptable *m, S f, const cVector3f &a, const cVector3f &b, bool bShadow, bool bStatic, int lUser, cSomaLuxEntity *pSkip) {
-						bool bLOS = ScriptLineOfSight(a, b, bShadow, bStatic, pSkip);
+						bool bLOS = gSomaSeHooks.script_line_of_sight(&a, &b, bShadow, bStatic, pSkip);
 						m->Call("void " + f + "(bool, int)", [bLOS, lUser](asIScriptContext *c) {
 							c->SetArgByte(0, bLOS);
 							c->SetArgDWord(1, lUser);
@@ -2041,7 +1843,7 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 			  });
 	SOMA_FUNC(e, "iPhysicsBody@ cLux_GetClosestBody(const cVector3f&in avStart,const cVector3f&in avDir, float afRayLength, float &out afDistance, cVector3f &out avSurfaceNormal)", SomaClosestBody);
 	SOMA_METHOD(e, "cLuxMap", "void GetClosestBody(const tString&in asCallbackFunc, const cVector3f&in avStart,const cVector3f&in avDir, float afRayLength)",
-				+[](cSomaLuxMap *m, const tString &f, const cVector3f &st, const cVector3f &dir, float len) { SomaClosestBodyCallback(m->GetScript(), f, st, dir, len); });
+				+[](cSomaLuxMap *m, const tString &f, const cVector3f &st, const cVector3f &dir, float len) { gSomaSeHooks.closest_body_callback(NULL, (size_t)m, {(const unsigned char *)f.data(), f.size()}, &st, &dir, len); });
 	SOMA_FUNC(e, "bool cLux_GetClosestCharCollider(const cVector3f&in avStart,const cVector3f&in avDir, float afRayLength, bool abCheckDynamic, cLuxClosestCharCollider @apOutput)",
 			  +[](const cVector3f &st, const cVector3f &dir, float len, bool dyn, char *out) {
 				  struct cRay : iPhysicsRayCallback
