@@ -163,6 +163,13 @@ fn closest_body_reports_the_nearest_solid_hit_to_the_script() {
     assert!(found.contains("void Found(bool, float, const cVector3f&in, iPhysicsBody@)"));
     assert!(found.contains(" true 2 "));
     assert!(found.contains(&format!("@{near} in")));
+    let mut asker = FakeEnt::new();
+    let name = super::driver::Text::new(b"Found");
+    let (from, dir) = (v3(0.0, 0.0, 0.0), v3(1.0, 0.0, 0.0));
+    unsafe { (HOOKS.closest_body_callback)(asker.ptr(), 0, name, &from, &dir, 5.0) };
+    let own = take().concat();
+    assert!(own.starts_with("call void Found(bool, float,"));
+    assert!(own.contains(" true 2 ") && own.ends_with(&format!("@{near}")));
     hits(&[(1.0, ghost)]);
     assert!(call(map).concat().contains(" false 0 "));
 }
