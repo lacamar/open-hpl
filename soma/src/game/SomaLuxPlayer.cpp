@@ -208,7 +208,7 @@ int32_t cSomaLuxPlayer::HostCall(void *, uint32_t alOp, OhplS5Io *io)
 		case 7: pBody->Update(io->f[0]); break;
 		case 8:
 			pBody->SetCamera((cCamera *)io->p[1]);
-			pBody->SetCollideFlags(SomaCollideFlag("+player"));
+			pBody->SetCollideFlags(ohpl_s9_collide_flag((const unsigned char *)"+player", 7));
 			pBody->SetCallback(&mpInstance->mCharBodyCallback);
 			break;
 		case 9:

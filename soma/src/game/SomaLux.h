@@ -134,14 +134,11 @@ private:
 };
 
 void SomaRequestMapChange(const tString &asMap, const tString &asStart);
-tString SomaPreloadMap();
 void SomaSetPreloadMap(const tString &asMap);
 cWorld *SomaTakePreloadedWorld(const tString &asMap, tString *apLoadReport = NULL);
 bool SomaRunGlobalFunc(const tString &asObject, const tString &asClass, const tString &asFunc);
-float SomaStartYaw(const cMatrixf &a_mtxArea);
 float SomaLightLevelAtPos(const cVector3f &p, iLight *pSkip, float fAdd);
 void SomaUpdateLightConnections();
-unsigned int SomaCollideFlag(const tString &asGroups);
 int32_t OhplS9HostCall(uint32_t alOp, struct OhplS5Io *io);
 void SomaRequestNewGame(const tString &asMap, const tString &asStart);
 

@@ -31,7 +31,6 @@
 #include <sys/mman.h>
 #include <ucontext.h>
 
-static OhplGs3Pause &gPauseState = *ohpl_s9_pause_state();
 static const unsigned char *U(const tString &s) { return (const unsigned char *)s.data(); }
 
 // HPL3 streams the next map on worker threads; here LoadWorld runs on a main-thread fiber in per-frame slices
@@ -552,6 +551,195 @@ static int32_t EntOp(cSomaLuxEntity *pEnt, OhplS5Io *io, const tString &asIn)
 	return 0;
 }
 
+template <class T> static void ReturnArray(OhplS5Io *io, const std::vector<T> &avItems)
+{
+	io->s = (const unsigned char *)avItems.data();
+	io->n = avItems.size();
+}
+
+static void ReturnMatrix(OhplS5Io *io, const cMatrixf &a_mtx)
+{
+	static cMatrixf mtxOut;
+	mtxOut = a_mtx;
+	io->s = (const unsigned char *)&mtxOut;
+}
+
+static int32_t UpdateState(OhplS5Io *io)
+{
+	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
+	io->i[1] = (int32_t)cEngineDiagnostics::GetRenderedFrameCount();
+	io->p[0] = pMap ? const_cast<OhplSoRoster *>(pMap->GetRoster()) : NULL;
+	io->p[1] = pMap;
+	return (gpSomaBase->ScriptsHeld() ? kOhplS9State_HELD : 0) | (pMap ? kOhplS9State_HAS_MAP : 0) |
+		   (pMap && pMap->mbActive ? kOhplS9State_MAP_ACTIVE : 0) | (gpSomaBase->UsesRealPlayer() ? kOhplS9State_REAL_PLAYER : 0) |
+		   (gpSomaBase->mbScriptGamePaused ? kOhplS9State_PAUSED : 0) | (cSomaLuxGame::Get() ? kOhplS9State_HAS_GAME : 0);
+}
+
+static cSomaLuxModule *MenuModule() { return cSomaLuxGame::Get() ? cSomaLuxGame::Get()->GetModule("MenuHandler") : NULL; }
+
+static void ResetForNewGame(OhplS5Io *io)
+{
+	gpSomaBase->GetVisitedMaps().clear();
+	SomaDeserializeGlobalVars("");
+	if (cSomaLuxVoiceHandler *pVoices = cSomaLuxVoiceHandler::Get())
+		pVoices->ClearPlayedLines();
+	gpSomaBase->mbResetOnMapLeave = true;
+	cSomaLuxModule *pModule = MenuModule();
+	io->p[0] = pModule ? pModule->GetScript() : NULL;
+}
+
+static int32_t PlayerState(OhplS5Io *io)
+{
+	cSomaLuxPlayer *pPlayer = cSomaLuxPlayer::Get();
+	iCharacterBody *pChar = pPlayer ? pPlayer->GetCharacterBody() : NULL;
+	if (pChar == NULL)
+		return 0;
+	cVector3f vPos = pChar->GetFeetPosition();
+	io->f[0] = vPos.x;
+	io->f[1] = vPos.y;
+	io->f[2] = vPos.z;
+	io->f[3] = pChar->GetYaw();
+	io->i[1] = pChar->GetActiveSize();
+	io->i[2] = pPlayer->GetCamera() != NULL;
+	float fPitch = pPlayer->GetCamera() ? pPlayer->GetCamera()->GetPitch() : 0;
+	memcpy(&io->i[3], &fPitch, sizeof(fPitch));
+	return 1;
+}
+
+static void ArrivePlayer(const OhplS5Io *io)
+{
+	cSomaLuxPlayer *pPlayer = cSomaLuxPlayer::Get();
+	if (iCharacterBody *pChar = pPlayer->GetCharacterBody())
+		pChar->SetActiveSize(io->i[1]);
+	pPlayer->PlaceAtStart(cVector3f(io->f[0], io->f[1], io->f[2]), io->f[3], io->i[2] != 0);
+	float fPitch;
+	memcpy(&fPitch, &io->i[3], sizeof(fPitch));
+	if (pPlayer->GetCamera())
+		pPlayer->GetCamera()->SetPitch(fPitch);
+}
+
+static void DrawSplash()
+{
+	if (gpSomaBase->GetSplash())
+		gpSomaBase->GetSplash()->DrawLoadingScreen();
+}
+
+static int32_t LoadRequestedMap(OhplS5Io *io, const tString &asMap, const tString &asStart)
+{
+	static tString sError;
+	sError.clear();
+	if (io->i[1])
+	{
+		DrawSplash();
+		iResourceManager::mpLoadTickCallback = DrawSplash;
+	}
+	bool bLoaded = gpSomaBase->LoadMap(asMap, cVector3f(0), sError, asStart);
+	iResourceManager::mpLoadTickCallback = NULL;
+	if (gpSomaBase->GetSplash())
+		gpSomaBase->GetSplash()->SetLoadBar(0, 0);
+	io->s = (const unsigned char *)sError.data();
+	io->n = sError.size();
+	return bLoaded;
+}
+
+static void OwnedObjects(OhplS5Io *io, cSomaLuxEntity *apEnt)
+{
+	static std::vector<iEntity3D *> vOwned;
+	vOwned.assign(1, apEnt->mpMesh);
+	vOwned.insert(vOwned.end(), apEnt->mvLights.begin(), apEnt->mvLights.end());
+	vOwned.insert(vOwned.end(), apEnt->mvParticleSystems.begin(), apEnt->mvParticleSystems.end());
+	vOwned.insert(vOwned.end(), apEnt->mvBillboards.begin(), apEnt->mvBillboards.end());
+	vOwned.insert(vOwned.end(), apEnt->mvLensFlares.begin(), apEnt->mvLensFlares.end());
+	ReturnArray(io, vOwned);
+}
+
+template <class It> static void CollectObjects(std::vector<OhplS9WorldObject> &avOut, It aIt)
+{
+	while (aIt.HasNext())
+	{
+		auto *pObject = aIt.Next();
+		cBoundingVolume *pBounds = pObject->GetBoundingVolume();
+		avOut.push_back({static_cast<iEntity3D *>(pObject), pBounds->GetMin(), pBounds->GetMax()});
+	}
+}
+
+static void WorldObjects(OhplS5Io *io, cWorld *apWorld)
+{
+	static std::vector<OhplS9WorldObject> vObjects;
+	vObjects.clear();
+	CollectObjects(vObjects, apWorld->GetStaticMeshEntityIterator());
+	CollectObjects(vObjects, apWorld->GetLightIterator());
+	CollectObjects(vObjects, apWorld->GetParticleSystemIterator());
+	CollectObjects(vObjects, apWorld->GetBillboardIterator());
+	CollectObjects(vObjects, apWorld->GetBeamIterator());
+	CollectObjects(vObjects, apWorld->GetLensFlareIterator());
+	CollectObjects(vObjects, apWorld->GetFogAreaIterator());
+	ReturnArray(io, vObjects);
+}
+
+static int32_t UpdOp(OhplS5Io *io, const tString &asIn, const tString &asA, const tString &asB)
+{
+	cSomaLuxMap *pMap = cSomaLuxMap::GetCurrent();
+	cSomaLuxEntity *pEnt = (cSomaLuxEntity *)io->p[1];
+	switch (io->i[0])
+	{
+	case kOhplS9Upd_STATE: return UpdateState(io);
+	case kOhplS9Upd_AUTOSAVE: cSomaSaveHandler::RunDelayedAutoSave(); return 0;
+	case kOhplS9Upd_NEW_GAME: ResetForNewGame(io); return 0;
+	case kOhplS9Upd_PLAYER: return PlayerState(io);
+	case kOhplS9Upd_ENT_MATRIX: ReturnMatrix(io, pEnt->GetMatrix()); return 0;
+	case kOhplS9Upd_BODIES: ReturnArray(io, pEnt->mvBodies); return 0;
+	case kOhplS9Upd_BODY_MATRIX: ReturnMatrix(io, ((iPhysicsBody *)io->p[1])->GetWorldMatrix()); return 0;
+	case kOhplS9Upd_BODY_SET:
+	{
+		cMatrixf mtxBody;
+		memcpy(&mtxBody, asIn.data(), sizeof(mtxBody));
+		((iPhysicsBody *)io->p[1])->SetMatrix(mtxBody);
+		return 0;
+	}
+	case kOhplS9Upd_LOAD: return LoadRequestedMap(io, asA, asB);
+	case kOhplS9Upd_VOICE_FADE:
+		if (cSomaLuxVoiceHandler::Get())
+			cSomaLuxVoiceHandler::Get()->FadeTo(0, io->f[0]);
+		return 0;
+	case kOhplS9Upd_ARRIVE: ArrivePlayer(io); return 0;
+	case kOhplS9Upd_IS_STATIC: return pEnt->mpMesh && pEnt->mpMesh->IsStatic();
+	case kOhplS9Upd_MAKE_DYNAMIC: pEnt->MakeDynamic(); return 0;
+	case kOhplS9Upd_LOG:
+		if (io->i[1] == 0)
+			Error("%s\n", asIn.c_str());
+		else if (io->i[1] == 1)
+			Warning("%s\n", asIn.c_str());
+		else if (io->i[1] == 2)
+			Log("%s\n", asIn.c_str());
+		else
+			OhplS9Log("%s", asIn.c_str());
+		return 0;
+	case kOhplS9Upd_GAME_UPDATE:
+		cSomaLuxGame::Get()->SetGameInput(io->i[1] != 0);
+		cSomaLuxGame::Get()->Update(io->f[0], gpSomaBase->mbScriptGamePaused);
+		return 0;
+	case kOhplS9Upd_MAP_UPDATE: pMap->Update(io->f[0]); return 0;
+	case kOhplS9Upd_UPDATE_LOGIC: ((cMeshEntity *)io->p[1])->UpdateLogic(io->f[0]); return 0;
+	case kOhplS9Upd_POST:
+		if (io->i[1] & 1)
+			cSomaLuxGame::Get()->PostUpdate(io->f[0]);
+		if (io->i[1] & 2)
+			cSomaLuxMap::GetCurrent()->PostUpdate(io->f[0]);
+		return 0;
+	case kOhplS9Upd_OWNED: OwnedObjects(io, pEnt); return 0;
+	case kOhplS9Upd_WORLD_OBJECTS: WorldObjects(io, ((cSomaLuxMap *)io->p[1])->GetWorld()); return 0;
+	case kOhplS9Upd_HIDE: ((iEntity3D *)io->p[1])->SetVisible(false); return 0;
+	case kOhplS9Upd_SCRIPT_OF:
+		if (io->i[1])
+			io->p[0] = ((cSomaLuxMap *)io->p[1])->GetScript();
+		else
+			io->p[0] = SomaScriptIsDummy(io->p[1]) ? NULL : ((cSomaLuxScriptable *)io->p[1])->GetScript();
+		return 0;
+	}
+	return 0;
+}
+
 static void PauseOp(int alCode, tFlag alArg)
 {
 	cSound *pSound = gpSomaBase->mpEngine->GetSound();
@@ -595,6 +783,7 @@ int32_t OhplS9HostCall(uint32_t alOp, OhplS5Io *io)
 	{
 	case kOhplS9_MAP: return MapOp((cSomaLuxMap *)io->p[0], io, sIn);
 	case kOhplS9_ENT: return EntOp((cSomaLuxEntity *)io->p[0], io, sIn);
+	case kOhplS9_UPD: return UpdOp(io, sIn, sA, sB);
 	case kOhplS9_FIRE: ((cSomaLuxMap *)io->p[0])->FireTimer(sA, sB); return 0;
 	case kOhplS9_STR_REF:
 		sOut = sIn;
@@ -646,386 +835,16 @@ void cSomaLuxUpdater::AppLostInputFocus()
 	pMenu->OnAction(11, true);
 }
 
-void cSomaLuxUpdater::Update(float afTimeStep)
-{
-	if (gpSomaBase->ScriptsHeld())
-		return;
-	bool bMap = cSomaLuxMap::GetCurrent() != NULL;
-	tString sMap, sStart, sError, sPendingTransfer;
-	cSomaSaveHandler::RunDelayedAutoSave();
-	OhplS9Pending pending;
-	if (ohpl_s9_take_pending(&pending))
-	{
-		sMap.assign((const char *)pending.map, pending.map_n);
-		sStart.assign((const char *)pending.start, pending.start_n);
-		sPendingTransfer.assign((const char *)pending.transfer, pending.transfer_n);
-		if (ohpl_s9_take_new_game())
-		{
-			ohpl_slx_set_game_paused(false);
-			gpSomaBase->GetVisitedMaps().clear();
-			SomaDeserializeGlobalVars("");
-			if (cSomaLuxVoiceHandler::Get())
-				cSomaLuxVoiceHandler::Get()->ClearPlayedLines();
-			// official cLuxBase::Reset destroys the map before scriptables reset
-			gpSomaBase->mbResetOnMapLeave = true;
-			// ponytail: only the save-list cache; full non-global module reset if more stale menu state shows up
-			cSomaLuxModule *pMenu = cSomaLuxGame::Get() ? cSomaLuxGame::Get()->GetModule("MenuHandler") : NULL;
-			asIScriptObject *pObj = pMenu ? pMenu->GetScript() : NULL;
-			for (asUINT i = 0; pObj && i < pObj->GetPropertyCount(); ++i)
-				if (tString(pObj->GetPropertyName(i)) == "mbHasSaveFiles")
-					*(bool *)pObj->GetAddressOfProperty(i) = false;
-		}
-		OhplS9Log("chg %s '%s' '%s'", sMap.c_str(), sStart.c_str(), sPendingTransfer.c_str());
-		OhplGs3Begin begin;
-		tString sPreload = SomaPreloadMap();
-		ohpl_gs3_map_begin(sPendingTransfer.empty(), bMap, U(sPreload), sPreload.size(), U(sMap), sMap.size(), &begin);
-		tString sTransfer = begin.mbUseTransfer ? sPendingTransfer : "";
-		cSomaLuxPlayer *pPlayer = cSomaLuxPlayer::Get();
-		// cLuxMapHandler::PerformMapChange: MapTransferData runs only for the preloaded map; otherwise the player gets the start area
-		cSomaLuxEntity *pArea = begin.mbLookupArea ? cSomaLuxMap::GetCurrent()->GetEntity(sTransfer) : NULL;
-		iCharacterBody *pBody = pPlayer ? pPlayer->GetCharacterBody() : NULL;
-		// cLuxMapHandler::MapTransferData: player and props inside the transfer area keep their pose, static ones too (moving platforms)
-		std::vector<std::pair<tString, std::vector<cMatrixf>>> vCarried;
-		OhplGs3Rel rel = {};
-		bool bCaptured = pArea && pBody;
-		ohpl_s9_set_transfer(bCaptured);
-		if (bCaptured)
-		{
-			cMatrixf mtxArea = pArea->GetMatrix();
-			cVector3f vFeet = pBody->GetFeetPosition();
-			bool bCamera = pPlayer->GetCamera() != NULL;
-			ohpl_gs3_capture(&mtxArea, &vFeet, pBody->GetYaw(), pBody->GetActiveSize(), bCamera, bCamera ? pPlayer->GetCamera()->GetPitch() : 0, &rel);
-			for (cSomaLuxEntity *p : cSomaLuxMap::GetCurrent()->GetEntities())
-			{
-				if (p->mpCore->meType != eSomaLuxEntityType_Prop || p->mpCore->mbAllowMapTransfer == false || p->mpCore->mbActive == false || p->mvBodies.empty())
-					continue;
-				cVector3f vBodyPos = p->mvBodies[0]->GetWorldPosition();
-				if (ohpl_gs3_carries(&rel.mtxInv, &vBodyPos, &pArea->mpCore->mvSize) == false)
-					continue;
-				std::vector<cMatrixf> vMtx;
-				for (iPhysicsBody *b : p->mvBodies)
-					vMtx.push_back(cMath::MatrixMul(rel.mtxInv, b->GetWorldMatrix()));
-				vCarried.emplace_back(p->GetName(), vMtx);
-			}
-		}
-		if (ohpl_slx_preload_claim(U(sMap), sMap.size()) == false)
-		{
-			if (gpSomaBase->GetSplash())
-				gpSomaBase->GetSplash()->DrawLoadingScreen();
-			iResourceManager::mpLoadTickCallback = [] { if (gpSomaBase->GetSplash()) gpSomaBase->GetSplash()->DrawLoadingScreen(); };
-		}
-		bool bLoaded = gpSomaBase->LoadMap(sMap, cVector3f(0), sError, sStart.empty() ? "*" : sStart);
-		iResourceManager::mpLoadTickCallback = NULL;
-		if (gpSomaBase->GetSplash())
-			gpSomaBase->GetSplash()->SetLoadBar(0, 0);
-		// cLuxMapHandler::SetCurrentMap
-		float fFadeIn = ohpl_s9_take_fade();
-		if (fFadeIn >= 0 && cSomaLuxVoiceHandler::Get())
-			cSomaLuxVoiceHandler::Get()->FadeTo(0, fFadeIn);
-		int lAfter = ohpl_gs3_after_load(bLoaded, bCaptured, cSomaLuxMap::GetCurrent() != NULL);
-		if (lAfter == 0)
-			Error("SOMA script: %s\n", sError.c_str());
-		else if (lAfter == 2)
-		{
-			cSomaLuxEntity *pNew = cSomaLuxMap::GetCurrent()->GetEntity(sTransfer);
-			ohpl_s9_set_transfer(ohpl_gs3_transfer_applies(bCaptured, pNew != NULL));
-			if (pNew)
-			{
-				// iCharacterBody::CopyFromBodySettings after PlacePlayerAtStartPos: the transferred player keeps crouch and camera
-				cMatrixf mtxNew = pNew->GetMatrix();
-				OhplGs3Arrival arrival;
-				ohpl_gs3_arrive(&mtxNew, &rel, &arrival);
-				if (iCharacterBody *pNewBody = pPlayer->GetCharacterBody())
-					pNewBody->SetActiveSize(rel.mlActiveSize);
-				pPlayer->PlaceAtStart(arrival.mvFeet, arrival.mfYaw, arrival.mbCrouching);
-				if (pPlayer->GetCamera())
-					pPlayer->GetCamera()->SetPitch(rel.mfPitch);
-				for (auto &[sName, vMtx] : vCarried)
-				{
-					cSomaLuxEntity *p = cSomaLuxMap::GetCurrent()->GetEntity(sName);
-					int lRestore = ohpl_gs3_restore_prop(p != NULL, p && p->mvBodies.size() == vMtx.size(), p && p->mpMesh && p->mpMesh->IsStatic());
-					if (lRestore == 0)
-						continue;
-					if (lRestore == 2)
-						p->MakeDynamic();
-					for (size_t i = 0; i < vMtx.size(); ++i)
-						p->mvBodies[i]->SetMatrix(cMath::MatrixMul(pNew->GetMatrix(), vMtx[i]));
-				}
-			}
-			else
-				Warning("SOMA script: transfer area '%s' not found in %s\n", sTransfer.c_str(), sMap.c_str());
-		}
-		ohpl_s9_set_transfer(false);
-		return;
-	}
-	ohpl_slx_preload_update(cEngineDiagnostics::GetRenderedFrameCount());
-	if (cSomaLuxGame::Get())
-	{
-		cSomaLuxGame::Get()->SetGameInput(bMap && gpSomaBase->UsesRealPlayer());
-		cSomaLuxGame::Get()->Update(afTimeStep, gpSomaBase->mbScriptGamePaused);
-	}
-	uint32_t lFrame = ohpl_gs3_frame_plan(cSomaLuxGame::Get() != NULL, cSomaLuxMap::GetCurrent() != NULL,
-										  cSomaLuxMap::GetCurrent() && cSomaLuxMap::GetCurrent()->mbActive, bMap && gpSomaBase->UsesRealPlayer(),
-										  gpSomaBase->mbScriptGamePaused);
-	if (lFrame & 8)
-		cSomaLuxMap::GetCurrent()->Update(afTimeStep);
-	ohpl_gs3_tick_saving(&gPauseState, afTimeStep);
-	if (lFrame & 16)
-	{
-			size_t vMeshes[4096];
-			size_t lNum = ohpl_s9_uwp_list(vMeshes, 4096);
-			for (size_t i = 0; i < lNum; ++i)
-				((cMeshEntity *)vMeshes[i])->UpdateLogic(afTimeStep);
-		}
-	mbUpdated = true;
-}
+void cSomaLuxUpdater::Update(float afTimeStep) { ohpl_slx_updater_update(afTimeStep); }
 
-void cSomaLuxUpdater::PostUpdate(float afTimeStep)
-{
-	bool bHeld = gpSomaBase->ScriptsHeld();
-	uint32_t lPost = ohpl_gs3_post_plan(mbUpdated, bHeld, gpSomaBase->mbScriptGamePaused, cSomaLuxGame::Get() != NULL,
-										cSomaLuxMap::GetCurrent() != NULL, cSomaLuxMap::GetCurrent() && cSomaLuxMap::GetCurrent()->mbActive);
-	if (mbUpdated && bHeld == false)
-		mbUpdated = false;
-	if (lPost & 1)
-		cSomaLuxGame::Get()->PostUpdate(afTimeStep);
-	if (lPost & 2)
-		cSomaLuxMap::GetCurrent()->PostUpdate(afTimeStep);
-}
+void cSomaLuxUpdater::PostUpdate(float afTimeStep) { ohpl_slx_updater_post_update(afTimeStep); }
 
 static cSomaLuxMap *CurrentMap() { return cSomaLuxMap::GetCurrent(); }
 
-// cWorld::Deload 0xfeb5a0: map-placed objects outside the transfer area go away; entity-owned ones stay.
-// ponytail: hidden instead of freed, so nothing dangles
-static void SomaDeloadMap(const tString &asArea)
-{
-	cSomaLuxMap *pMap = CurrentMap();
-	cSomaLuxEntity *pArea = pMap ? pMap->GetEntity(asArea) : NULL;
-	if (pArea == NULL)
-	{
-		Error("SOMA script: deload area '%s' not found\n", asArea.c_str());
-		return;
-	}
-	cVector3f vMin(1e9f), vMax(-1e9f);
-	for (int i = 0; i < 8; ++i)
-	{
-		cVector3f v((i & 1 ? 0.5f : -0.5f) * pArea->mpCore->mvSize.x, (i & 2 ? 0.5f : -0.5f) * pArea->mpCore->mvSize.y, (i & 4 ? 0.5f : -0.5f) * pArea->mpCore->mvSize.z);
-		v = cMath::MatrixMul(pArea->GetMatrix(), v);
-		vMin = cMath::Vector3Min(vMin, v);
-		vMax = cMath::Vector3Max(vMax, v);
-	}
-	std::set<iEntity3D *> setOwned;
-	for (cSomaLuxEntity *p : pMap->GetEntities())
-	{
-		setOwned.insert(p->mpMesh);
-		setOwned.insert(p->mvLights.begin(), p->mvLights.end());
-		setOwned.insert(p->mvParticleSystems.begin(), p->mvParticleSystems.end());
-		setOwned.insert(p->mvBillboards.begin(), p->mvBillboards.end());
-		setOwned.insert(p->mvLensFlares.begin(), p->mvLensFlares.end());
-	}
-	int lHidden = 0;
-	auto Deload = [&](auto it) {
-		while (it.HasNext())
-		{
-			auto *p = it.Next();
-			cBoundingVolume *pBV = p->GetBoundingVolume();
-			if (setOwned.count(p) || cMath::CheckAABBIntersection(vMin, vMax, pBV->GetMin(), pBV->GetMax()))
-				continue;
-			p->SetVisible(false);
-			++lHidden;
-		}
-	};
-	cWorld *pWorld = pMap->GetWorld();
-	Deload(pWorld->GetStaticMeshEntityIterator());
-	Deload(pWorld->GetLightIterator());
-	Deload(pWorld->GetParticleSystemIterator());
-	Deload(pWorld->GetBillboardIterator());
-	Deload(pWorld->GetBeamIterator());
-	Deload(pWorld->GetLensFlareIterator());
-	Deload(pWorld->GetFogAreaIterator());
-	Log("SOMA deload outside '%s': %d hidden\n", asArea.c_str(), lHidden);
-}
-
-// Class filters name the script class (cScrAreaCameraAnimationNode) or the entity type
 static bool SomaEntityIsClass(cSomaLuxEntity *apEnt, const tString &asClass)
 {
-	if (asClass.empty() || asClass == apEnt->GetClassName())
-		return true;
-	return apEnt->GetScript() && asClass == apEnt->GetScript()->GetObjectType()->GetName();
-}
-
-// iScriptUserClassInterface: ScriptPrepare(decl), SetArg*, ScriptExecute, GetReturn* on a script-backed object
-
-struct cSomaPreparedCall
-{
-	asIScriptObject *mpObj = NULL;
-	asIScriptFunction *mpFunc = NULL;
-	std::vector<std::function<void(asIScriptContext *)>> mvArgs;
-	std::vector<tString> mvStrings;
-	std::vector<cVector3f> mvVecs;
-	std::vector<cVector2f> mvVecs2;
-	asQWORD mlRet = 0;
-	float mfRet = 0;
-	tString msRet;
-};
-static std::map<void *, cSomaPreparedCall> gmapPrepared;
-
-static asIScriptObject *ScriptOf(asIScriptGeneric *g)
-{
-	void *pObj = g->GetObject();
-	if (strcmp(g->GetFunction()->GetObjectType()->GetName(), "cLuxMap") == 0)
-		return ((cSomaLuxMap *)pObj)->GetScript();
-	return SomaScriptIsDummy(pObj) ? NULL : ((cSomaLuxScriptable *)pObj)->GetScript();
-}
-
-static void ScriptPrepare(asIScriptGeneric *g)
-{
-	cSomaPreparedCall &call = gmapPrepared[g->GetObject()];
-	call = cSomaPreparedCall();
-	call.mvStrings.reserve(16);
-	call.mvVecs.reserve(16);
-	call.mvVecs2.reserve(16);
-	call.mpObj = ScriptOf(g);
-	const tString &sDecl = *(tString *)g->GetArgObject(0);
-	size_t lGlobal = sDecl.find('$');
-	if (call.mpObj && lGlobal != tString::npos)
-	{
-		asIScriptModule *pModule = call.mpObj->GetObjectType()->GetModule();
-		call.mpFunc = pModule ? pModule->GetFunctionByDecl(tString(sDecl).erase(lGlobal, 1).c_str()) : NULL;
-	}
-	else if (call.mpObj)
-	{
-		call.mpFunc = call.mpObj->GetObjectType()->GetMethodByDecl(sDecl.c_str());
-		if (call.mpFunc == NULL)
-			call.mpFunc = call.mpObj->GetObjectType()->GetMethodByName(sDecl.c_str());
-	}
-	*(bool *)g->GetAddressOfReturnLocation() = call.mpFunc != NULL;
-}
-
-static void ScriptExecute(asIScriptGeneric *g)
-{
-	cSomaPreparedCall &call = gmapPrepared[g->GetObject()];
-	bool bOk = false;
-	if (call.mpFunc)
-	{
-		asIScriptEngine *pEngine = g->GetEngine();
-		asIScriptContext *pCtx = pEngine->RequestContext();
-		pCtx->Prepare(call.mpFunc);
-		if (call.mpFunc->GetObjectType())
-			pCtx->SetObject(call.mpObj);
-		for (auto &f : call.mvArgs)
-			f(pCtx);
-		bOk = pCtx->Execute() == asEXECUTION_FINISHED;
-		if (bOk == false && pCtx->GetState() == asEXECUTION_EXCEPTION)
-		{
-			const char *pSection = NULL;
-			int lLine = pCtx->GetExceptionLineNumber(NULL, &pSection);
-			Error("SOMA script exception in %s: '%s' at %s:%d\n", call.mpFunc->GetDeclaration(), pCtx->GetExceptionString(), pSection ? pSection : "?", lLine);
-		}
-		if (bOk)
-		{
-			int lType = call.mpFunc->GetReturnTypeId();
-			if (lType == asTYPEID_FLOAT)
-				call.mfRet = pCtx->GetReturnFloat();
-			else if (lType == asTYPEID_BOOL || lType == asTYPEID_INT8 || lType == asTYPEID_UINT8)
-				call.mlRet = pCtx->GetReturnByte();
-			else if (lType == asTYPEID_INT32 || lType == asTYPEID_UINT32)
-				call.mlRet = pCtx->GetReturnDWord();
-			else if (lType > asTYPEID_DOUBLE && pCtx->GetReturnObject())
-				call.msRet = *(tString *)pCtx->GetReturnObject();
-		}
-		pEngine->ReturnContext(pCtx);
-	}
-	*(bool *)g->GetAddressOfReturnLocation() = bOk;
-}
-
-template <class T> static void SetArgValue(asIScriptGeneric *g)
-{
-	cSomaPreparedCall &call = gmapPrepared[g->GetObject()];
-	int lArg = *(int *)g->GetAddressOfArg(0);
-	T x = *(T *)g->GetAddressOfArg(1);
-	call.mvArgs.push_back([lArg, x](asIScriptContext *c) {
-		if constexpr (std::is_same<T, float>::value)
-			c->SetArgFloat(lArg, x);
-		else if constexpr (std::is_same<T, bool>::value)
-			c->SetArgByte(lArg, x);
-		else
-			c->SetArgDWord(lArg, x);
-	});
-}
-
-static void SetArgString(asIScriptGeneric *g)
-{
-	cSomaPreparedCall &call = gmapPrepared[g->GetObject()];
-	int lArg = *(int *)g->GetAddressOfArg(0);
-	call.mvStrings.push_back(*(tString *)g->GetArgObject(1));
-	tString *pStr = &call.mvStrings.back();
-	call.mvArgs.push_back([lArg, pStr](asIScriptContext *c) { c->SetArgObject(lArg, pStr); });
-}
-
-static void SetArgVector3f(asIScriptGeneric *g)
-{
-	cSomaPreparedCall &call = gmapPrepared[g->GetObject()];
-	int lArg = *(int *)g->GetAddressOfArg(0);
-	call.mvVecs.push_back(*(cVector3f *)g->GetArgObject(1));
-	cVector3f *pVec = &call.mvVecs.back();
-	call.mvArgs.push_back([lArg, pVec](asIScriptContext *c) { c->SetArgObject(lArg, pVec); });
-}
-
-static void SetArgVector2f(asIScriptGeneric *g)
-{
-	cSomaPreparedCall &call = gmapPrepared[g->GetObject()];
-	int lArg = *(int *)g->GetAddressOfArg(0);
-	call.mvVecs2.push_back(*(cVector2f *)g->GetArgObject(1));
-	cVector2f *pVec = &call.mvVecs2.back();
-	call.mvArgs.push_back([lArg, pVec](asIScriptContext *c) { c->SetArgObject(lArg, pVec); });
-}
-
-void RegisterSomaScriptCallNatives(asIScriptEngine *e, const char *apType)
-{
-	auto reg = [&](const char *apDecl, asGENFUNC_t apFunc) {
-		asITypeInfo *pType = e->GetTypeInfoByName(apType);
-		std::string sDecl = cSomaScriptApi::NativeDecl(apType, apDecl);
-		if (pType && pType->GetMethodByDecl(sDecl.c_str()) == NULL)
-			e->RegisterObjectMethod(apType, sDecl.c_str(), asFUNCTION(apFunc), asCALL_GENERIC);
-	};
-	reg("bool ScriptPrepare(const tString&in asMethod)", ScriptPrepare);
-	reg("bool ScriptPrepareFast(const tString&in asMethod, int alId)", ScriptPrepare);
-	reg("bool ScriptExecute()", ScriptExecute);
-	reg("bool ScriptMethodExists(const tString&in asMethod)", +[](asIScriptGeneric *g) {
-		asIScriptObject *pObj = ScriptOf(g);
-		*(bool *)g->GetAddressOfReturnLocation() = pObj && pObj->GetObjectType()->GetMethodByDecl(((tString *)g->GetArgObject(0))->c_str());
-	});
-	reg("void SetArgBool(int alArgNum, bool abVal)", SetArgValue<bool>);
-	reg("void SetArgInt(int alArg, int alX)", SetArgValue<int>);
-	reg("void SetArgFloat(int alArg, float afX)", SetArgValue<float>);
-	reg("void SetArgString(int alArg, const tString &in asStr)", SetArgString);
-	reg("void SetArgVector3f(int alArg, const cVector3f &in avX)", SetArgVector3f);
-	reg("void SetArgVector2f(int alArg, const cVector2f &in avX)", SetArgVector2f);
-	reg("bool GetReturnBool()", +[](asIScriptGeneric *g) { *(bool *)g->GetAddressOfReturnLocation() = gmapPrepared[g->GetObject()].mlRet != 0; });
-	reg("int GetReturnInt()", +[](asIScriptGeneric *g) { *(int *)g->GetAddressOfReturnLocation() = (int)gmapPrepared[g->GetObject()].mlRet; });
-	reg("float GetReturnFloat()", +[](asIScriptGeneric *g) { *(float *)g->GetAddressOfReturnLocation() = gmapPrepared[g->GetObject()].mfRet; });
-	reg("tString GetReturnString()", +[](asIScriptGeneric *g) { g->SetReturnObject(&gmapPrepared[g->GetObject()].msRet); });
-}
-
-
-unsigned int SomaCollideFlag(const tString &asGroups)
-{
-	iPhysicsBody::mpCollideFlagsMatch = ohpl_s9_collide_match;
-	return ohpl_s9_collide_flag(U(asGroups), asGroups.size());
-}
-
-// Unwrapped, in (-2pi, 0]: yaw limits set by map scripts clamp against it
-float SomaStartYaw(const cMatrixf &a_mtxArea)
-{
-	return -cMath::GetAngleFromPoints2D(0, cVector2f(a_mtxArea.m[0][2], a_mtxArea.m[2][2]));
-}
-
-tString SomaPreloadMap()
-{
-	size_t lLen;
-	const unsigned char *p = ohpl_s9_preload_map(&lLen);
-	return tString((const char *)p, lLen);
+	tString sName = apEnt->GetClassName();
+	return ohpl_slx_entity_is_class(U(asClass), asClass.size(), U(sName), sName.size(), apEnt->GetScript());
 }
 
 void SomaSetPreloadMap(const tString &asMap) { ohpl_s9_set_preload_map(U(asMap), asMap.size()); }
@@ -1213,10 +1032,11 @@ void RegisterSomaScriptLuxNatives(asIScriptEngine *e)
 	SOMA_METHOD(e, "iCharacterBody", "void SetupSafePositions(float afSafePositionSaveInterval, float afSafePositionBufferTime)", +[](iCharacterBody *c, float i, float b) { c->SetupSafePositions(i, b); });
 	SOMA_METHOD(e, "iCharacterBody", "void TeleportToSafePosition(float afElapsedTime, bool abSmooth = false)", +[](iCharacterBody *c, float t, bool s) { c->TeleportToSafePosition(t, s); });
 	SOMA_METHOD(e, "iCharacterBody", "cVector3f GetLastVelocity()", +[](iCharacterBody *c) { return c->GetVelocity(gpSomaBase->mpEngine->GetStepSize()); });
-	SOMA_FUNC(e, "void cLux_DeloadMap(const tString&in asTransferArea)", +[](S area) { SomaDeloadMap(area); });
 	// No streaming: the next map's settings aren't loaded yet, so the copy fades to the current ones
 	SOMA_FUNC(e, "cLuxMap@ cLux_GetPreloadMap()", +[]() -> cSomaLuxMap * {
-		tString sPreload = SomaPreloadMap();
+		size_t lLen;
+		const unsigned char *pName = ohpl_s9_preload_map(&lLen);
+		tString sPreload((const char *)pName, lLen);
 		if (sPreload.empty())
 			return NULL;
 		static cSomaLuxMap *pProxy = new cSomaLuxMap(NULL);
@@ -1224,13 +1044,13 @@ void RegisterSomaScriptLuxNatives(asIScriptEngine *e)
 		return pProxy;
 	});
 
-	for (const char *pType : {"cLuxMap", "iLuxEntity", "cLuxProp", "cLuxArea", "cLuxAgent", "cLuxCritter", "cLuxLiquidArea"})
-		RegisterSomaScriptCallNatives(e, pType);
+	iPhysicsBody::mpCollideFlagsMatch = ohpl_s9_collide_match;
+	ohpl_slx_register_script_calls(e);
 
 	SOMA_FUNC(e, "cLuxMap@ cLux_GetCurrentMap()", +[]() { return CurrentMap(); });
 
 	const char *M = "cLuxMap";
-	SOMA_METHOD(e, M, "uint GetCollideFlag(const tString&in asGroupName)", +[](cSomaLuxMap &, const tString &s) { return SomaCollideFlag(s); });
+	SOMA_METHOD(e, M, "uint GetCollideFlag(const tString&in asGroupName)", +[](cSomaLuxMap &, const tString &s) { return ohpl_s9_collide_flag(U(s), s.size()); });
 	SOMA_METHOD(e, M, "void BroadcastSoundHeardEvent(const tString& in asName, const cVector3f&in avPosition, float afRadius, int alPrio, bool abPhysicsObject=false)",
 				+[](cSomaLuxMap &, const tString &, const cVector3f &p, float r, int prio, bool) { SomaBroadcastSoundHeard(p, r, prio); });
 	SOMA_METHOD(e, M, "cWorld@ GetWorld()", +[](cSomaLuxMap &m) { return m.GetWorld(); });
@@ -1238,7 +1058,7 @@ void RegisterSomaScriptLuxNatives(asIScriptEngine *e)
 	SOMA_METHOD(e, M, "void SetIsUnderwater(bool abX)", +[](cSomaLuxMap &m, bool b) { m.mbIsUnderwater = b; });
 	SOMA_METHOD(e, M, "void SetPlayerTerrainCollision(bool abX)", +[](cSomaLuxMap &m, bool b) {
 		if (iPhysicsBody *pBody = m.GetWorld()->GetPhysicsWorld()->GetBody("Terrain"))
-			pBody->SetCollideFlags(SomaCollideFlag(b ? "+player" : "-player"));
+			pBody->SetCollideFlags(ohpl_s9_collide_flag((const unsigned char *)(b ? "+player" : "-player"), 7));
 	});
 	SOMA_METHOD(e, "cWorld", "void SetTerrainActive(bool abX)", +[](cWorld *w, bool b) {
 		cMeshEntityIterator it = w->GetStaticMeshEntityIterator();
@@ -1665,7 +1485,7 @@ void RegisterSomaScriptLuxNatives(asIScriptEngine *e)
 		cStartPosEntity *pStart = n == "" ? m.GetWorld()->GetFirstStartPosEntityByName() : m.GetWorld()->GetStartPosEntity(n);
 		if (pStart && cSomaLuxPlayer::Get())
 			cSomaLuxPlayer::Get()->PlaceAtStart(pStart->GetWorldMatrix().GetTranslation(),
-												 SomaStartYaw(pStart->GetWorldMatrix()),
+												 ohpl_slx_start_yaw(&pStart->GetWorldMatrix()),
 												 pStart->mbCrouching);
 	});
 }

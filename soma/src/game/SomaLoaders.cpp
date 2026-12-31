@@ -1,4 +1,5 @@
 #include "SomaLoaders.h"
+#include "RustSomaLuxS9.h"
 #include "SomaLux.h"
 #include "SomaLuxEntity.h"
 #include "RustSomaUi.h"
@@ -229,7 +230,8 @@ void cSomaGenericEntityLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf
 			for (iPhysicsBody *pBody : mvBodies)
 				pBody->SetNoGravityWhenUnderwater(true);
 		if (apInstanceVars)
-			if (unsigned int lFlags = SomaCollideFlag(apInstanceVars->GetVarString("CollideGroup", "")))
+			const tString sGroups = apInstanceVars->GetVarString("CollideGroup", "");
+			if (unsigned int lFlags = ohpl_s9_collide_flag((const unsigned char *)sGroups.data(), sGroups.size()))
 				for (iPhysicsBody *pBody : mvBodies)
 					pBody->SetCollideFlags(lFlags);
 		pEnt->mvJoints = mvJoints;

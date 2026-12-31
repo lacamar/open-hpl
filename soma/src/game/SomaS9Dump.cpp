@@ -1,4 +1,5 @@
 #include "SomaS9Dump.h"
+#include "RustSomaLuxS9.h"
 #include "SomaBase.h"
 #include "SomaS5Dump.h"
 
@@ -32,7 +33,7 @@ void OhplS9DumpEnter(cSomaLuxMap *apMap)
 	static const char *vGroups[] = {"", "+player", "-player", "+a +b -c", "+a", "-a -b", "+x +y +z",
 									"+q1 +q2 +q3 +q4 +q5 +q6 +q7 +q8 +q9 +q10 +q11 +q12 +q13 +q14 +q15 +q16 +q17", "+player -player", "bogus"};
 	for (const char *s : vGroups)
-		OhplS9Log("cf '%s' %x", s, SomaCollideFlag(s));
+		OhplS9Log("cf '%s' %x", s, ohpl_s9_collide_flag((const unsigned char *)s, strlen(s)));
 	cWorld *pWorld = apMap->GetWorld();
 	OhplS9Log("map %s ents %d", apMap->GetName().c_str(), (int)apMap->GetEntities().size());
 	auto Count = [](auto it) {

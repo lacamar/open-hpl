@@ -14,6 +14,10 @@ pub const OBJ_POD: u32 = 1 << 3;
 pub const OBJ_SCRIPT_OBJECT: u32 = 1 << 21;
 pub const OBJ_ENUM: u32 = 1 << 26;
 pub const TYPEID_BOOL: i32 = 1;
+pub const TYPEID_INT8: i32 = 2;
+pub const TYPEID_INT32: i32 = 4;
+pub const TYPEID_UINT8: i32 = 6;
+pub const TYPEID_UINT32: i32 = 8;
 pub const TYPEID_FLOAT: i32 = 10;
 pub const TYPEID_DOUBLE: i32 = 11;
 pub const OBJ_APP_PRIMITIVE: u64 = 1 << 13;
@@ -26,6 +30,29 @@ pub use crate::script::sys::{
 
 // SAFETY (all blocks below): plain calls into the shim; pointers are valid for the call.
 unsafe extern "C" {
+    pub fn ohpl_as3_request_ctx(e: *mut c_void) -> *mut c_void;
+    pub fn ohpl_as3_return_ctx(e: *mut c_void, c: *mut c_void);
+    pub fn ohpl_as_ctx_prepare(c: *mut c_void, f: *mut c_void) -> c_int;
+    pub fn ohpl_as_ctx_execute(c: *mut c_void) -> c_int;
+    pub fn ohpl_as_ctx_state(c: *mut c_void) -> c_int;
+    pub fn ohpl_as_ctx_set_object(c: *mut c_void, o: *mut c_void) -> c_int;
+    pub fn ohpl_as2_ctx_set_arg_byte(c: *mut c_void, i: u32, v: u8) -> c_int;
+    pub fn ohpl_as_ctx_set_arg_dword(c: *mut c_void, i: u32, v: u32) -> c_int;
+    pub fn ohpl_as_ctx_set_arg_float(c: *mut c_void, i: u32, v: f32) -> c_int;
+    pub fn ohpl_as_ctx_set_arg_object(c: *mut c_void, i: u32, v: *mut c_void) -> c_int;
+    pub fn ohpl_as_ctx_ret_dword(c: *mut c_void) -> u32;
+    pub fn ohpl_as_ctx_ret_float(c: *mut c_void) -> f32;
+    pub fn ohpl_as_ctx_ret_object(c: *mut c_void) -> *mut c_void;
+    pub fn ohpl_as3_ctx_ret_byte(c: *mut c_void) -> u8;
+    pub fn ohpl_as_ctx_exception_string(c: *mut c_void) -> *const c_char;
+    pub fn ohpl_as_ctx_exception_line(
+        c: *mut c_void,
+        column: *mut c_int,
+        section: *mut *const c_char,
+    ) -> c_int;
+    fn ohpl_as2_obj_type(o: *mut c_void) -> *mut c_void;
+    fn ohpl_as2_type_method_by_name(t: *mut c_void, name: *const c_char) -> *mut c_void;
+    fn ohpl_as2_type_module_func(t: *mut c_void, decl: *const c_char) -> *mut c_void;
     pub fn ohpl_as2_g_func(g: *mut c_void) -> *mut c_void;
     pub fn ohpl_as2_g_engine(g: *mut c_void) -> *mut c_void;
     pub fn ohpl_as2_g_object(g: *mut c_void) -> *mut c_void;
@@ -615,6 +642,21 @@ impl Type {
         unsafe { ohpl_as2_type_has_method_name(self.0, n.as_ptr()) != 0 }
     }
 
+    pub fn method(self, decl: &[u8]) -> Option<Func> {
+        let d = cs(decl);
+        Func::new(unsafe { ohpl_as2_type_method_by_decl(self.0, d.as_ptr()) })
+    }
+
+    pub fn method_by_name(self, name: &[u8]) -> Option<Func> {
+        let n = cs(name);
+        Func::new(unsafe { ohpl_as2_type_method_by_name(self.0, n.as_ptr()) })
+    }
+
+    pub fn module_function(self, decl: &[u8]) -> Option<Func> {
+        let d = cs(decl);
+        Func::new(unsafe { ohpl_as2_type_module_func(self.0, d.as_ptr()) })
+    }
+
     pub fn has_method(self, decl: &[u8]) -> bool {
         let d = cs(decl);
         // SAFETY: string outlives the call.
@@ -684,6 +726,11 @@ impl Func {
         // SAFETY: plain call.
         unsafe { ohpl_as2_func_user(self.0, key) as usize }
     }
+}
+
+#[allow(clippy::missing_safety_doc)]
+pub unsafe fn object_type_of(o: *mut c_void) -> Option<Type> {
+    Type::new(unsafe { ohpl_as2_obj_type(o) })
 }
 
 /// The bytes of a `std::string` argument.

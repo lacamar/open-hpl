@@ -14,47 +14,13 @@ struct OhplGs3Pause
 	float mfSavingDisabledTime;
 };
 
-struct OhplGs3Begin
-{
-	bool mbUseTransfer, mbPreloaded, mbLookupArea;
-};
-
-struct OhplGs3Rel
-{
-	hpl::cMatrixf mtxRel, mtxInv;
-	float mfYawRel, mfPitch;
-	int mlActiveSize;
-};
-
-struct OhplGs3Arrival
-{
-	hpl::cVector3f mvFeet;
-	float mfYaw;
-	bool mbCrouching;
-};
-
 extern "C" {
 	// scriptable
 	uint64_t ohpl_gs3_hash64(const unsigned char *s, size_t n);
 	float ohpl_gs3_easing(int kind, float t);
 
-	// map change and preload
-	void ohpl_gs3_map_begin(bool pending_transfer_empty, bool has_map, const unsigned char *preload, size_t preload_n,
-							const unsigned char *map, size_t map_n, OhplGs3Begin *out);
-	void ohpl_gs3_capture(const hpl::cMatrixf *area, const hpl::cVector3f *feet, float yaw, int active_size, bool has_camera, float pitch,
-						  OhplGs3Rel *out);
-	bool ohpl_gs3_carries(const hpl::cMatrixf *inv, const hpl::cVector3f *pos, const hpl::cVector3f *size);
-	void ohpl_gs3_arrive(const hpl::cMatrixf *new_area, const OhplGs3Rel *rel, OhplGs3Arrival *out);
-	bool ohpl_gs3_transfer_applies(bool captured, bool new_area_found);
-	int ohpl_gs3_after_load(bool loaded, bool captured, bool has_current_map);
-	int ohpl_gs3_restore_prop(bool found, bool bodies_match, bool is_static);
-
-	// pause
-	void ohpl_gs3_tick_saving(OhplGs3Pause *st, float dt);
-	uint32_t ohpl_gs3_frame_plan(bool has_game, bool has_map, bool map_active, bool uses_real_player, bool paused);
-	uint32_t ohpl_gs3_post_plan(bool updated, bool scripts_held, bool paused, bool has_game, bool has_map, bool map_active);
-
 	// game
+	float ohpl_slx_start_yaw(const hpl::cMatrixf *area);
 	float ohpl_gs3_string_duration(float min, float start, float per_char, size_t chars);
 }
 

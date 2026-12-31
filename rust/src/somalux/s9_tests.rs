@@ -276,7 +276,7 @@ fn preload_steps_per_frame_then_hands_out_or_discards() {
         (FINISH, 2),
     ];
     assert_eq!(o.0.take(), want);
-    assert!(!unsafe { ohpl_slx_preload_claim(b"b".as_ptr(), 1) });
+    assert!(!claim_preload(b"b"));
     assert_eq!(req(|r| (r.preload_map.len(), r.throttle.prio)), (0, 2));
 }
 

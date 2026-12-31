@@ -26,6 +26,8 @@ pub mod s9_map;
 mod dissolve;
 pub mod map_loop;
 pub mod roster;
+mod script_call;
+mod updater;
 
 pub mod hc;
 #[cfg(test)]

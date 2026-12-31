@@ -8,16 +8,6 @@
 #include <cstddef>
 #include <cstdint>
 
-struct OhplS9Pending
-{
-	const unsigned char *map;
-	size_t map_n;
-	const unsigned char *start;
-	size_t start_n;
-	const unsigned char *transfer;
-	size_t transfer_n;
-};
-
 struct OhplS9Timer
 {
 	const unsigned char *name;
@@ -36,7 +26,7 @@ enum OhplS9Op : uint32_t
 {
 	kOhplS9_FIRE = 101, kOhplS9_STR_REF, kOhplS9_INIT_CONFIG, kOhplS9_EXIT, kOhplS9_SCRIPT_PAUSED, kOhplS9_PAUSE_OP, kOhplS9_PRELOAD,
 	kOhplS9_HIDE_CROSSHAIR, kOhplS9_UPDATES_PER_SEC, kOhplS9_ARR_PUSH_STR, kOhplS9_ARR_RESIZE, kOhplS9_ARR_SET, kOhplS9_APP_TIME, kOhplS9_SLEEP, kOhplS9_GAME_TIME,
-	kOhplS9_MAP, kOhplS9_ENT,
+	kOhplS9_MAP, kOhplS9_ENT, kOhplS9_UPD,
 };
 
 enum
@@ -52,6 +42,25 @@ enum
 	kOhplS9Ent_COLL_NUM, kOhplS9Ent_COLL_GET, kOhplS9Ent_COLL_REMOVE, kOhplS9Ent_COLL_WAS, kOhplS9Ent_COLL_NOW, kOhplS9Ent_COLL_SWAP, kOhplS9Ent_COLL_CALL,
 };
 
+enum
+{
+	kOhplS9Upd_STATE, kOhplS9Upd_AUTOSAVE, kOhplS9Upd_NEW_GAME, kOhplS9Upd_PLAYER, kOhplS9Upd_ENT_MATRIX, kOhplS9Upd_BODIES,
+	kOhplS9Upd_BODY_MATRIX, kOhplS9Upd_BODY_SET, kOhplS9Upd_LOAD, kOhplS9Upd_VOICE_FADE, kOhplS9Upd_ARRIVE, kOhplS9Upd_IS_STATIC,
+	kOhplS9Upd_MAKE_DYNAMIC, kOhplS9Upd_LOG, kOhplS9Upd_GAME_UPDATE, kOhplS9Upd_MAP_UPDATE, kOhplS9Upd_UPDATE_LOGIC, kOhplS9Upd_POST,
+	kOhplS9Upd_OWNED, kOhplS9Upd_WORLD_OBJECTS, kOhplS9Upd_HIDE, kOhplS9Upd_SCRIPT_OF,
+};
+enum
+{
+	kOhplS9State_HELD = 1, kOhplS9State_HAS_MAP = 2, kOhplS9State_MAP_ACTIVE = 4, kOhplS9State_REAL_PLAYER = 8, kOhplS9State_PAUSED = 16,
+	kOhplS9State_HAS_GAME = 32,
+};
+
+struct OhplS9WorldObject
+{
+	void *mpObject;
+	hpl::cVector3f mvMin, mvMax;
+};
+
 enum { kOhplS9Preload_START, kOhplS9Preload_STEP, kOhplS9Preload_FINISH };
 enum
 {
@@ -63,7 +72,6 @@ struct OhplSoRoster;
 
 extern "C" {
 	void ohpl_slx_preload_update(uint32_t frame);
-	bool ohpl_slx_preload_claim(const unsigned char *map, size_t n);
 	void *ohpl_slx_preload_world(const unsigned char *map, size_t n);
 	void *ohpl_slx_take_preloaded(const unsigned char *map, size_t n);
 	void ohpl_slx_set_game_paused(bool pause);
@@ -71,14 +79,9 @@ extern "C" {
 	bool ohpl_s9_collide_match(uint32_t a, uint32_t b);
 	uint32_t ohpl_s9_collide_flag(const unsigned char *s, size_t n);
 	void ohpl_s9_request_map_change(const unsigned char *a, size_t an, const unsigned char *b, size_t bn, bool new_game);
-	bool ohpl_s9_take_pending(OhplS9Pending *out);
-	bool ohpl_s9_take_new_game();
-	float ohpl_s9_take_fade();
-	void ohpl_s9_set_transfer(bool on);
 	bool ohpl_s9_is_transfer();
 	void ohpl_s9_set_preload_map(const unsigned char *s, size_t n);
 	const unsigned char *ohpl_s9_preload_map(size_t *n);
-	size_t ohpl_s9_uwp_list(size_t *out, size_t cap);
 	void ohpl_s9_register_natives(void *engine);
 	void ohpl_s9_map_free(size_t map);
 	bool ohpl_s9_timer_get(size_t map, size_t i, OhplS9Timer *out);
@@ -89,5 +92,12 @@ extern "C" {
 }
 
 static_assert(sizeof(OhplS9Timer) == 72);
+static_assert(sizeof(OhplS9WorldObject) == 32);
+extern "C" {
+	void ohpl_slx_updater_update(float dt);
+	void ohpl_slx_updater_post_update(float dt);
+	void ohpl_slx_register_script_calls(void *engine);
+	bool ohpl_slx_entity_is_class(const unsigned char *cls, size_t cls_n, const unsigned char *name, size_t name_n, void *script);
+}
 
 #endif

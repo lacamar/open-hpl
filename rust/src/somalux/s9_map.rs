@@ -280,7 +280,6 @@ struct Requests {
     is_transfer: bool,
     groups: Vec<Vec<u8>>,
     update_when_paused: Vec<usize>,
-    out: Vec<u8>,
 }
 
 thread_local! {
@@ -951,16 +950,6 @@ fn register_map_natives(s: &Soma) {
 // C ABI
 
 #[repr(C)]
-pub struct Pending {
-    map: *const u8,
-    map_n: usize,
-    start: *const u8,
-    start_n: usize,
-    transfer: *const u8,
-    transfer_n: usize,
-}
-
-#[repr(C)]
 pub struct TimerOut {
     name: *const u8,
     name_n: usize,
@@ -979,13 +968,6 @@ pub struct TimerOut {
 #[unsafe(no_mangle)]
 pub extern "C" fn ohpl_slx_preload_update(frame: u32) {
     with_o(|o| preload_update(o, frame));
-}
-
-#[allow(clippy::missing_safety_doc)]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_slx_preload_claim(map: *const u8, n: usize) -> bool {
-    req(|r| (r.preload_map.clear(), r.throttle.prio = 2));
-    preload_ready(unsafe { std::slice::from_raw_parts(map, n) })
 }
 
 #[allow(clippy::missing_safety_doc)]
@@ -1049,46 +1031,51 @@ pub unsafe extern "C" fn ohpl_s9_request_map_change(
     }
 }
 
-/// # Safety
-/// `out` is writable; the pointers stay valid until the next request.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s9_take_pending(out: *mut Pending) -> bool {
+pub(super) struct Change {
+    pub map: Vec<u8>,
+    pub start: Vec<u8>,
+    pub transfer: Vec<u8>,
+    pub new_game: bool,
+}
+
+pub(super) fn take_change() -> Option<Change> {
     req(|r| {
-        if r.map.is_empty() {
-            return false;
-        }
-        let map = std::mem::take(&mut r.map);
-        r.out = [map.as_slice(), &r.start, &r.transfer].concat();
-        let (a, b) = (map.len(), r.start.len());
-        let base = r.out.as_ptr();
-        // SAFETY: `out` is writable by contract; offsets lie inside `r.out`.
-        unsafe {
-            out.write(Pending {
-                map: base,
-                map_n: a,
-                start: base.add(a),
-                start_n: b,
-                transfer: base.add(a + b),
-                transfer_n: r.out.len() - a - b,
-            });
-        }
-        true
+        (!r.map.is_empty()).then(|| Change {
+            map: std::mem::take(&mut r.map),
+            start: r.start.clone(),
+            transfer: r.transfer.clone(),
+            new_game: std::mem::take(&mut r.new_game),
+        })
     })
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_s9_take_new_game() -> bool {
-    req(|r| std::mem::take(&mut r.new_game))
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_s9_take_fade() -> f32 {
+pub(super) fn take_fade() -> f32 {
     req(|r| r.fade_in.take().unwrap_or(-1.0))
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_s9_set_transfer(on: bool) {
+pub(super) fn set_transfer(on: bool) {
     req(|r| r.is_transfer = on);
+}
+
+pub(super) fn claim_preload(map: &[u8]) -> bool {
+    req(|r| (r.preload_map.clear(), r.throttle.prio = 2));
+    preload_ready(map)
+}
+
+pub(super) fn preload_map() -> Vec<u8> {
+    req(|r| r.preload_map.clone())
+}
+
+pub(super) fn update_when_paused() -> Vec<usize> {
+    req(|r| r.update_when_paused.clone())
+}
+
+pub(super) fn tick_saving(dt: f32) {
+    pause::tick_saving(unsafe { &mut *PAUSE.0.get() }, dt);
+}
+
+pub(super) fn unpause_game(o: &dyn Ops) {
+    set_game_paused(o, false, true, true, true, ALL_SOUND_TYPES);
 }
 
 #[unsafe(no_mangle)]
@@ -1113,20 +1100,6 @@ pub unsafe extern "C" fn ohpl_s9_preload_map(n: *mut usize) -> *const u8 {
         // SAFETY: caller contract.
         unsafe { n.write(r.preload_map.len()) };
         r.preload_map.as_ptr()
-    })
-}
-
-/// # Safety
-/// `out` has room for `cap` pointers.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_s9_uwp_list(out: *mut usize, cap: usize) -> usize {
-    req(|r| {
-        let n = r.update_when_paused.len().min(cap);
-        for (i, p) in r.update_when_paused.iter().take(n).enumerate() {
-            // SAFETY: `i < cap` by contract.
-            unsafe { out.add(i).write(*p) };
-        }
-        n
     })
 }
 

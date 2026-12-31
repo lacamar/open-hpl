@@ -1,4 +1,5 @@
 #include "SomaBase.h"
+#include "RustSomaLuxS9.h"
 #include "RustSomaAgentS4.h"
 #include "RustSomaHc.h"
 #include "RustSomaSave.h"
@@ -1117,7 +1118,7 @@ bool cSomaBase::LoadMap(const tString &asMapFile, const cVector3f &avStartPos, t
 		if (pStartPos)
 		{
 			vAreaPos = pStartPos->GetWorldMatrix().GetTranslation();
-			fAreaYaw = SomaStartYaw(pStartPos->GetWorldMatrix());
+			fAreaYaw = ohpl_slx_start_yaw(&pStartPos->GetWorldMatrix());
 			bFoundArea = true;
 			bCrouching = pStartPos->mbCrouching;
 		}

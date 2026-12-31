@@ -133,14 +133,14 @@ fn transfer_needs_a_preloaded_map_and_a_transfer_area() {
 
 #[test]
 fn transfer_flag_needs_both_areas_in_a_preloaded_map() {
-    use super::s9_map::{ohpl_s9_is_transfer, ohpl_s9_set_transfer};
+    use super::s9_map::{ohpl_s9_is_transfer, set_transfer};
     let preloaded = transfer::begin(false, true, b"b.hpm", b"b.hpm");
     let not_preloaded = transfer::begin(false, true, b"", b"b.hpm");
-    ohpl_s9_set_transfer(transfer::applies(preloaded.lookup_area, true));
+    set_transfer(transfer::applies(preloaded.lookup_area, true));
     assert!(ohpl_s9_is_transfer());
-    ohpl_s9_set_transfer(transfer::applies(preloaded.lookup_area, false));
+    set_transfer(transfer::applies(preloaded.lookup_area, false));
     assert!(!ohpl_s9_is_transfer());
-    ohpl_s9_set_transfer(transfer::applies(not_preloaded.lookup_area, true));
+    set_transfer(transfer::applies(not_preloaded.lookup_area, true));
     assert!(!ohpl_s9_is_transfer());
 }
 

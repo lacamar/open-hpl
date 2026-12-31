@@ -770,7 +770,9 @@ public:
 		OhplGs4World w;
 		cStrPool pool;
 		tString sVars = SomaSerializeGlobalVars();
-		tString sPreload = SomaPreloadMap();
+		size_t lLen;
+		const unsigned char *pName = ohpl_s9_preload_map(&lLen);
+		tString sPreload((const char *)pName, lLen);
 		std::vector<OhplGs4Str> vVisited, vPlayed;
 		for (const tString &sMap : gpSomaBase->GetVisitedMaps())
 			vVisited.push_back(pool.Add(sMap));

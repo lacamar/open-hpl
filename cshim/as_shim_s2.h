@@ -47,6 +47,10 @@ const char* ohpl_as2_type_name(void* t);
 unsigned ohpl_as2_type_prop_count(void* t);
 int ohpl_as2_type_prop(void* t, unsigned i, const char** name, int* type_id, int* offset);
 void* ohpl_as2_type_method_by_decl(void* t, const char* decl);
+void* ohpl_as2_obj_type(void* o);
+void* ohpl_as2_type_method_by_name(void* t, const char* name);
+void* ohpl_as2_type_module_func(void* t, const char* decl);
+int ohpl_as2_ctx_set_arg_byte(void* c, unsigned arg, unsigned char v);
 int ohpl_as2_type_has_method_name(void* t, const char* name);
 
 /* functions */

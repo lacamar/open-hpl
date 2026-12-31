@@ -417,6 +417,10 @@ int ohpl_as2_type_prop(void* t, unsigned i, const char** name, int* type_id, int
 	return T(t)->GetProperty(i, name, type_id, nullptr, nullptr, offset);
 }
 void* ohpl_as2_type_method_by_decl(void* t, const char* decl) { return T(t)->GetMethodByDecl(decl); }
+void* ohpl_as2_obj_type(void* o) { return static_cast<asIScriptObject*>(o)->GetObjectType(); }
+void* ohpl_as2_type_method_by_name(void* t, const char* name) { return T(t)->GetMethodByName(name); }
+void* ohpl_as2_type_module_func(void* t, const char* decl) { return T(t)->GetModule() ? T(t)->GetModule()->GetFunctionByDecl(decl) : NULL; }
+int ohpl_as2_ctx_set_arg_byte(void* c, unsigned arg, asBYTE v) { return static_cast<asIScriptContext*>(c)->SetArgByte(arg, v); }
 int ohpl_as2_type_has_method_name(void* t, const char* name) { return T(t)->GetMethodByName(name) != NULL; }
 
 const char* ohpl_as2_func_name(void* f) { return F(f)->GetName(); }
