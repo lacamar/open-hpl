@@ -1168,6 +1168,7 @@ static void EntityBoxes(cSomaLuxEntity *apEnt, std::vector<cSomaOBB> &avOut, boo
 static std::string_view View(OhplSeText t) { return std::string_view((const char *)t.p, t.n); }
 static OhplSeText Text(const tString &s) { return {(const unsigned char *)s.data(), s.size()}; }
 static cSomaLuxEntity *Ent(void *c) { return (cSomaLuxEntity *)c; }
+static cJointLimitEffect *Limit(void *j, bool abMax) { return abMax ? ((iPhysicsJoint *)j)->GetMaxLimit() : ((iPhysicsJoint *)j)->GetMinLimit(); }
 
 static const OhplSeMethodHost gSeMethodHost = {
 	+[](void *c, int i) { return (void *)&Ent(c)->SeStrRef((cSomaLuxEntity::eSeStr)i); },
@@ -1196,11 +1197,12 @@ static const OhplSeMethodHost gSeMethodHost = {
 	},
 	+[](void *c) { Ent(c)->WakeUp(); },
 	+[](void *c, bool b) { Ent(c)->SetAutoSleep(b); },
-	+[](void *j, bool abMax, OhplSeText sound, float afMinSpeed) {
-		cJointLimitEffect *pLimit = abMax ? ((iPhysicsJoint *)j)->GetMaxLimit() : ((iPhysicsJoint *)j)->GetMinLimit();
+	+[](void *j, bool abMax) { return Limit(j, abMax)->mfMaxSpeed; },
+	+[](void *j, bool abMax, OhplSeText sound, float afMinSpeed, float afMaxSpeed) {
+		cJointLimitEffect *pLimit = Limit(j, abMax);
 		pLimit->msSound = sound.Str();
 		pLimit->mfMinSpeed = afMinSpeed;
-		if (pLimit->mfMaxSpeed <= afMinSpeed) pLimit->mfMaxSpeed = afMinSpeed + 10.0f;
+		pLimit->mfMaxSpeed = afMaxSpeed;
 	},
 	+[](void *c, int i) {
 		cMeshEntity *pMesh = Ent(c)->mpMesh;
@@ -1235,7 +1237,7 @@ static const OhplSeMethodHost gSeMethodHost = {
 	+[](void *m, int i) { return (void *)((cMeshEntity *)m)->GetAnimationState(i); },
 	+[](void *m, int i, bool b) { ((cMeshEntity *)m)->GetAnimationState(i)->SetPaused(b); },
 	+[](void *m, int i) { return Text(((cMeshEntity *)m)->GetAnimationState(i)->GetName()); },
-	+[](void *c, const cVector2f *size, const cColor *mul, const cColor *clear, const cColor *offline, OhplSeText sub) {
+	+[](void *c, const cVector2f *size, const cColor *clear, const cColor *offline) {
 		cSomaLuxEntity *p = Ent(c);
 		cGuiSet *pSet = gpSomaBase->mpEngine->GetGui()->CreateSet(p->GetName() + "_gui", NULL);
 		pSet->SetVirtualSize(*size, -1024, 1024);
@@ -1243,15 +1245,16 @@ static const OhplSeMethodHost gSeMethodHost = {
 		p->mpImGui->SetScreenClear(*clear, *offline);
 		if (cSomaLuxHandler *pHandler = cSomaLuxGame::Get()->GetHandler("GuiHandler"))
 			pHandler->CallWithObject("void SetDefaultData(cImGui @apImGui)", p->mpImGui);
-		p->SetupGuiScreen(sub.Str());
-		if (p->mpGuiSubMesh)
-		{
-			pSet->SetIs3D(true);
-			p->mpGuiSubMesh->SetColorMul(*mul);
-		}
-		else
-			Warning("SOMA: GUI submesh '%s' not found on '%s'\n", sub.Str().c_str(), p->GetName().c_str());
 	},
+	+[](void *c, OhplSeText sub) {
+		Ent(c)->SetupGuiScreen(sub.Str());
+		return Ent(c)->mpGuiSubMesh != NULL;
+	},
+	+[](void *c, const cColor *mul) {
+		Ent(c)->mpImGui->GetSet()->SetIs3D(true);
+		Ent(c)->mpGuiSubMesh->SetColorMul(*mul);
+	},
+	+[](OhplSeText t) { Warning("%s", t.Str().c_str()); },
 	+[]() { if (cSomaLuxInputHandler::Get()) cSomaLuxInputHandler::Get()->ClearGuiInput(); },
 	+[](void *g, bool mouse) { cSomaImGui::SetInputFocus((cSomaImGui *)g, mouse); },
 	+[]() { return (void *)cSomaImGui::GetScriptInputFocus(); },

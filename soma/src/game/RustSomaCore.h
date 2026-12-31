@@ -348,7 +348,8 @@ struct OhplSeMethodHost
 	void *const *(*joints)(void *, size_t *);
 	void (*wake)(void *);
 	void (*auto_sleep)(void *, bool);
-	void (*limit_sound)(void *, bool, OhplSeText, float);
+	float (*limit_max_speed)(void *, bool);
+	void (*set_limit_sound)(void *, bool, OhplSeText, float, float);
 	void *(*sub_mesh)(void *, int);
 	void (*local_matrix)(void *, cMatrixf *);
 	void (*world_matrix)(void *, cMatrixf *);
@@ -364,7 +365,10 @@ struct OhplSeMethodHost
 	void *(*anim_state)(void *, int);
 	void (*anim_pause)(void *, int, bool);
 	OhplSeText (*anim_name)(void *, int);
-	void (*create_gui)(void *, const cVector2f *, const cColor *, const cColor *, const cColor *, OhplSeText);
+	void (*create_gui)(void *, const cVector2f *, const cColor *, const cColor *);
+	bool (*setup_gui_screen)(void *, OhplSeText);
+	void (*set_gui_3d)(void *, const cColor *);
+	void (*warning)(OhplSeText);
 	void (*clear_gui_input)();
 	void (*set_input_focus)(void *, bool);
 	void *(*script_focus)();
@@ -390,7 +394,6 @@ struct OhplSeMethodHost
 	void (*bone_matrix)(void *, cMatrixf *);
 	void (*bone_add)(void *, void *);
 };
-
 
 extern "C"
 {

@@ -864,6 +864,34 @@ pub(crate) mod testreg {
     #[unsafe(no_mangle)]
     pub extern "C" fn ohpl_as2_wstr_ctor(_mem: *mut std::ffi::c_void, _p: *const u32, _n: usize) {}
 
+    #[unsafe(no_mangle)]
+    pub extern "C" fn ohpl_as2_g_func(_g: *mut std::ffi::c_void) -> *mut std::ffi::c_void {
+        unreachable!("no generic frame in unit tests")
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn ohpl_as2_g_arg_addr(
+        _g: *mut std::ffi::c_void,
+        _i: u32,
+    ) -> *mut std::ffi::c_void {
+        unreachable!("no generic frame in unit tests")
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn ohpl_as2_func_param_count(_f: *mut std::ffi::c_void) -> u32 {
+        unreachable!("no script function in unit tests")
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn ohpl_as2_func_param(
+        _f: *mut std::ffi::c_void,
+        _i: u32,
+        _id: *mut c_int,
+        _flags: *mut u32,
+    ) -> c_int {
+        unreachable!("no script function in unit tests")
+    }
+
     #[allow(dead_code)]
     pub(crate) fn call(f: &NativeFn, fr: &Frame) {
         f(fr);

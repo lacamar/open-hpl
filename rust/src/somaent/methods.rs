@@ -84,7 +84,8 @@ pub struct MethodHost {
     joints: unsafe extern "C" fn(P, *mut usize) -> *const P,
     wake: unsafe extern "C" fn(P),
     auto_sleep: unsafe extern "C" fn(P, bool),
-    limit_sound: unsafe extern "C" fn(P, bool, Text, f32),
+    limit_max_speed: unsafe extern "C" fn(P, bool) -> f32,
+    set_limit_sound: unsafe extern "C" fn(P, bool, Text, f32, f32),
     sub_mesh: unsafe extern "C" fn(P, i32) -> P,
     local_matrix: unsafe extern "C" fn(P, *mut Matrixf),
     world_matrix: unsafe extern "C" fn(P, *mut Matrixf),
@@ -100,8 +101,10 @@ pub struct MethodHost {
     anim_state: unsafe extern "C" fn(P, i32) -> P,
     anim_pause: unsafe extern "C" fn(P, i32, bool),
     anim_name: unsafe extern "C" fn(P, i32) -> Text,
-    create_gui:
-        unsafe extern "C" fn(P, *const Vector2f, *const Color, *const Color, *const Color, Text),
+    create_gui: unsafe extern "C" fn(P, *const Vector2f, *const Color, *const Color),
+    setup_gui_screen: unsafe extern "C" fn(P, Text) -> bool,
+    set_gui_3d: unsafe extern "C" fn(P, *const Color),
+    warning: unsafe extern "C" fn(Text),
     clear_gui_input: unsafe extern "C" fn(),
     set_input_focus: unsafe extern "C" fn(P, bool),
     script_focus: unsafe extern "C" fn() -> P,
@@ -314,6 +317,44 @@ fn play_entity_sound(ent: P, name: &[u8], file: &[u8], remove: bool, attach: boo
     let pos = crate::math::translation(&m);
     unsafe { (mh().set_entity_position)(entity, &pos) };
     sound
+}
+
+fn set_limit_sound(joint: P, max: bool, sound: &[u8], min_speed: f32) {
+    let mut max_speed = unsafe { (mh().limit_max_speed)(joint, max) };
+    if max_speed <= min_speed {
+        max_speed = min_speed + 10.0;
+    }
+    unsafe { (mh().set_limit_sound)(joint, max, Text::new(sound), min_speed, max_speed) };
+}
+
+fn create_and_setup_gui(
+    ent: P,
+    sub_mesh: &[u8],
+    mul: &Color,
+    clear: &Color,
+    offline: &Color,
+    size: &Vector2f,
+) {
+    if !gui_of(ent).is_null() {
+        return;
+    }
+    let h = mh();
+    unsafe {
+        (h.create_gui)(ent, size, clear, offline);
+        if (h.setup_gui_screen)(ent, Text::new(sub_mesh)) {
+            (h.set_gui_3d)(ent, mul);
+        } else {
+            let message = [
+                b"SOMA: GUI submesh '",
+                sub_mesh,
+                b"' not found on '",
+                &name_of(ent),
+                b"'\n",
+            ]
+            .concat();
+            (h.warning)(Text::new(&message));
+        }
+    }
 }
 
 fn set_gui_focused(ent: P, focus: bool, mouse: bool) -> bool {
@@ -749,12 +790,12 @@ fn register_bodies(s: &Soma, t: &str) {
         s.method_new(
             joint,
             "void SetMinLimitSound(const tString&in asSound, float afMinSpeed)",
-            |f| unsafe { (mh().limit_sound)(f.this, false, Text::new(f.str_arg(0)), f.arg(1)) },
+            |f| set_limit_sound(f.this, false, f.str_arg(0), f.arg(1)),
         );
         s.method_new(
             joint,
             "void SetMaxLimitSound(const tString&in asSound, float afMinSpeed)",
-            |f| unsafe { (mh().limit_sound)(f.this, true, Text::new(f.str_arg(0)), f.arg(1)) },
+            |f| set_limit_sound(f.this, true, f.str_arg(0), f.arg(1)),
         );
     }
     s.method_new(t, "void SetAutoSleep(bool abX)", |f| unsafe {
@@ -847,13 +888,8 @@ fn register_gui(s: &Soma, t: &str) {
         t,
         "void CreateAndSetupGui(tString asSubmesh, const cColor&in aColorMul, const cColor&in aClearColor, const cColor&in aOfflineClearColor, const cVector2f&in avScreenSize)",
         |f| {
-            if !gui_of(f.this).is_null() {
-                return;
-            }
-            let sub = unsafe { str_bytes(f.obj_arg(0)) };
-            unsafe {
-                (mh().create_gui)(f.this, f.rf(4), f.rf(1), f.rf(2), f.rf(3), Text::new(sub))
-            };
+            let sub_mesh = unsafe { str_bytes(f.obj_arg(0)) };
+            create_and_setup_gui(f.this, sub_mesh, f.rf(1), f.rf(2), f.rf(3), f.rf(4));
         },
     );
     s.method_new(
