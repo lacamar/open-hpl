@@ -78,6 +78,7 @@ struct Host {
     written: RefCell<Vec<(usize, Matrixf)>>,
     arrived: RefCell<Vec<([f32; 4], i32)>>,
     scratch: RefCell<(Vec<usize>, Matrixf)>,
+    menu: usize,
 }
 
 impl Host {
@@ -111,6 +112,10 @@ impl Ops for Host {
                     .get(self.level.get())
                     .map_or(0, |l| l.roster as usize) as *mut c_void;
                 self.flags.get()
+            }
+            sub::NEW_GAME => {
+                io.p[0] = self.menu as *mut c_void;
+                0
             }
             sub::PLAYER => {
                 io.f = [1.0, 0.0, 0.0, 0.0];
@@ -241,4 +246,25 @@ fn post_update_runs_once_per_update_and_skips_held_scripts() {
     let before = host.subs().len();
     frame(&host, 0.1);
     assert_eq!(host.subs().len(), before + 1);
+}
+
+#[test]
+fn only_a_new_game_clears_the_menu_save_files_flag() {
+    let flag_after = |new_game| {
+        let mut menu = [crate::somaent::fake::SAVE_MENU_TYPE, 1];
+        let host = Host {
+            menu: menu.as_mut_ptr() as usize,
+            ..Host::default()
+        };
+        let next = Change {
+            map: b"first.hpm".to_vec(),
+            start: Vec::new(),
+            transfer: Vec::new(),
+            new_game,
+        };
+        change(&host, &next);
+        unsafe { std::ptr::read_volatile(&menu[1]) }
+    };
+    assert_eq!(flag_after(false), 1);
+    assert_eq!(flag_after(true), 0);
 }

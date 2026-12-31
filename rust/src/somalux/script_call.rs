@@ -332,15 +332,4 @@ fn class_matches(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::class_matches;
-
-    #[test]
-    fn class_filter_matches_empty_entity_class_or_script_class() {
-        let script = || Some(b"cScrArea".to_vec());
-        assert!(class_matches(b"", b"cLuxArea", || None));
-        assert!(class_matches(b"cLuxArea", b"cLuxArea", || None));
-        assert!(class_matches(b"cScrArea", b"cLuxArea", script));
-        assert!(!class_matches(b"cScrProp", b"cLuxArea", script));
-    }
-}
+mod tests;

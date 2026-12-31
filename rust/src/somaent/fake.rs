@@ -461,21 +461,37 @@ unsafe extern "C" fn ohpl_as2_type_by_name(_: P, name: *const c_char) -> P {
     }
 }
 
+pub(crate) const SAVE_MENU_TYPE: usize = 6;
+
 #[unsafe(no_mangle)]
-extern "C" fn ohpl_as2_type_prop_count(_: P) -> u32 {
-    CONTACT_PROPS.len() as u32
+unsafe extern "C" fn ohpl_as2_obj_type(object: P) -> P {
+    unsafe { *object.cast::<usize>() as P }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn ohpl_as2_type_prop_count(ty: P) -> u32 {
+    if ty as usize == SAVE_MENU_TYPE {
+        1
+    } else {
+        CONTACT_PROPS.len() as u32
+    }
 }
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn ohpl_as2_type_prop(
-    _: P,
+    ty: P,
     i: u32,
     name: *mut *const c_char,
     _: *mut c_int,
     offset: *mut c_int,
 ) -> c_int {
-    let (text, slot) = CONTACT_PROPS[i as usize];
-    unsafe { (*name, *offset) = (text.as_ptr(), (slot * size_of::<f32>()) as c_int) };
+    let (text, at) = if ty as usize == SAVE_MENU_TYPE {
+        (c"mbHasSaveFiles", size_of::<usize>())
+    } else {
+        let (text, slot) = CONTACT_PROPS[i as usize];
+        (text, slot * size_of::<f32>())
+    };
+    unsafe { (*name, *offset) = (text.as_ptr(), at as c_int) };
     0
 }
 

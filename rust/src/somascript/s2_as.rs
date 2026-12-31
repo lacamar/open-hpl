@@ -839,6 +839,7 @@ pub(crate) mod testreg {
 
     thread_local! {
         pub(crate) static REG: RefCell<Vec<Entry>> = const { RefCell::new(Vec::new()) };
+        pub(crate) static BUILT: RefCell<Vec<(usize, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
     }
 
     pub(super) fn record(ty: Option<&[u8]>, decl: &[u8], f: NativeFn) -> c_int {
@@ -851,7 +852,14 @@ pub(crate) mod testreg {
 
     // the C++ std::string shim is not linked into unit tests
     #[unsafe(no_mangle)]
-    pub extern "C" fn ohpl_as2_str_ctor(_mem: *mut std::ffi::c_void, _p: *const u8, _n: usize) {}
+    pub extern "C" fn ohpl_as2_str_ctor(mem: *mut std::ffi::c_void, p: *const u8, n: usize) {
+        let bytes = if n == 0 {
+            Vec::new()
+        } else {
+            unsafe { std::slice::from_raw_parts(p, n) }.to_vec()
+        };
+        BUILT.with(|b| b.borrow_mut().push((mem as usize, bytes)));
+    }
 
     #[unsafe(no_mangle)]
     pub extern "C" fn ohpl_as2_wstr_ctor(_mem: *mut std::ffi::c_void, _p: *const u32, _n: usize) {}

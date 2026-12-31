@@ -130,7 +130,6 @@ public:
 	void OnQuit();
 
 private:
-	bool mbUpdated = false;
 };
 
 void SomaRequestMapChange(const tString &asMap, const tString &asStart);

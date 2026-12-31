@@ -7,7 +7,6 @@ use super::transfer::{self, AfterLoad, Body, Restore};
 use crate::math::geom::aabb_intersection;
 use crate::math::{Vector3f, matrix_mul, matrix_mul_vec};
 use crate::somaent::ent_core::Core;
-#[cfg(not(test))]
 use crate::somascript::s2_as;
 use crate::types::Matrixf;
 use std::collections::HashSet;
@@ -307,10 +306,6 @@ fn reset_for_new_game(o: &dyn Ops) {
     }
 }
 
-#[cfg(test)]
-fn clear_save_files_flag(_: *mut c_void) {}
-
-#[cfg(not(test))]
 fn clear_save_files_flag(menu: *mut c_void) {
     let Some(ty) = (unsafe { s2_as::object_type_of(menu) }) else {
         return;
