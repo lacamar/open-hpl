@@ -1,7 +1,3 @@
-//! Generic C++ shell of the liquid, sticky, slime, insanity and flashback areas: construction
-//! defaults, loader variables and the type-specific save data fields. The shell hands over a
-//! table of engine thunks ([`Vt`]); everything else is Rust state in [`A7Area`].
-
 use super::a7_area::{A7Area, Pod, st};
 use crate::luxsave::layout_ar as lay;
 use crate::math::rand_rectf;

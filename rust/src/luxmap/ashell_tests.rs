@@ -1,6 +1,7 @@
 use super::a7_area::{
-    A7Area, Pod, T_EXAMINE, T_LADDER, T_LIQUID, T_ROPE, T_SCRIPT, T_SIGN, T_STICKY, st,
+    A7Area, Pod, T_EXAMINE, T_LADDER, T_LIQUID, T_ROPE, T_SCRIPT, T_SIGN, T_SLIME, T_STICKY, st,
 };
+use super::a7_shell;
 use super::a7_shell_tests as shell;
 use super::abody::{self, ADD, NEW, Placement, ROPE_TYPE};
 use super::ashell::{self, doc, ent, ladder, ui, var};
@@ -55,9 +56,20 @@ unsafe extern "C" fn fake(o: i32, a: *mut A) {
             a.f[3..6].copy_from_slice(&[1.0, 4.0, 1.0]);
         }
         (aop::VAR, var::FLOAT) => a.f[0] += 1.0,
-        (aop::VAR, var::STRING) => a.rs[0] = S::of(b"stone"),
+        (aop::VAR, var::STRING) => {
+            let key = mhost::slice_of(a.s[0].p, a.s[0].n);
+            let echo = [&b"Callback"[..], b"Sound", b"PS"]
+                .iter()
+                .any(|end| key.ends_with(end));
+            a.rs[0] = if echo { a.s[0] } else { S::of(b"stone") };
+        }
         (aop::MATERIAL, 0) => a.r = 77,
+        (aop::MATERIAL, 1) => a.rs[0] = S::of(b"water_mat"),
+        (aop::BODY_IDS, 0) => a.i[1..3].copy_from_slice(&[21, 22]),
+        (aop::BODY_IDS, 1) => a.r = 91,
         (aop::CFG, 0) => a.f[0] = 2.5,
+        (aop::CFG, 1) => a.rs[0] = a.s[1],
+        (aop::DOC, doc::STRING) => a.rs[0] = a.s[0],
         (aop::DOC, doc::OPEN) => a.i[1] = 1,
         (aop::DOC, doc::FLOAT) => a.f[0] = 7.0,
         _ => {}
@@ -302,4 +314,166 @@ fn strings_and_save_data_go_through_the_entry() {
         (body[0].sub, body[0].p[0], body[0].p[1]),
         (abody::BODY, 5, 8)
     );
+}
+
+fn init(a: &mut A7Area) {
+    *NEW_SHELL.lock().unwrap() = (9, std::ptr::from_mut(a) as usize);
+    let at = Placement {
+        world: 8,
+        size: Vector3f::default(),
+        mtx: Matrixf::default(),
+    };
+    let kind = match a.pod {
+        Pod::Script(_) => T_SCRIPT,
+        Pod::Sticky(_) => T_STICKY,
+        Pod::Slime(_) => T_SLIME,
+        _ => ROPE_TYPE,
+    };
+    unsafe { abody::load(3, kind, b"area", 1, true, &at) };
+}
+
+#[test]
+fn script_loader_binds_each_callback_to_its_own_slot() {
+    let _g = start();
+    init(&mut area(T_SCRIPT));
+    let bound: Vec<(i32, Vec<u8>)> = logged(aop::ENTITY)
+        .into_iter()
+        .filter(|c| c.sub != ent::MAX_FOCUS)
+        .map(|c| (c.sub, c.s[0].clone()))
+        .collect();
+    assert_eq!(
+        bound,
+        [
+            (ent::LOOK_AT, b"PlayerLookAtCallback".to_vec()),
+            (ent::INTERACT, b"PlayerInteractCallback".to_vec()),
+        ]
+    );
+}
+
+#[test]
+fn sticky_loader_preloads_sounds_and_particles_apart() {
+    let _g = start();
+    init(&mut area(T_STICKY));
+    let preloaded: Vec<(i32, Vec<u8>)> = logged(aop::PRELOAD)
+        .into_iter()
+        .map(|c| (c.sub, c.s[0].clone()))
+        .collect();
+    assert_eq!(
+        preloaded,
+        [
+            (0, b"AttachSound".to_vec()),
+            (0, b"DetachSound".to_vec()),
+            (1, b"AttachPS".to_vec()),
+            (1, b"DetachPS".to_vec()),
+        ]
+    );
+}
+
+#[test]
+fn slime_loader_reads_strings_from_the_config() {
+    let _g = start();
+    let mut a = area(T_SLIME);
+    init(&mut a);
+    assert_eq!(a.strs[st::SLIME_SOUND], b"SlimeType0_AttackSound");
+    assert_eq!(a.strs[st::SLIME_PS], b"SlimeType0_AttackPS");
+}
+
+#[test]
+fn rope_loader_takes_strings_from_the_settings_file() {
+    let _g = start();
+    let mut a = area(T_ROPE);
+    init(&mut a);
+    assert_eq!(a.strs[st::ROPE_MATERIAL], b"Material");
+    assert_eq!(a.strs[st::ROPE_SOUND], b"Sound");
+}
+
+#[test]
+fn liquid_save_writes_the_material_name() {
+    let _g = start();
+    let mut a = area(T_LIQUID);
+    a.material = 77;
+    let mut d = shell::zeroed::<lay::cLuxArea_Liquid_SaveData>();
+    let mut io = A::new();
+    io.p[0] = std::ptr::from_mut(&mut *d) as usize;
+    call(ashell::SAVE, &mut a, &mut io);
+    assert_eq!(a7_shell::read_str(&d.msPhysicsMaterial), b"water_mat");
+}
+
+#[test]
+fn sticky_attachment_is_saved_and_found_by_entity_then_body_id() {
+    let _g = start();
+    let mut a = area(T_STICKY);
+    if let Pod::Sticky(s) = &mut a.pod {
+        s.attached_body = 50;
+    }
+    let mut d = shell::zeroed::<lay::cLuxArea_Sticky_SaveData>();
+    let mut io = A::new();
+    io.p[0] = std::ptr::from_mut(&mut *d) as usize;
+    io.p[1] = 8;
+    call(ashell::SAVE, &mut a, &mut io);
+    assert_eq!((d.mlAttachedEntityID, d.mlAttachedBodyID), (21, 22));
+    let mut b = area(T_STICKY);
+    call(ashell::LOAD, &mut b, &mut io);
+    let lookup = logged(aop::BODY_IDS).pop().unwrap();
+    assert_eq!((lookup.p[0], lookup.i[1], lookup.i[2]), (5, 21, 22));
+    let Pod::Sticky(s) = b.pod else { panic!() };
+    assert_eq!(s.attached_body, 91);
+}
+
+#[test]
+fn ladder_setup_takes_its_extent_from_the_body() {
+    let _g = start();
+    let mut a = area(T_LADDER);
+    unsafe { ashell::setup(&raw mut *a, 5) };
+    let Pod::Ladder(l) = a.pod else { panic!() };
+    assert_eq!((l.max_y, l.min_y), (2.0, -2.0));
+    assert_eq!(
+        l.forward,
+        Vector3f {
+            x: 0.0,
+            y: 0.0,
+            z: 1.0
+        }
+    );
+}
+
+#[test]
+fn start_rotation_faces_against_the_ladder_forward() {
+    let _g = start();
+    let mut a = area(T_LADDER);
+    if let Pod::Ladder(l) = &mut a.pod {
+        l.forward.x = 1.0;
+    }
+    let io = ask(ashell::START_ROTATION, &mut a);
+    assert_eq!(io.i[0], 0);
+    let back = -1.5 * std::f32::consts::PI;
+    assert!((io.f[1] - back).abs() < 1e-3, "{:?}", io.f);
+}
+
+#[test]
+fn update_passes_the_step_to_the_area() {
+    let _g = start();
+    let mut a = area(T_EXAMINE);
+    if let Pod::Examine(s) = &mut a.pod {
+        s.play_sound_count = 1.0;
+    }
+    let mut io = A::new();
+    io.f[0] = 0.25;
+    call(ashell::UPDATE, &mut a, &mut io);
+    let Pod::Examine(s) = a.pod else { panic!() };
+    assert_eq!(s.play_sound_count, 0.75);
+}
+
+#[test]
+fn detach_releases_the_attached_body() {
+    let _g = start();
+    let mut a = area(T_STICKY);
+    if let Pod::Sticky(s) = &mut a.pod {
+        s.attached_body = fake_body("stuck");
+    }
+    a.strs[st::DETACH_SOUND] = b"pop".to_vec();
+    ask(ashell::DETACH, &mut a);
+    assert_eq!(logged(aop::FX)[0].s[0], b"pop");
+    let Pod::Sticky(s) = a.pod else { panic!() };
+    assert_eq!(s.attached_body, 0);
 }
