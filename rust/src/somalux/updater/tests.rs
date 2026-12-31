@@ -138,6 +138,7 @@ impl Ops for Host {
                 0
             }
             sub::BODY_SET => {
+                assert_eq!(io.n, size_of::<Matrixf>());
                 let m = unsafe { *io.s.cast::<Matrixf>() };
                 self.written.borrow_mut().push((object, m));
                 0

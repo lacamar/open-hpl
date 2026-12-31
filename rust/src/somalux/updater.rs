@@ -203,6 +203,7 @@ fn restore(o: &dyn Ops, roster: &Roster, area: &Matrixf, carried: &Carried) {
             go(o, sub::BODY_SET, |io| {
                 io.p[1] = b as *mut c_void;
                 io.s = std::ptr::from_ref(&world).cast();
+                io.n = size_of::<Matrixf>();
             });
         }
     }
