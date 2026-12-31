@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.79
+Version:        1.4.80
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,25 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.80-1
+- Port SomaLuxEntity grid/liquid/sight range to Rust
+- Test liquid bodies, splash, fog visibility
+- Drop stale header comment
+- iLuxArea base save fields and body re-create ported to Rust
+- OhplA7Open.base, OhplA7Base and the four iLuxArea references dropped
+- SetupSaveData stays a 2-line shell over the existing Rust reattach
+- iResourceManager base, cParticleManager ctor and iResourceLoaderHandler ported to Rust
+- unused methods and listed seams removed
+- Ported lux_entity, imgui_stats, imgui_ops, imgui_cursor and HeadlessImGui to rust/src/somalux/hc.rs
+- deleted C++ bodies and unused s8d/s4b seams
+- added tests
+- SomaLuxEntity sight, ray, collision, lookup and closest-body logic ported to Rust
+- Entity closest-body test added
+- Diff 1169 lines: over bead's 400 cap, kept whole per run gate 1
+- LuxArea.cpp range ported to rust/src/luxmap
+- listed C-ABI seams retired behind ohpl_a7_area_call
+- C++ keeps thin virtual shells and save-data layout classes. Added tests for dispatch and loader thun
+
 * Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.79-1
 - Gui screen targets and material ported to Rust
 - targets live in the entity names box and are destroyed with it
