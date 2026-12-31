@@ -1291,7 +1291,7 @@ static const OhplSeMethodHost gSeMethodHost = {
 	+[](void *c) { return !Ent(c)->mvCollideCallbacks.empty(); },
 	+[](void *c, int i, OhplSeSocket *out) {
 		auto &v = Ent(c)->mvSockets;
-		if (i >= (int)v.size())
+		if (i < 0 || i >= (int)v.size())
 			return false;
 		*out = {Text(v[i].msName), v[i].mpBone, v[i].m_mtxOffset, v[i].mpNode};
 		return true;
