@@ -20,6 +20,7 @@ struct cSomaID
 
 using hpl::cColor;
 using hpl::cMatrixf;
+using hpl::cVector2f;
 using hpl::cVector3f;
 
 struct OhplSeCore
@@ -314,11 +315,92 @@ struct OhplSeHost
 	void (*camera_axes)(cVector3f *up, cVector3f *right);
 };
 
+struct OhplSeSocket
+{
+	OhplSeText name;
+	void *bone;
+	cMatrixf offset;
+	void *node;
+};
+
+struct OhplSeAttachParts
+{
+	size_t camera, main_body, mesh, player_body;
+};
+
+struct OhplSeMethodHost
+{
+	void *(*str_ref)(void *, int);
+	void *(*var_ref)(void *, OhplSeText);
+	OhplSeText (*script_class)(void *);
+	void (*set_active)(void *, bool);
+	void (*set_matrix)(void *, const cMatrixf *);
+	void (*set_saved)(void *, bool);
+	void (*set_effects)(void *, bool, bool);
+	void (*attach)(void *, void *, void *, OhplSeText, bool, bool, bool);
+	void (*update_attachment)(void *);
+	void (*remove_attachment)(void *);
+	void *(*body_by_name)(void *, OhplSeText);
+	void *(*main_body)(void *);
+	void *(*soma_body)(void *);
+	OhplSeText (*body_name)(void *);
+	int (*body_id)(void *);
+	void *const *(*joints)(void *, size_t *);
+	void (*wake)(void *);
+	void (*auto_sleep)(void *, bool);
+	void (*limit_sound)(void *, bool, OhplSeText, float);
+	void *(*sub_mesh)(void *, int);
+	void (*local_matrix)(void *, cMatrixf *);
+	void (*world_matrix)(void *, cMatrixf *);
+	void (*set_entity_matrix)(void *, const cMatrixf *);
+	void (*set_entity_position)(void *, const cVector3f *);
+	void (*add_child)(void *, void *);
+	void (*attach_parts)(void *, OhplSeAttachParts *);
+	int (*call_int)(void *, OhplSeText, int, void *);
+	bool (*anim_playing)(void *);
+	int (*play_animation)(void *, OhplSeText, float, bool, OhplSeText);
+	void (*queue_animation)(void *, OhplSeText, bool);
+	void (*normalize_animations)(void *, bool);
+	void *(*anim_state)(void *, int);
+	void (*anim_pause)(void *, int, bool);
+	OhplSeText (*anim_name)(void *, int);
+	void (*create_gui)(void *, const cVector2f *, const cColor *, const cColor *, const cColor *, OhplSeText);
+	void (*clear_gui_input)();
+	void (*set_input_focus)(void *, bool);
+	void *(*script_focus)();
+	void *(*world_of_map)(size_t);
+	void *(*world_of_mesh)(void *);
+	void *(*create_sound)(void *, OhplSeText, OhplSeText, bool);
+	void *(*create_particles)(void *, OhplSeText, OhplSeText);
+	void *(*sound_entity)(void *);
+	bool (*sound_exists)(void *, void *, int);
+	void (*sound_fade)(void *, bool);
+	void (*dont_save)(void *);
+	OhplSeText (*entity_name)(void *);
+	void (*error)(OhplSeText);
+	bool (*part)(void *, int, int, void **, OhplSeText *);
+	void (*add_connection)(void *, OhplSeText, OhplSeText, bool, int);
+	void (*remove_connections)(void *, const OhplSeText *);
+	void (*add_collide)(void *, OhplSeText, OhplSeText);
+	void (*remove_collide)(void *, OhplSeText);
+	bool (*has_collide)(void *);
+	bool (*socket)(void *, int, OhplSeSocket *);
+	void (*new_socket_node)(void *, int);
+	void (*set_node_matrix)(void *, const cMatrixf *);
+	void (*bone_matrix)(void *, cMatrixf *);
+	void (*bone_add)(void *, void *);
+};
+
+
 extern "C"
 {
 	void ohpl_se_update_move(OhplSeCore *, void *ent, const OhplSeHost *, float dt);
-	void ohpl_se_register_entity(void *engine, const char *type, size_t core_offset, const OhplSeHost *);
-	void ohpl_se_register_props(void *engine, size_t core_offset, const OhplSeHost *);
+	void ohpl_se_register_props(void *engine, size_t core_offset, const OhplSeHost *, const OhplSeMethodHost *);
+	void *ohpl_se_attach_entity(void *ent);
+	void ohpl_se_animation_event(void *ent, void *mesh, int type, OhplSeText value, OhplSeText socket);
+	bool ohpl_se_socket_matrix(void *ent, OhplSeText name, cMatrixf *out);
+	void *ohpl_se_socket_node(void *ent, int idx);
+	void ohpl_se_update_socket_nodes(void *ent);
 	void ohpl_se_draw_screens(const void *ents, size_t, const hpl::cCamera *, const hpl::cFrustum *, void *functions, hpl::OhplRenderState *, const hpl::OhplRfBackend *);
 	OhplSeCore *ohpl_se_core_new();
 	void ohpl_se_core_free(OhplSeCore *);

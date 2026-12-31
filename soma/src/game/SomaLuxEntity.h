@@ -64,8 +64,6 @@ public:
 	void SetFileName(const tString &asX) { SetSeStr(eSeStr_FileName, asX); }
 	tString GetParentName() const { return SeStr(eSeStr_ParentName); }
 	void SetParentName(const tString &asX) { SetSeStr(eSeStr_ParentName, asX); }
-	tString GetAnimLoopSound() const { return SeStr(eSeStr_AnimLoopSound); }
-	void SetAnimLoopSound(const tString &asX) { SetSeStr(eSeStr_AnimLoopSound, asX); }
 	tString GetInteractCallback() const { return SeStr(eSeStr_InteractCallback); }
 	void SetInteractCallback(const tString &asX) { SetSeStr(eSeStr_InteractCallback, asX); }
 	tString GetAnimMessageCallback() const { return SeStr(eSeStr_AnimMessageCallback); }
@@ -113,9 +111,9 @@ public:
 		cNode3D *mpNode = nullptr;
 	};
 	std::vector<cSocket> mvSockets;
-	bool GetSocketMatrix(const tString &asName, cMatrixf &a_mtxOut);
-	cNode3D *GetSocketNode(int alIdx);
-	void UpdateSocketNodes();
+	bool GetSocketMatrix(const tString &asName, cMatrixf &a_mtxOut) { return ohpl_se_socket_matrix(this, {(const unsigned char *)asName.data(), asName.size()}, &a_mtxOut); }
+	cNode3D *GetSocketNode(int alIdx) { return (cNode3D *)ohpl_se_socket_node(this, alIdx); }
+	void UpdateSocketNodes() { ohpl_se_update_socket_nodes(this); }
 
 	// iLuxEntity::AttachToEntity/AttachToSocket, driven from the parent after updates
 	struct cAttachment
@@ -134,10 +132,13 @@ public:
 	void UpdateAttachment();
 
 	void AfterAnimationUpdate(cMeshEntity *, float) override {}
-	bool OnAnimationEvent(cMeshEntity *apMesh, cAnimationEvent *apEvent) override;
-	void AttachAnimationEventEntity(const tString &asSocket, iEntity3D *apEntity);
-	iEntity3D *GetAttachEntity();
-	cSoundEntity *mpAnimLoopSound = NULL;
+	bool OnAnimationEvent(cMeshEntity *apMesh, cAnimationEvent *apEvent) override
+	{
+		ohpl_se_animation_event(this, apMesh, apEvent->mType, {(const unsigned char *)apEvent->msValue.data(), apEvent->msValue.size()},
+								{(const unsigned char *)apEvent->msDestSocket.data(), apEvent->msDestSocket.size()});
+		return true;
+	}
+	iEntity3D *GetAttachEntity() { return (iEntity3D *)ohpl_se_attach_entity(this); }
 
 	void ResolveConnectedLights();
 

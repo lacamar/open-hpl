@@ -14,6 +14,7 @@ pub struct Names {
     pub(super) procs: Vec<Anim>,
     pub(super) screen: Target,
     pub(super) links: Vec<Link>,
+    pub(super) loop_sound: usize,
 }
 
 impl Names {
@@ -34,7 +35,6 @@ impl Names {
             s.clear();
         }
     }
-    #[cfg(test)]
     pub(crate) fn set_str(&mut self, i: usize, v: &[u8]) {
         if let Some(s) = self.s.get_mut(i) {
             *s = v.to_vec();

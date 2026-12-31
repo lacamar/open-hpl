@@ -3,13 +3,23 @@ use super::driver::{Ent, Host};
 use super::ent_core::Core;
 use super::interact;
 use super::interaction::{self, TYPE_PLAYER, entities};
+use super::methods;
 use crate::somascript::s2_as::{Engine, Frame, Soma};
 use crate::string::{
     float_to_string, int_to_string, matches_wildcard, to_bool, token_to_float, token_to_int,
 };
 use crate::types::Color;
-use std::ffi::{c_char, c_void};
+use std::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+
+const ENTITY_TYPES: [&str; 6] = [
+    "iLuxEntity",
+    "cLuxProp",
+    "cLuxArea",
+    "cLuxAgent",
+    "cLuxCritter",
+    "cLuxLiquidArea",
+];
 
 static CORE_OFFSET: AtomicUsize = AtomicUsize::new(0);
 static HOST: AtomicPtr<Host> = AtomicPtr::new(std::ptr::null_mut());
@@ -140,7 +150,7 @@ macro_rules! setters {
     };
 }
 
-fn register_entity(e: Engine, t: &str) {
+pub(super) fn register_entity(e: Engine, t: &str) {
     let s = Soma(e);
     register_vars(&s, t);
     s.method_new(t, "const tID& GetID()", |f| f.ret_ref(&raw mut core(f).mID));
@@ -326,17 +336,7 @@ fn register_props(e: Engine) {
         "void Prop_StopMovement(const tString &in asPropName)",
         |f| for_matching(f.str_arg(0), |p| stop_move(core_at(p))),
     );
-    for t in [
-        "iLuxEntity",
-        "cLuxProp",
-        "cLuxArea",
-        "cLuxAgent",
-        "cLuxCritter",
-        "cLuxLiquidArea",
-    ]
-    .into_iter()
-    .filter(|t| has_type(e, t))
-    {
+    for t in ENTITY_TYPES.into_iter().filter(|t| has_type(e, t)) {
         s.method(
             t,
             "void GiveDamage(float afAmount, int alStrength, const tString&in asType, const tString&in asSource)",
@@ -431,30 +431,22 @@ fn register_prop_only(s: &Soma) {
 
 #[allow(clippy::missing_safety_doc)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_register_entity(
-    engine: *mut c_void,
-    ty: *const c_char,
-    core_offset: usize,
-    host: *const Host,
-) {
-    CORE_OFFSET.store(core_offset, Ordering::Relaxed);
-    HOST.store(host.cast_mut(), Ordering::Relaxed);
-    let t = unsafe { std::ffi::CStr::from_ptr(ty) }.to_string_lossy();
-    register_entity(Engine(engine), &t);
-}
-
-#[allow(clippy::missing_safety_doc)]
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_se_register_props(
     engine: *mut c_void,
     core_offset: usize,
     host: *const Host,
+    method_host: *const methods::MethodHost,
 ) {
     CORE_OFFSET.store(core_offset, Ordering::Relaxed);
     HOST.store(host.cast_mut(), Ordering::Relaxed);
+    methods::set_host(method_host);
     ENGINE.store(engine, Ordering::Relaxed);
     unsafe { ((*host).set_hooks)(actions::collide_from_contact, &interaction::HOOKS) };
-    register_props(Engine(engine));
+    let e = Engine(engine);
+    for t in ENTITY_TYPES.into_iter().filter(|t| has_type(e, t)) {
+        methods::register(e, t);
+    }
+    register_props(e);
 }
 
 #[cfg(test)]

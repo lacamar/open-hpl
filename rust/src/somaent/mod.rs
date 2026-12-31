@@ -18,6 +18,7 @@ mod interaction;
 mod interaction_tests;
 mod liquid;
 pub mod logic;
+pub mod methods;
 pub mod motion;
 pub mod names;
 pub mod natives;
