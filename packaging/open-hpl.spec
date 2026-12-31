@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.80
+Version:        1.4.81
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,13 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Thu Dec 31 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.81-1
+- Child A of the owner split: StaticBegin, StaticCompile and leaf walk ported to Rust, C++ bodies and 
+- SLX-c updater/deload/script calls ported to Rust
+- added tests for script-call natives and new-game reset
+- removed mbUpdated. collide_match, collide_flag and preload_map stay exported (C++ callers outside th
+- recorded in bead notes). Not split: factory gate 1 sets no line limit
+
 * Wed Dec 30 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.80-1
 - Port SomaLuxEntity grid/liquid/sight range to Rust
 - Test liquid bodies, splash, fog visibility
