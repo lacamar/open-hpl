@@ -214,7 +214,7 @@ fn deload_hides_only_unowned_objects_outside_the_area() {
         ..Host::default()
     };
     deload(&host, b"Keep");
-    assert_eq!(host.objects_of(sub::HIDE), vec![6]);
+    assert_eq!(host.objects_of(sub::HIDE), vec![1]);
 }
 
 #[test]

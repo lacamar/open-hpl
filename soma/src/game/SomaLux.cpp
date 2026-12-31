@@ -653,6 +653,8 @@ static void OwnedObjects(OhplS5Io *io, cSomaLuxEntity *apEnt)
 	ReturnArray(io, vOwned);
 }
 
+static std::vector<std::function<void()>> gvHiders;
+
 template <class It> static void CollectObjects(std::vector<OhplS9WorldObject> &avOut, It aIt)
 {
 	while (aIt.HasNext())
@@ -660,6 +662,7 @@ template <class It> static void CollectObjects(std::vector<OhplS9WorldObject> &a
 		auto *pObject = aIt.Next();
 		cBoundingVolume *pBounds = pObject->GetBoundingVolume();
 		avOut.push_back({static_cast<iEntity3D *>(pObject), pBounds->GetMin(), pBounds->GetMax()});
+		gvHiders.push_back([pObject] { pObject->SetVisible(false); });
 	}
 }
 
@@ -667,6 +670,7 @@ static void WorldObjects(OhplS5Io *io, cWorld *apWorld)
 {
 	static std::vector<OhplS9WorldObject> vObjects;
 	vObjects.clear();
+	gvHiders.clear();
 	CollectObjects(vObjects, apWorld->GetStaticMeshEntityIterator());
 	CollectObjects(vObjects, apWorld->GetLightIterator());
 	CollectObjects(vObjects, apWorld->GetParticleSystemIterator());
@@ -729,7 +733,7 @@ static int32_t UpdOp(OhplS5Io *io, const tString &asIn, const tString &asA, cons
 		return 0;
 	case kOhplS9Upd_OWNED: OwnedObjects(io, pEnt); return 0;
 	case kOhplS9Upd_WORLD_OBJECTS: WorldObjects(io, ((cSomaLuxMap *)io->p[1])->GetWorld()); return 0;
-	case kOhplS9Upd_HIDE: ((iEntity3D *)io->p[1])->SetVisible(false); return 0;
+	case kOhplS9Upd_HIDE: gvHiders[(size_t)io->p[1]](); return 0;
 	case kOhplS9Upd_SCRIPT_OF:
 		if (io->i[1])
 			io->p[0] = ((cSomaLuxMap *)io->p[1])->GetScript();

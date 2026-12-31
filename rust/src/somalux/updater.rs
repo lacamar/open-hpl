@@ -431,11 +431,11 @@ pub fn deload(o: &dyn Ops, area_name: &[u8]) {
     }
     let objects: Vec<WorldObject> = read_array(&on(o, sub::WORLD_OBJECTS, s.map).1);
     let mut hidden = 0;
-    for w in objects {
+    for (index, w) in objects.iter().enumerate() {
         if owned.contains(&w.object) || aabb_intersection(min, max, w.min, w.max) {
             continue;
         }
-        on(o, sub::HIDE, w.object);
+        on(o, sub::HIDE, index);
         hidden += 1;
     }
     let tail = format!("': {hidden} hidden");

@@ -230,10 +230,12 @@ void cSomaGenericEntityLoader::AfterLoad(cXmlElement *apRootElem, const cMatrixf
 			for (iPhysicsBody *pBody : mvBodies)
 				pBody->SetNoGravityWhenUnderwater(true);
 		if (apInstanceVars)
+		{
 			const tString sGroups = apInstanceVars->GetVarString("CollideGroup", "");
 			if (unsigned int lFlags = ohpl_s9_collide_flag((const unsigned char *)sGroups.data(), sGroups.size()))
 				for (iPhysicsBody *pBody : mvBodies)
 					pBody->SetCollideFlags(lFlags);
+		}
 		pEnt->mvJoints = mvJoints;
 		pEnt->mvLights = mvLights;
 		pEnt->mvParticleSystems = mvParticleSystems;
