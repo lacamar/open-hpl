@@ -1061,8 +1061,7 @@ mod tests {
 
     extern "C" fn begin(c: *mut c_void, p: *const BoxTreeParams) {
         let p = unsafe { &*p };
-        let text = format!("begin {} {}", p.min_leaf_objects, p.max_side_length);
-        leaves(c).events.push(text);
+        leaves(c).events.push(format!("begin {p:?}"));
     }
 
     extern "C" fn compile(c: *mut c_void) -> Handle {
@@ -1072,11 +1071,13 @@ mod tests {
     }
 
     extern "C" fn leaf(c: *mut c_void, node: Handle) {
+        TICKS.set(TICKS.get() + 5);
         let index = leaves(c).nodes.iter().position(|&n| n == node).unwrap();
         leaves(c).events.push(format!("leaf {index}"));
     }
 
     extern "C" fn end(c: *mut c_void, totals: *mut i32) {
+        TICKS.set(TICKS.get() + 100);
         unsafe { totals.copy_from([1, 2, 3].as_ptr(), 3) };
         leaves(c).events.push("end".into());
     }
@@ -1118,7 +1119,9 @@ mod tests {
         assert_eq!(
             rec.events,
             [
-                "begin 200 30",
+                "begin BoxTreeParams { min_leaf_objects: 200, min_side_length: 3.0, \
+                 max_side_length: 30.0, max_intersection_amount: 0.03, max_volume_calc_objects: 400, \
+                 min_force_intersection_relative_size: 0.8 }",
                 "compile",
                 "leaf 1",
                 "leaf 3",
@@ -1130,7 +1133,7 @@ mod tests {
             engine_log_taken(),
             [
                 "    Compilation: 4 ms\n",
-                "    Combining: 0 ms\n",
+                "    Combining: 15 ms\n",
                 "     Sorting: 1 ms\n",
                 "     Meshes: 2 ms\n",
                 "     Bodies: 3 ms\n"

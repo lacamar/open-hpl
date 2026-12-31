@@ -3,10 +3,11 @@ use crate::ffi::{slice, slice_mut};
 use crate::scene::boxtree_dyn::{Handle, Host};
 
 #[repr(C)]
+#[derive(Debug)]
 pub struct BoxTreeParams {
-    pub(super) min_leaf_objects: i32,
+    min_leaf_objects: i32,
     min_side_length: f32,
-    pub(super) max_side_length: f32,
+    max_side_length: f32,
     max_intersection_amount: f32,
     max_volume_calc_objects: i32,
     min_force_intersection_relative_size: f32,
