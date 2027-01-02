@@ -4,7 +4,7 @@
 use super::Doc;
 use super::lang::{self, LangSink};
 use crate::string_ffi::{Sink, emit, units};
-use std::ffi::{c_char, c_void};
+use std::ffi::c_void;
 
 /// # Safety
 /// `doc` comes from `ohpl_xml_doc_new` and is not used afterwards.
@@ -24,18 +24,6 @@ pub extern "C" fn ohpl_xml_doc_new() -> *mut Doc {
 pub unsafe extern "C" fn ohpl_xml_doc_free(doc: *mut Doc) {
     // SAFETY: caller contract.
     drop(unsafe { Box::from_raw(doc) });
-}
-
-/// `TiXmlDocument::Parse` on a NUL-terminated string; true when it parsed without error.
-///
-/// # Safety
-/// `doc` is live; `s` is NUL-terminated.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_xml_doc_parse(doc: *mut Doc, s: *const c_char) -> bool {
-    // SAFETY: caller contract.
-    let (doc, s) = unsafe { (doc_mut(doc), std::ffi::CStr::from_ptr(s)) };
-    doc.parse(s.to_bytes());
-    !doc.error()
 }
 
 /// `TiXmlDocument::LoadFile(FILE*)` once the caller read `len` bytes; true when it loaded.
@@ -87,20 +75,6 @@ pub unsafe extern "C" fn ohpl_xml_doc_print_file(
 ) {
     // SAFETY: caller contract.
     unsafe { emit(sink, ctx, &(*doc).print_file()) };
-}
-
-/// `operator<<(std::string&, TiXmlDocument&)`.
-///
-/// # Safety
-/// `doc` is live; `sink` accepts `ctx`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_xml_doc_print_stream(
-    doc: *const Doc,
-    sink: Sink<u8>,
-    ctx: *mut c_void,
-) {
-    // SAFETY: caller contract.
-    unsafe { emit(sink, ctx, &(*doc).print_stream()) };
 }
 
 #[repr(C)]

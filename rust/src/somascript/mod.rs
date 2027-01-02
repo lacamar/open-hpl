@@ -27,6 +27,7 @@ mod s2_globals;
 pub(crate) mod s2_host;
 mod s2_math;
 mod s2_strings;
+pub(crate) use s2_strings::to_16_char;
 #[cfg(test)]
 mod s2_tests;
 mod stream;

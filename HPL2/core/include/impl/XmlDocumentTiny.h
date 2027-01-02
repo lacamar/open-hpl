@@ -22,14 +22,13 @@
 
 #include "resources/XmlDocument.h"
 
-struct OhplXmlDoc;
-
 namespace hpl {
 
 	class cXmlDocumentTiny : public iXmlDocument
 	{
 	public:
 		cXmlDocumentTiny(const tString &asName) : iXmlDocument(asName) {}
+		~cXmlDocumentTiny();
 
 		void SaveToString(tString *apDestData);
 		bool CreateFromString(const tString& asData);
@@ -37,7 +36,6 @@ namespace hpl {
 	private:
 		bool LoadDataFromFile(const tWString& asPath);
 		bool SaveDataToFile(const tWString& asPath);
-		bool LoadDataFromRust(OhplXmlDoc* apDoc, bool abLoaded);
 	};
 
 };

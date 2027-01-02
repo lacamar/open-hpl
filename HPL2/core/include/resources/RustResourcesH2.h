@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 
-struct OhplH2Config;
 struct OhplH2Lang;
 
 struct OhplH2LangOps
@@ -29,17 +28,6 @@ extern "C" {
 	void ohpl_h2_lang_set(OhplH2Lang*, const uint8_t* cat, size_t cn, const uint8_t* name, size_t nn, const int32_t* text, size_t tn);
 	void ohpl_h2_lang_each(const OhplH2Lang*, void (*f)(void*, const uint8_t*, size_t, const uint8_t*, size_t, void*), void* ctx);
 
-	OhplH2Config* ohpl_h2_cfg_new();
-	void ohpl_h2_cfg_free(OhplH2Config*);
-	int ohpl_h2_cfg_load(OhplH2Config*, const uint32_t* file, size_t n, bool useCrc);
-	int ohpl_h2_cfg_save(const OhplH2Config*, const uint32_t* file, size_t n, bool useCrc);
-	void ohpl_h2_cfg_set(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, const char* val, size_t vn);
-	void ohpl_h2_cfg_set_int(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, int val);
-	void ohpl_h2_cfg_set_float(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, float val);
-	void ohpl_h2_cfg_set_bool(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, bool val);
-	void ohpl_h2_cfg_set_floats(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, const float* vals, size_t n);
-	void ohpl_h2_cfg_set_ints(OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, const int* vals, size_t n);
-	bool ohpl_h2_cfg_get(const OhplH2Config*, const char* level, size_t ln, const char* name, size_t nn, void (*sink)(void*, const char*, size_t), void* ctx);
 }
 
 #endif

@@ -4,9 +4,12 @@ use crate::hplmap::abi::{LogKind, engine_log};
 use crate::physics::cxx::{CxxStr, CxxView, cxx, val_member};
 use crate::string;
 use crate::string_ffi::units;
+use crate::system::ser_file::{narrow, xml_dump};
 use crate::types::{Color, Vector2f, Vector3f};
 use crate::xml::{DOC, Doc, NodeId, c_str};
-use std::ffi::{CStr, c_char, c_void};
+use std::ffi::{CStr, OsStr, c_char, c_void};
+use std::io::{Read, Write};
+use std::os::unix::ffi::OsStrExt;
 
 type Ptr = *mut c_void;
 
@@ -251,6 +254,10 @@ cxx! { object;
     };
     "_ZN3hpl12iXmlDocument14CreateFromFileERKNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEEE" xml_create_from_file[this, doc](path: *const CxxStr) -> bool => create_from_file(doc, path);
     "_ZN3hpl12iXmlDocument10SaveToFileERKNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEEE" xml_save_to_file[this, doc](path: *const CxxStr) -> bool => save_to_file(doc, path);
+    "_ZN3hpl16cXmlDocumentTiny12SaveToStringEPNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE" tiny_save_to_string[this, doc](out: *mut CxxStr) => save_to_string(doc, out);
+    "_ZN3hpl16cXmlDocumentTiny16CreateFromStringERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE" tiny_create_from_string[this, doc](data: *const CxxStr) -> bool => create_from_string(doc, data);
+    "_ZN3hpl16cXmlDocumentTiny16LoadDataFromFileERKNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEEE" tiny_load_file[this, doc](path: *const CxxStr) -> bool => load_data_from_file(doc, path);
+    "_ZN3hpl16cXmlDocumentTiny14SaveDataToFileERKNSt7__cxx1112basic_stringIwSt11char_traitsIwESaIwEEE" tiny_save_file[this, doc](path: *const CxxStr) -> bool => save_data_to_file(doc, path);
 }
 
 unsafe extern "C" fn get_string(
@@ -341,16 +348,92 @@ unsafe fn load(doc: &Doc, id: NodeId, el: *const u8) {
     }
 }
 
-#[unsafe(no_mangle)]
-unsafe extern "C" fn ohpl_xml_doc_load_tree(doc: *const Doc, root: *const u8) -> bool {
+unsafe fn load_tree(doc: &Doc, root: *const u8) -> bool {
     unsafe {
         destroy_children(root);
-        let doc = &*doc;
         let Some(id) = doc.first_child_element(DOC, None) else {
             return false;
         };
         assign_at(root, VALUE, c_str(&doc.node(id).value));
         load(doc, id, root);
         true
+    }
+}
+
+unsafe fn load_result(doc: &Doc, loaded: bool, this: *const u8) -> bool {
+    unsafe {
+        let (row, col, desc) = if !loaded {
+            let e = doc.error_info();
+            (e.row, e.col, e.desc.to_string())
+        } else if load_tree(doc, this) {
+            return true;
+        } else {
+            (0, 0, "No root element".to_string())
+        };
+        assign_at(this, ERROR_DESC, desc.as_bytes());
+        this.add(ERROR_ROW).cast_mut().cast::<i32>().write(row);
+        this.add(ERROR_COL).cast_mut().cast::<i32>().write(col);
+        false
+    }
+}
+
+unsafe fn save_to_string(this: *const u8, out: *mut CxxStr) {
+    unsafe {
+        let mut doc = Doc::new();
+        build(&mut doc, DOC, this, None, std::ptr::null_mut());
+        let text = doc.print_stream();
+        string_assign(out, text.as_ptr(), text.len());
+        xml_dump("string", &text);
+    }
+}
+
+unsafe fn create_from_string(this: *const u8, data: *const CxxStr) -> bool {
+    unsafe {
+        let mut doc = Doc::new();
+        doc.parse(c_str(CxxStr::bytes(data)));
+        let loaded = !doc.error();
+        load_result(&doc, loaded, this)
+    }
+}
+
+unsafe fn load_data_from_file(this: *const u8, path: *const CxxStr) -> bool {
+    unsafe {
+        let mut doc = Doc::new();
+        let path = narrow(CxxStr::wide(path));
+        let loaded = match std::fs::File::open(OsStr::from_bytes(&path)) {
+            Ok(mut file) => {
+                let mut data = Vec::new();
+                let read_ok = file.read_to_end(&mut data).is_ok();
+                doc.load(&data, read_ok)
+            }
+            Err(_) => false,
+        };
+        load_result(&doc, loaded, this)
+    }
+}
+
+unsafe fn save_data_to_file(this: *const u8, path: *const CxxStr) -> bool {
+    unsafe {
+        let path = CxxStr::wide(path);
+        if path.is_empty() {
+            return false;
+        }
+        let mut doc = Doc::new();
+        build(&mut doc, DOC, this, None, std::ptr::null_mut());
+        let tmp = [path, &b".tmp".map(u32::from)].concat();
+        let tmp = narrow(&tmp);
+        let tmp = OsStr::from_bytes(&tmp);
+        let Ok(mut file) = std::fs::File::create(tmp) else {
+            return false;
+        };
+        let out = doc.print_file();
+        let written = file.write_all(&out).is_ok();
+        drop(file);
+        xml_dump("file", &out);
+        if written && std::fs::rename(tmp, OsStr::from_bytes(&narrow(path))).is_ok() {
+            return true;
+        }
+        let _ = std::fs::remove_file(tmp);
+        false
     }
 }

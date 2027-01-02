@@ -1,6 +1,6 @@
 #!/bin/bash
 # build.sh BUILD_DIR OUT_DIR: BUILD_DIR is a configured amnesia/src build with the HPL2 target built.
-# Produces OUT_DIR/{xml,cfg,lang,fs}_new and OUT_DIR/res_probe.
+# Produces OUT_DIR/{cfg,lang,fs}_new and OUT_DIR/res_probe.
 set -e
 H=$(cd "$(dirname "$0")" && pwd)
 W=$(git -C "$H" rev-parse --show-toplevel)
@@ -13,7 +13,7 @@ LIBS="$B/core2/libHPL2.a $B/cargo/release/libohpl.a $B/core2/libbinreloc.a $B/co
 cc() { g++ $FLAGS "$@"; }
 
 cc $INC -c "$H/stubs.cpp" -o "$OUT/stubs.o"
-for n in xml cfg lang fs; do
+for n in cfg lang fs; do
 	cc $INC -I$H -c "$H/${n}_probe.cpp" -o "$OUT/${n}_new.o"
 	g++ "$OUT/${n}_new.o" "$OUT/stubs.o" $LIBS -o "$OUT/${n}_new"
 done

@@ -427,7 +427,7 @@ unsafe extern "C" {
 }
 
 /// `cString::To16Char`: the locale's multibyte decoding of the text up to its first NUL.
-fn to_16_char(s: &[u8]) -> Vec<u32> {
+pub(crate) fn to_16_char(s: &[u8]) -> Vec<u32> {
     let mut z: Vec<u8> = s.iter().copied().take_while(|&c| c != 0).collect();
     if z.is_empty() {
         return Vec::new();

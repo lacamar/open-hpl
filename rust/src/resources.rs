@@ -2,6 +2,7 @@
 //! Resource objects and loaders stay C++ and are opaque pointers here.
 
 pub mod config;
+mod config_cxx;
 pub mod ffi;
 #[cfg(test)]
 mod golden_tests;

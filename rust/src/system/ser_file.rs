@@ -35,7 +35,7 @@ pub fn narrow(wide: &[u32]) -> Vec<u8> {
 }
 
 /// `OhplXmlDumpBytes`: the L9 gate hook (FNV-1a of the bytes).
-fn xml_dump(tag: &str, data: &[u8]) {
+pub(crate) fn xml_dump(tag: &str, data: &[u8]) {
     let Some(path) = std::env::var_os("OHPL_L9_XMLDUMP") else {
         return;
     };

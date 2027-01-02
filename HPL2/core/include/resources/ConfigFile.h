@@ -24,7 +24,6 @@
 #include "math/MathTypes.h"
 #include "graphics/GraphicsTypes.h"
 
-struct OhplXmlDoc;
 struct OhplH2Config;
 
 namespace hpl {
@@ -85,14 +84,13 @@ namespace hpl {
 
 	private:
 		tWString msFile;
-		cFileSearcher *mpFileSearcher;
-
 		OhplH2Config *mpRs;
-		tString msTempValue;
-
 		bool mbUseCRC;
 
-		const char* GetCharArray(tString asLevel, tString asName);
+		static void AssertRustLayout()
+		{
+			static_assert(offsetof(cConfigFile, msFile) == 0 && offsetof(cConfigFile, mpRs) == 32 && offsetof(cConfigFile, mbUseCRC) == 40, "rust/src/resources/config_cxx.rs");
+		}
 	};
 
 };

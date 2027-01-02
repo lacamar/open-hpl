@@ -21,8 +21,6 @@
 
 #include "system/LowLevelSystem.h"
 #include "system/String.h"
-#include "system/Platform.h"
-#include "system/RustXml.h"
 #include "impl/XmlDocumentTiny.h"
 
 namespace hpl {
@@ -73,67 +71,7 @@ namespace hpl {
 	{
 	}
 
-	bool cXmlDocumentTiny::LoadDataFromRust(OhplXmlDoc *apDoc, bool abLoaded)
-	{
-		if(abLoaded == false)
-		{
-			int lRow, lCol;
-			tString sDesc;
-			ohpl_xml_doc_error_info(apDoc, &lRow, &lCol, OhplXmlAssign, &sDesc);
-			SaveErrorInfo(sDesc, lRow, lCol);
-			return false;
-		}
-		if(ohpl_xml_doc_load_tree(apDoc, this) == false)
-		{
-			SaveErrorInfo("No root element", 0, 0);
-			return false;
-		}
-		return true;
-	}
-
-	void cXmlDocumentTiny::SaveToString(tString *apDestData)
-	{
-		OhplXmlDocPtr doc;
-		ohpl_xml_doc_build(doc.p, this, NULL, NULL);
-		ohpl_xml_doc_print_stream(doc.p, OhplXmlAssign, apDestData);
-		OhplXmlDumpBytes("string", apDestData->data(), apDestData->size());
-	}
-
-	bool cXmlDocumentTiny::CreateFromString(const tString& asData)
-	{
-		OhplXmlDocPtr doc;
-		bool bOk = ohpl_xml_doc_parse(doc.p, asData.c_str());
-		return LoadDataFromRust(doc.p, bOk);
-	}
-
-	bool cXmlDocumentTiny::LoadDataFromFile(const tWString& asPath)
-	{
-		FILE *pFile = cPlatform::OpenFile(asPath, _W("rb"));
-		OhplXmlDocPtr doc;
-		bool bOk = false;
-		if(pFile)
-		{
-			bOk = OhplXmlLoadFile(doc.p, pFile);
-			fclose(pFile);
-		}
-		return LoadDataFromRust(doc.p, bOk);
-	}
-
-	bool cXmlDocumentTiny::SaveDataToFile(const tWString& asPath)
-	{
-		OhplXmlDocPtr doc;
-		ohpl_xml_doc_build(doc.p, this, NULL, NULL);
-		if(asPath == _W("")) return false;
-		tWString sTmp = asPath + _W(".tmp");
-		FILE *pFile = cPlatform::OpenFile(sTmp, _W("w+"));
-		if(!pFile) return false;
-		bool bRet = OhplXmlSaveFile(doc.p, pFile);
-		bRet = fclose(pFile) == 0 && bRet;
-		tString sTmp8 = cString::To8Char(sTmp);
-		if(bRet && rename(sTmp8.c_str(), cString::To8Char(asPath).c_str()) == 0) return true;
-		remove(sTmp8.c_str());
-		return false;
-	}
+	cXmlDocumentTiny::~cXmlDocumentTiny() = default;
 
 	//-----------------------------------------------------------------------
 }

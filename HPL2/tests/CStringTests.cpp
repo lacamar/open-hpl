@@ -13,6 +13,7 @@
 #include <cwchar>
 #include <filesystem>
 #include <fstream>
+#include <unistd.h>
 
 #include "math/MathTypes.h"
 #include "system/String.h"
@@ -22,6 +23,7 @@
 #include "resources/ResourceManager.h"
 #include "resources/ResourceLoaderHandler.h"
 #include "resources/XmlDocument.h"
+#include "resources/ConfigFile.h"
 #include "impl/XmlDocumentTiny.h"
 #include "graphics/Color.h"
 
@@ -504,6 +506,93 @@ static void TestFileSearcher()
 	fs::remove_all(root);
 }
 
+static tString gsHookLog;
+
+static void RecordConfigRead(const tWString& asFile, const tString& asLevel, const tString& asName, const char *asVal)
+{
+	gsHookLog += asLevel + "." + asName + "=" + (asVal ? asVal : "<null>") + ";";
+}
+
+static void TestConfigAndXmlFiles()
+{
+	namespace fs = std::filesystem;
+	fs::path root = fs::temp_directory_path() / ("ohpl-config-" + std::to_string(getpid()));
+	fs::create_directories(root / "alt");
+	tWString sFile = (root / "main.cfg").wstring();
+	{
+		cConfigFile config(sFile);
+		CHECK(config.Load() == false);
+		config.SetString("L", "text", "a long string value past the small string size");
+		config.SetInt("L", "int", -7);
+		config.SetFloat("L", "float", 1.5f);
+		config.SetBool("L", "bool", true);
+		config.SetVector2f("V", "v2f", cVector2f(1, 2.5f));
+		config.SetVector3f("V", "v3f", cVector3f(1, 2, 3));
+		config.SetVector2l("V", "v2l", cVector2l(4, -5));
+		config.SetVector3l("V", "v3l", cVector3l(6, 7, 8));
+		config.SetString("V", "color", "0.25 0.5 0.75 1");
+		CHECK(config.Save());
+		config.SetUseCRC(true);
+		config.SetFileLocation((root / "main.bin").wstring());
+		CHECK(config.Save());
+		config.SetFileLocation((root / "no_dir" / "x.cfg").wstring());
+		CHECK(config.Save() == false);
+	}
+	for(bool bCrc : {false, true})
+	{
+		cConfigFile config((root / (bCrc ? "main.bin" : "main.cfg")).wstring());
+		config.SetUseCRC(bCrc);
+		CHECK(config.Load());
+		CHECK_EQ_STR(config.GetString("L", "text", "d"), "a long string value past the small string size");
+		CHECK_EQ_STR(config.GetString("L", "none", "a default past the small string size"), "a default past the small string size");
+		CHECK(config.GetStringW("L", "text", L"d") == L"a long string value past the small string size");
+		CHECK(config.GetStringW("L", "none", L"wide default") == L"wide default");
+		CHECK(config.GetInt("L", "int", 0) == -7 && config.GetInt("L", "none", 9) == 9);
+		CHECK(config.GetFloat("L", "float", 0) == 1.5f && config.GetFloat("L", "none", 2) == 2);
+		CHECK(config.GetBool("L", "bool", false) && config.GetBool("L", "none", true));
+		CHECK(config.GetVector2f("V", "v2f", 0) == cVector2f(1, 2.5f));
+		CHECK(config.GetVector3f("V", "v3f", 0) == cVector3f(1, 2, 3));
+		CHECK(config.GetVector2l("V", "v2l", 0) == cVector2l(4, -5));
+		CHECK(config.GetVector3l("V", "v3l", 0) == cVector3l(6, 7, 8));
+		CHECK(config.GetVector3l("V", "v2l", cVector3l(9, 9, 9)) == cVector3l(9, 9, 9));
+		CHECK(config.GetColor("V", "color", cColor(9, 9)) == cColor(0.25f, 0.5f, 0.75f, 1));
+		CHECK(config.GetColor("V", "v3f", cColor(9, 9)) == cColor(9, 9));
+		gsHookLog.clear();
+		gpConfigReadHook = RecordConfigRead;
+		config.GetInt("L", "int", 0);
+		config.GetInt("L", "none", 0);
+		gpConfigReadHook = NULL;
+		CHECK_EQ_STR(gsHookLog, "L.int=-7;L.none=<null>;");
+	}
+	{
+		std::ofstream(root / "alt" / "main.cfg") << "<L int=\"3\"/>";
+		cConfigFile alt(L"main.cfg", (root / "alt").wstring() + L"/");
+		CHECK(alt.Load() && alt.GetInt("L", "int", 0) == 3);
+		CHECK(alt.GetFileLocation() == (root / "alt" / "main.cfg").wstring());
+		cConfigFile fallback(sFile, (root / "nowhere").wstring() + L"/");
+		CHECK(fallback.GetFileLocation() == sFile);
+	}
+
+	cXmlDocumentTiny doc("Main");
+	doc.CreateChildElement("Child")->SetAttribute("k", "v");
+	CHECK(doc.SaveToFile((root / "doc.xml").wstring()));
+	CHECK(doc.SaveToFile((root / "no_dir" / "doc.xml").wstring()) == false);
+	CHECK(doc.SaveToFile(L"") == false);
+	CHECK(doc.SaveToFile((root / "alt").wstring()) == false);
+	CHECK(!fs::exists(root / "alt.tmp"));
+
+	cXmlDocumentTiny loaded("Stale");
+	CHECK(loaded.CreateFromFile((root / "doc.xml").wstring()));
+	CHECK_EQ_STR(loaded.GetValue(), "Main");
+	CHECK(loaded.GetFirstElement("Child") != NULL);
+	CHECK(loaded.CreateFromFile((root / "missing.xml").wstring()) == false);
+	CHECK(loaded.CreateFromString("<a>\n<b></a>") == false);
+	CHECK(loaded.GetErrorRow() == 2 && loaded.GetErrorDesc().empty() == false);
+	CHECK(loaded.CreateFromString("<!-- only -->") == false);
+	CHECK_EQ_STR(loaded.GetErrorDesc(), "No root element");
+	fs::remove_all(root);
+}
+
 int hplMain(const tString&)
 {
 	TestFileExtensions();
@@ -514,6 +603,7 @@ int hplMain(const tString&)
 	TestVecParsing();
 	TestMatchesWildcard();
 	TestXmlTree();
+	TestConfigAndXmlFiles();
 	TestResourceVars();
 	TestResourceBase();
 	TestResourceManagerDispatch();
