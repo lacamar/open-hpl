@@ -1,6 +1,3 @@
-//! C ABI of the enemy mover/pathfinder state (`RustLuxEnemy.h`, `ohpl_a4b_*`): create/destroy, the shell's
-//! save-data and node accessors.
-
 use super::nav::{self, Nav};
 
 fn with<R>(bits: u64, d: R, f: impl FnOnce(*mut Nav) -> R) -> R {

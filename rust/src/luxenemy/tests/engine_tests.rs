@@ -712,11 +712,12 @@ fn state_and_position_ops_change_the_enemy_words() {
 #[test]
 fn send_message_queues_every_argument() {
     let mut w = World::new(KIND_PIG);
+    w.fix.cur = S_PATROL;
     w.life_args(LIFE_SEND_MESSAGE, [4, 1, 9], [2.0, 1.0, 2.0, 3.0, 5.0]);
     let queue = unsafe { &*w._ctx.queue };
     let m = &queue.msgs[0];
     assert_eq!((m.ty, m.time, m.custom_v), (4, 2.0, [1.0, 2.0, 3.0]));
-    assert_eq!((m.custom_f, m.custom_i), (5.0, 9));
+    assert_eq!((m.custom_f, m.custom_i, m.state), (5.0, 9, S_PATROL));
 }
 
 #[test]
