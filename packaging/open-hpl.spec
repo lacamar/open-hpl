@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.82
+Version:        1.4.83
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,9 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Sat Jan 02 2027 Lachlan Marie <lchlnm@pm.me> - 1.4.83-1
+- SOE-h: fix save build, more attachment tests
+
 * Sat Jan 02 2027 Lachlan Marie <lchlnm@pm.me> - 1.4.82-1
 - XML node tree methods ported to Rust (Itanium exports)
 - add_element/set_attr/walk seams replaced by doc build/load_tree
