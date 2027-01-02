@@ -3,7 +3,7 @@
 #include "common.h"
 #include "resources/ConfigFile.h"
 #include "system/String.h"
-#include "impl/tinyXML/tinyxml.h"
+#include "impl/XmlDocumentTiny.h"
 #include <fstream>
 #include <iostream>
 
@@ -51,13 +51,14 @@ int main(int argc, char **argv)
 	{
 		std::string path = root + "/" + rel;
 		std::vector<std::pair<std::string, std::string>> keys;
-		TiXmlDocument ref;
-		if(FILE *f = fopen(path.c_str(), "rb"))
+		cXmlDocumentTiny ref("");
+		if(ref.CreateFromFile(cString::To16Char(path)))
 		{
-			ref.LoadFile(f);
-			fclose(f);
-			for(TiXmlElement *e = ref.FirstChildElement(); e; e = e->NextSiblingElement())
-				for(TiXmlAttribute *a = e->FirstAttribute(); a; a = a->Next()) keys.push_back({e->Value(), a->Name()});
+			for(cXmlNodeListIterator it = ref.GetChildIterator(); it.HasNext();)
+			{
+				cXmlElement *e = it.Next()->ToElement();
+				for(auto &a : *e->GetAttributeMap()) keys.push_back({e->GetValue(), a.first});
+			}
 		}
 
 		cConfigFile cfg(cString::To16Char(path));

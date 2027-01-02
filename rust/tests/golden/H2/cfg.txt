@@ -1,4 +1,4 @@
-soma	21	0322e3a95287aae9
-amnesia	31	e1bc87727b1f9025
-rebirth	30	556d2102f2769b3e
-bunker	32	861ab6b6a86b2ff9
+soma	21	b18bbda5a92bfeb8
+amnesia	31	696c7748f3d94cde
+rebirth	30	5eddcefb065ee59c
+bunker	32	cabc42f4fcc441ef
