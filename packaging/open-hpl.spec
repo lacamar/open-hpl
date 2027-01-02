@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.81
+Version:        1.4.82
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Sat Jan 02 2027 Lachlan Marie <lchlnm@pm.me> - 1.4.82-1
+- XML node tree methods ported to Rust (Itanium exports)
+- add_element/set_attr/walk seams replaced by doc build/load_tree
+- unused setters, DestroyChild, Save removed. Ctors, dtors, CreateChildElement, GetChildIterator stay 
+
 * Thu Dec 31 2026 Lachlan Marie <lchlnm@pm.me> - 1.4.81-1
 - Child A of the owner split: StaticBegin, StaticCompile and leaf walk ported to Rust, C++ bodies and 
 - SLX-c updater/deload/script calls ported to Rust
