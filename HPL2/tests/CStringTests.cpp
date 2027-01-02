@@ -22,6 +22,7 @@
 #include "resources/ResourceManager.h"
 #include "resources/ResourceLoaderHandler.h"
 #include "resources/XmlDocument.h"
+#include "impl/XmlDocumentTiny.h"
 #include "graphics/Color.h"
 
 using namespace hpl;
@@ -170,6 +171,65 @@ static void TestMatchesWildcard()
 
 //-----------------------------------------------------------------------
 
+static void TestXmlTree()
+{
+	cXmlDocumentTiny doc("Root");
+	doc.SetAttribute("zeta", "1.5");
+	doc.SetAttribute("alpha", "first value past the small string size");
+	doc.SetAttribute("alpha", "replaced");
+	doc.SetAttribute("num", "-7");
+	doc.SetAttribute("flag", "TRUE");
+	doc.SetAttribute("v2", "1 2.5");
+	doc.SetAttribute("v3", "1 2 3");
+	doc.SetAttribute("color", "0.25 0.5 0.75 1");
+	cXmlElement *pFirst = doc.CreateChildElement("Child");
+	cXmlElement *pSecond = doc.CreateChildElement("Other");
+	pSecond->CreateChildElement("Leaf")->SetAttribute("k", "v");
+
+	CHECK(doc.ToElement() == &doc);
+	CHECK(doc.GetFirstElement() == pFirst);
+	CHECK(doc.GetFirstElement("Other") == pSecond);
+	CHECK(doc.GetFirstElement("Missing") == NULL);
+	CHECK(pFirst->GetFirstElement() == NULL);
+	CHECK(doc.GetAttribute("missing") == NULL);
+	CHECK_EQ_STR(doc.GetAttributeString("alpha"), "replaced");
+	CHECK_EQ_STR(doc.GetAttributeString("missing", "a long default string past sso"), "a long default string past sso");
+	CHECK(doc.GetAttributeFloat("zeta", 0) == 1.5f);
+	CHECK(doc.GetAttributeInt("num", 0) == -7);
+	CHECK(doc.GetAttributeInt("missing", 9) == 9);
+	CHECK(doc.GetAttributeBool("flag", false));
+	CHECK(doc.GetAttributeVector2f("v2", 0) == cVector2f(1, 2.5f));
+	CHECK(doc.GetAttributeVector2f("v3", cVector2f(7, 8)) == cVector2f(7, 8));
+	CHECK(doc.GetAttributeVector3f("v3", 0) == cVector3f(1, 2, 3));
+	CHECK(doc.GetAttributeColor("color", cColor(9, 9)) == cColor(0.25f, 0.5f, 0.75f, 1));
+	CHECK(doc.GetAttributeColor("v3", cColor(9, 9)) == cColor(9, 9));
+
+	tString sKeys;
+	for(auto &attr : *doc.GetAttributeMap()) sKeys += attr.first + ";";
+	CHECK_EQ_STR(sKeys, "alpha;color;flag;num;v2;v3;zeta;");
+
+	tString sXml;
+	doc.SaveToString(&sXml);
+	cXmlDocumentTiny loaded("Stale");
+	loaded.CreateChildElement("Gone");
+	CHECK(loaded.CreateFromString(sXml));
+	CHECK_EQ_STR(loaded.GetValue(), "Root");
+	CHECK(loaded.GetFirstElement("Gone") == NULL);
+	CHECK(loaded.GetAttributeMap()->size() == 7);
+	CHECK(loaded.GetFirstElement() != NULL && loaded.GetFirstElement()->GetValue() == "Child");
+	cXmlElement *pOther = loaded.GetFirstElement("Other");
+	CHECK(pOther != NULL && pOther->GetFirstElement("Leaf") != NULL);
+	if(pOther && pOther->GetFirstElement("Leaf")) CHECK_EQ_STR(pOther->GetFirstElement("Leaf")->GetAttributeString("k"), "v");
+
+	tString sAgain;
+	loaded.SaveToString(&sAgain);
+	CHECK_EQ_STR(sAgain, sXml.c_str());
+
+	loaded.DestroyChildren();
+	CHECK(loaded.GetFirstElement() == NULL);
+	CHECK(!loaded.GetChildIterator().HasNext());
+}
+
 static void TestResourceVars()
 {
 	cResourceVarsObject vars;
@@ -214,12 +274,12 @@ static void TestResourceVars()
 
 	cXmlElement root("Vars", NULL);
 	cXmlElement *pFirst = root.CreateChildElement("Var");
-	pFirst->SetAttributeString("Name", "long_name_beyond_small_string");
-	pFirst->SetAttributeString("Value", "first");
+	pFirst->SetAttribute("Name", "long_name_beyond_small_string");
+	pFirst->SetAttribute("Value", "first");
 	cXmlElement *pSecond = root.CreateChildElement("Var");
-	pSecond->SetAttributeString("Name", "long_name_beyond_small_string");
-	pSecond->SetAttributeString("Value", "second");
-	root.CreateChildElement("Var")->SetAttributeString("Value", "noname");
+	pSecond->SetAttribute("Name", "long_name_beyond_small_string");
+	pSecond->SetAttribute("Value", "second");
+	root.CreateChildElement("Var")->SetAttribute("Value", "noname");
 	copy.LoadVariables(&root);
 	CHECK_EQ_STR(copy.GetVarString("long_name_beyond_small_string"), "first");
 	CHECK_EQ_STR(copy.GetVarString(""), "noname");
@@ -453,6 +513,7 @@ int hplMain(const tString&)
 	TestNumericConversions();
 	TestVecParsing();
 	TestMatchesWildcard();
+	TestXmlTree();
 	TestResourceVars();
 	TestResourceBase();
 	TestResourceManagerDispatch();

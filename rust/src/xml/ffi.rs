@@ -1,8 +1,8 @@
 //! C ABI for the XML layer (`HPL2/core/include/system/RustXml.h`). `OhplXmlDoc` handles are owned
 //! by the C++ side until `ohpl_xml_doc_free`; byte arguments are (pointer, length) pairs.
 
+use super::Doc;
 use super::lang::{self, LangSink};
-use super::{Doc, NodeId, c_str};
 use crate::string_ffi::{Sink, emit, units};
 use std::ffi::{c_char, c_void};
 
@@ -73,86 +73,6 @@ pub unsafe extern "C" fn ohpl_xml_doc_error_info(
         col.write(e.col);
         emit(sink, ctx, e.desc.as_bytes());
     }
-}
-
-#[repr(C)]
-pub struct OhplXmlTreeSink {
-    ctx: *mut c_void,
-    begin: unsafe extern "C" fn(*mut c_void, *const u8, usize),
-    attr: unsafe extern "C" fn(*mut c_void, *const u8, usize, *const u8, usize),
-    end: unsafe extern "C" fn(*mut c_void),
-}
-
-fn walk(doc: &Doc, id: NodeId, s: &OhplXmlTreeSink) {
-    let name = c_str(&doc.node(id).value);
-    // SAFETY: the sink contract of `ohpl_xml_doc_walk`.
-    unsafe { (s.begin)(s.ctx, name.as_ptr(), name.len()) };
-    for a in doc.attrs(id) {
-        let (n, v) = (c_str(&a.name), c_str(&a.value));
-        // SAFETY: as above.
-        unsafe { (s.attr)(s.ctx, n.as_ptr(), n.len(), v.as_ptr(), v.len()) };
-    }
-    if let Some(t) = doc.text(id) {
-        // SAFETY: as above.
-        unsafe { (s.attr)(s.ctx, b"_Text".as_ptr(), 5, t.as_ptr(), t.len()) };
-    }
-    let mut c = doc.first_child_element(id, None);
-    while let Some(e) = c {
-        walk(doc, e, s);
-        c = doc.next_sibling_element(e, None);
-    }
-    // SAFETY: as above.
-    unsafe { (s.end)(s.ctx) };
-}
-
-/// Replays the root element and its element descendants (`_Text` carried as an attribute);
-/// false when the document has no root element.
-///
-/// # Safety
-/// `doc` is live; `sink` holds callbacks accepting its `ctx`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_xml_doc_walk(doc: *const Doc, sink: *const OhplXmlTreeSink) -> bool {
-    // SAFETY: caller contract.
-    let (doc, sink) = unsafe { (&*doc, &*sink) };
-    match doc.first_child_element(super::DOC, None) {
-        Some(root) => {
-            walk(doc, root, sink);
-            true
-        }
-        None => false,
-    }
-}
-
-/// Appends an element under `parent` (0 is the document) and returns its id.
-///
-/// # Safety
-/// `doc` is live; `name` points to `n` readable bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_xml_doc_add_element(
-    doc: *mut Doc,
-    parent: u32,
-    name: *const u8,
-    n: usize,
-) -> u32 {
-    // SAFETY: caller contract.
-    let (doc, name) = unsafe { (doc_mut(doc), units(name, n)) };
-    doc.add_element(parent, name)
-}
-
-/// # Safety
-/// `doc` is live; pointers valid for their lengths.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_xml_doc_set_attr(
-    doc: *mut Doc,
-    id: u32,
-    name: *const u8,
-    nn: usize,
-    val: *const u8,
-    vn: usize,
-) {
-    // SAFETY: caller contract.
-    let (doc, name, val) = unsafe { (doc_mut(doc), units(name, nn), units(val, vn)) };
-    doc.set_attribute(id, name, val);
 }
 
 /// `TiXmlDocument::SaveFile` payload (indented, with BOM when the source had one).

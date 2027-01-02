@@ -190,7 +190,7 @@ static void TestXmlSaveLeavesNoTmp()
 {
 	tString sPath = MakeTempDir() + "/config.cfg";
 	cXmlDocumentTiny doc("Main");
-	doc.SetAttributeString("Key", "new");
+	doc.SetAttribute("Key", "new");
 	CHECK(doc.SaveToFile(cString::To16Char(sPath)));
 	CHECK(ReadAll(sPath).find("Key=\"new\"") != tString::npos);
 	struct stat st;
@@ -206,7 +206,7 @@ static void TestFailedXmlSaveKeepsOldFile()
 	}
 	mkdir((sPath + ".tmp").c_str(), 0700);
 	cXmlDocumentTiny doc("Main");
-	doc.SetAttributeString("Key", "new");
+	doc.SetAttribute("Key", "new");
 	CHECK(!doc.SaveToFile(cString::To16Char(sPath)));
 	CHECK_EQ_STR(ReadAll(sPath), "<Main Key=\"old\" />");
 }

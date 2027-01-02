@@ -12,14 +12,7 @@
 
 struct OhplXmlDoc;
 
-struct OhplXmlTreeSink
-{
-	void* ctx;
-	void (*begin)(void*, const char*, size_t);
-	void (*attr)(void*, const char*, size_t, const char*, size_t);
-	void (*end)(void*);
-};
-
+namespace hpl { class cXmlElement; }
 
 extern "C" {
 	OhplXmlDoc* ohpl_xml_doc_new();
@@ -27,9 +20,8 @@ extern "C" {
 	bool ohpl_xml_doc_parse(OhplXmlDoc* doc, const char* s);
 	bool ohpl_xml_doc_load(OhplXmlDoc* doc, const char* data, size_t len, bool readOk);
 	void ohpl_xml_doc_error_info(const OhplXmlDoc* doc, int* row, int* col, void (*sink)(void*, const char*, size_t), void* ctx);
-	bool ohpl_xml_doc_walk(const OhplXmlDoc* doc, const OhplXmlTreeSink* sink);
-	unsigned ohpl_xml_doc_add_element(OhplXmlDoc* doc, unsigned parent, const char* name, size_t n);
-	void ohpl_xml_doc_set_attr(OhplXmlDoc* doc, unsigned id, const char* name, size_t nn, const char* val, size_t vn);
+	bool ohpl_xml_doc_load_tree(const OhplXmlDoc* doc, hpl::cXmlElement* root);
+	unsigned ohpl_xml_doc_build(OhplXmlDoc* doc, const hpl::cXmlElement* root, void (*visit)(void*, unsigned, hpl::cXmlElement*), void* ctx);
 	void ohpl_xml_doc_print_file(const OhplXmlDoc* doc, void (*sink)(void*, const char*, size_t), void* ctx);
 	void ohpl_xml_doc_print_stream(const OhplXmlDoc* doc, void (*sink)(void*, const char*, size_t), void* ctx);
 	void ohpl_xml_lang_decode(const char* s, size_t n, void (*sink)(void*, const int*, size_t), void* ctx);

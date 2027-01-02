@@ -31,6 +31,8 @@ mod manager_cxx;
 mod manager_golden;
 pub mod searcher;
 pub mod vars;
+#[cfg(not(test))]
+mod xml_tree;
 
 use crate::graphics::stdsort;
 use crate::string;

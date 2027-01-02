@@ -64,11 +64,6 @@ namespace hpl {
 		cXmlElement* CreateChildElement(const tString& asName="");
 
 		void AddChild(iXmlNode* apNode);
-		void DestroyChild(iXmlNode* apNode);
-
-		iXmlNode* GetFirstOfType(eXmlNodeType aType);
-		iXmlNode* GetFirstOfType(eXmlNodeType aType, const tString& asName);
-		
 		cXmlNodeListIterator GetChildIterator();
 
 		void DestroyChildren();
@@ -104,13 +99,6 @@ namespace hpl {
 
 		void SetAttribute(const tString& asName, const char* asVal);
 		
-		void SetAttributeString(const tString& asName, const tString& asVal);
-		void SetAttributeFloat(const tString& asName, float afVal);
-		void SetAttributeInt(const tString& asName, int alVal);
-		void SetAttributeBool(const tString& asName, bool abVal);
-		void SetAttributeVector2f(const tString& asName, const cVector2f& avVal);
-		void SetAttributeVector3f(const tString& asName, const cVector3f& avVal);
-		void SetAttributeColor(const tString& asName, const cColor& aVal);
 
 
 		tAttributeMap* GetAttributeMap(){ return &m_mapAttributes;}
@@ -131,7 +119,6 @@ namespace hpl {
 		const tWString& GetPath() { return msFile; }
 		
 		bool CreateFromFile(const tWString& asPath);
-		bool Save();
 		bool SaveToFile(const tWString& asPath);
 
 		const tString& GetErrorDesc() { return msErrorDesc; }

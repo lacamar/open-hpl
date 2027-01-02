@@ -29,22 +29,11 @@ namespace hpl {
 
 	static_assert(sizeof(cMatrixf) == sizeof(OhplEntMat), "cMatrixf layout");
 
-	void CopyElement(OhplXmlDoc *apDoc, unsigned alId, cXmlElement *apElem, std::vector<cXmlElement*> &avElems)
+	void RecordElement(void *apElems, unsigned alId, cXmlElement *apElem)
 	{
-		if(avElems.size() <= alId) avElems.resize(alId + 1, NULL);
-		avElems[alId] = apElem;
-
-		tAttributeMap *pAttributeMap = apElem->GetAttributeMap();
-		for(tAttributeMapIt it = pAttributeMap->begin(); it != pAttributeMap->end(); ++it)
-			ohpl_xml_doc_set_attr(apDoc, alId, it->first.c_str(), it->first.size(), it->second.c_str(), it->second.size());
-
-		cXmlNodeListIterator it = apElem->GetChildIterator();
-		while(it.HasNext())
-		{
-			cXmlElement *pChild = it.Next()->ToElement();
-			const tString &sName = pChild->GetValue();
-			CopyElement(apDoc, ohpl_xml_doc_add_element(apDoc, alId, sName.c_str(), sName.size()), pChild, avElems);
-		}
+		std::vector<cXmlElement*> &vElems = *static_cast<std::vector<cXmlElement*>*>(apElems);
+		if(vElems.size() <= alId) vElems.resize(alId + 1, NULL);
+		vElems[alId] = apElem;
 	}
 
 	OhplEntVt MakeVt(cCtx *apCtx)
@@ -167,9 +156,7 @@ namespace hpl {
 		ctx.mpB = &aBuilder;
 
 		OhplXmlDocPtr doc;
-		const tString &sRoot = apRootElem->GetValue();
-		unsigned lRoot = ohpl_xml_doc_add_element(doc.p, 0, sRoot.c_str(), sRoot.size());
-		CopyElement(doc.p, lRoot, apRootElem, ctx.mvElems);
+		unsigned lRoot = ohpl_xml_doc_build(doc.p, apRootElem, RecordElement, &ctx.mvElems);
 
 		OhplEntParams params;
 		params.name = S(aParams.msName);

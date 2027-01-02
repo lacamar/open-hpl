@@ -304,6 +304,9 @@ macro_rules! sret {
     )*};
 }
 
+#[cfg(not(test))]
+pub(super) use sret;
+
 sret! {
     "_ZN3hpl19cResourceVarsObject14GetVarVector2fERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKNS_8cVector2IfEE" => get_var_vector2f as get_var_vector2f_sret;
     "_ZN3hpl19cResourceVarsObject14GetVarVector3fERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEERKNS_8cVector3IfEE" => get_var_vector3f as get_var_vector3f_sret;
