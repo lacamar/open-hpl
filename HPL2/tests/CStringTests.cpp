@@ -573,6 +573,16 @@ static void TestConfigAndXmlFiles()
 		CHECK(fallback.GetFileLocation() == sFile);
 	}
 
+	{
+		std::fstream((root / "main.bin"), std::ios::in | std::ios::out | std::ios::binary).seekp(12).put('#');
+		cConfigFile corrupt((root / "main.bin").wstring());
+		corrupt.SetUseCRC(true);
+		CHECK(corrupt.Load() == false);
+		std::ofstream(root / "broken.cfg") << "<L>";
+		cConfigFile broken((root / "broken.cfg").wstring());
+		CHECK(broken.Load() == false);
+	}
+
 	cXmlDocumentTiny doc("Main");
 	doc.CreateChildElement("Child")->SetAttribute("k", "v");
 	CHECK(doc.SaveToFile((root / "doc.xml").wstring()));

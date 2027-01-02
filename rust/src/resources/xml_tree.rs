@@ -9,6 +9,7 @@ use crate::types::{Color, Vector2f, Vector3f};
 use crate::xml::{DOC, Doc, NodeId, c_str};
 use std::ffi::{CStr, OsStr, c_char, c_void};
 use std::io::{Read, Write};
+use std::os::fd::IntoRawFd;
 use std::os::unix::ffi::OsStrExt;
 
 type Ptr = *mut c_void;
@@ -41,6 +42,7 @@ struct MapLinks {
 }
 
 unsafe extern "C" {
+    fn close(fd: i32) -> i32;
     #[link_name = "_Znwm"]
     fn cxx_new(size: usize) -> Ptr;
     #[link_name = "_ZdlPvm"]
@@ -428,9 +430,9 @@ unsafe fn save_data_to_file(this: *const u8, path: *const CxxStr) -> bool {
         };
         let out = doc.print_file();
         let written = file.write_all(&out).is_ok();
-        drop(file);
+        let closed = close(file.into_raw_fd()) == 0;
         xml_dump("file", &out);
-        if written && std::fs::rename(tmp, OsStr::from_bytes(&narrow(path))).is_ok() {
+        if written && closed && std::fs::rename(tmp, OsStr::from_bytes(&narrow(path))).is_ok() {
             return true;
         }
         let _ = std::fs::remove_file(tmp);
