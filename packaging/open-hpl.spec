@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.86
+Version:        1.4.87
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,11 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Sat Jan 02 2027 Lachlan Marie <lchlnm@pm.me> - 1.4.87-1
+- LuxEnemy anim, reset, nav stop and debug stats forwards moved to ohpl_ae_life ops
+- walk speed set in SETUP_AFTER_LOAD
+- callerless methods and listed C-ABI seams removed. No ops for PLAY_ANIM_IMPL, FADE_OUT_ANIM, CHANGE_
+
 * Sat Jan 02 2027 Lachlan Marie <lchlnm@pm.me> - 1.4.86-1
 - Ported the first part of cSomaLuxEntity::RegisterNatives (up to FindBody) to rust/src/somaent/world.
 - retired ohpl_se_register_props via an OhplS2HostOps.entity_hosts field
