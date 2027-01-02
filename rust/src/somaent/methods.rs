@@ -52,7 +52,7 @@ const JOINT_TYPES: [&str; 4] = [
 
 #[repr(C)]
 pub struct Socket {
-    name: Text,
+    pub(super) name: Text,
     bone: P,
     offset: Matrixf,
     node: P,
@@ -72,7 +72,7 @@ pub struct MethodHost {
     str_ref: unsafe extern "C" fn(P, i32) -> P,
     var_ref: unsafe extern "C" fn(P, Text) -> P,
     script_class: unsafe extern "C" fn(P) -> Text,
-    set_active: unsafe extern "C" fn(P, bool),
+    pub(super) set_active: unsafe extern "C" fn(P, bool),
     pub(super) set_matrix: unsafe extern "C" fn(P, *const Matrixf),
     set_saved: unsafe extern "C" fn(P, bool),
     set_effects: unsafe extern "C" fn(P, bool, bool),
@@ -83,8 +83,8 @@ pub struct MethodHost {
     pub(super) body_name: unsafe extern "C" fn(P) -> Text,
     body_id: unsafe extern "C" fn(P) -> i32,
     joints: unsafe extern "C" fn(P, *mut usize) -> *const P,
-    wake: unsafe extern "C" fn(P),
-    auto_sleep: unsafe extern "C" fn(P, bool),
+    pub(super) wake: unsafe extern "C" fn(P),
+    pub(super) auto_sleep: unsafe extern "C" fn(P, bool),
     limit_max_speed: unsafe extern "C" fn(P, bool) -> f32,
     set_limit_sound: unsafe extern "C" fn(P, bool, Text, f32, f32),
     sub_mesh: unsafe extern "C" fn(P, i32) -> P,
@@ -96,11 +96,11 @@ pub struct MethodHost {
     pub(super) attach_parts: unsafe extern "C" fn(P, *mut AttachParts),
     call_int: unsafe extern "C" fn(P, Text, i32, P) -> i32,
     anim_playing: unsafe extern "C" fn(P) -> bool,
-    play_animation: unsafe extern "C" fn(P, Text, f32, bool, Text) -> i32,
+    pub(super) play_animation: unsafe extern "C" fn(P, Text, f32, bool, Text) -> i32,
     queue_animation: unsafe extern "C" fn(P, Text, bool),
     normalize_animations: unsafe extern "C" fn(P, bool),
     anim_state: unsafe extern "C" fn(P, i32) -> P,
-    anim_pause: unsafe extern "C" fn(P, i32, bool),
+    pub(super) anim_pause: unsafe extern "C" fn(P, i32, bool),
     anim_name: unsafe extern "C" fn(P, i32) -> Text,
     create_gui: unsafe extern "C" fn(P, *const Vector2f, *const Color, *const Color),
     setup_gui_screen: unsafe extern "C" fn(P, Text) -> bool,
@@ -125,8 +125,8 @@ pub struct MethodHost {
     add_collide: unsafe extern "C" fn(P, Text, Text),
     remove_collide: unsafe extern "C" fn(P, Text),
     has_collide: unsafe extern "C" fn(P) -> bool,
-    socket: unsafe extern "C" fn(P, i32, *mut Socket) -> bool,
-    new_socket_node: unsafe extern "C" fn(P, i32),
+    pub(super) socket: unsafe extern "C" fn(P, i32, *mut Socket) -> bool,
+    pub(super) new_socket_node: unsafe extern "C" fn(P, i32),
     set_node_matrix: unsafe extern "C" fn(P, *const Matrixf),
     bone_matrix: unsafe extern "C" fn(P, *mut Matrixf),
     bone_add: unsafe extern "C" fn(P, P),
@@ -443,7 +443,7 @@ fn inc_vector<const N: usize>(ent: P, key: &[u8], by: [f32; N]) {
     set_var(ent, key, file_string(&v));
 }
 
-fn socket(ent: P, i: i32) -> Option<Socket> {
+pub(super) fn socket(ent: P, i: i32) -> Option<Socket> {
     let mut s = Socket {
         name: Text::new(b""),
         bone: std::ptr::null_mut(),

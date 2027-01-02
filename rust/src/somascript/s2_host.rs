@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 pub struct OhplS2HostOps {
     pub intern_empty: unsafe extern "C" fn() -> *const c_void,
     pub register_step: unsafe extern "C" fn(*mut c_void, u32),
+    pub entity_hosts: unsafe extern "C" fn() -> *const crate::somaent::natives::Hosts,
     pub sset_reset: unsafe extern "C" fn(*mut c_void),
     pub sset_assign: unsafe extern "C" fn(*mut c_void, *mut c_void),
     pub sset_add: unsafe extern "C" fn(*mut c_void, *const c_void),

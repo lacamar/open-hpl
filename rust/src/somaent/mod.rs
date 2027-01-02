@@ -34,5 +34,6 @@ mod s3_tests;
 mod sight;
 #[cfg(test)]
 mod tests;
+mod world;
 #[cfg(test)]
 mod world_tests;

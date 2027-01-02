@@ -235,6 +235,7 @@ public:
 	static std::vector<cSomaLuxEntity *> &Pending();
 
 	static void RegisterNatives(asIScriptEngine *apEngine);
+	static const OhplSeHosts *ScriptHosts();
 };
 
 // tIDs for engine objects that have none in HPL2 (bodies, lights...)

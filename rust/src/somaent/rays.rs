@@ -14,10 +14,10 @@ const MIN_HIT: f32 = 0.001;
 pub(super) type PushSub = unsafe extern "C" fn(P, *const SubMesh);
 
 #[derive(Clone, Copy)]
-struct Hit {
-    dist: f32,
-    body: usize,
-    normal: Vector3f,
+pub(super) struct Hit {
+    pub(super) dist: f32,
+    pub(super) body: usize,
+    pub(super) normal: Vector3f,
 }
 
 unsafe extern "C" fn push_ray_hit(user: P, dist: f32, body: usize, normal: *const Vector3f) {
@@ -29,7 +29,7 @@ fn current_map() -> usize {
     unsafe { (host().map_or_current)(std::ptr::null_mut()) }
 }
 
-fn cast(map: usize, from: Vector3f, to: Vector3f) -> Option<Vec<Hit>> {
+pub(super) fn cast(map: usize, from: Vector3f, to: Vector3f) -> Option<Vec<Hit>> {
     let mut hits: Vec<Hit> = Vec::new();
     let user = (&raw mut hits).cast();
     unsafe { (host().cast_ray)(map, &from, &to, push_ray_hit, user) }.then_some(hits)
@@ -90,7 +90,7 @@ fn script_blocker(map: usize, body: usize, shadow: bool, only_static: bool) -> b
         .is_none_or(|subs| subs.iter().any(|s| solid(s, true)))
 }
 
-fn script_line_of_sight(
+pub(super) fn script_line_of_sight(
     from: Vector3f,
     to: Vector3f,
     shadow: bool,
@@ -165,7 +165,11 @@ pub(super) fn entities_collide(a: P, b: P) -> bool {
         .any(|a| second.iter().any(|b| geom::obb_overlap(a, b)))
 }
 
-fn closest_body(from: Vector3f, dir: Vector3f, len: f32) -> Option<(usize, f32, Vector3f)> {
+pub(super) fn closest_body(
+    from: Vector3f,
+    dir: Vector3f,
+    len: f32,
+) -> Option<(usize, f32, Vector3f)> {
     let map = current_map();
     if map == 0 {
         return None;

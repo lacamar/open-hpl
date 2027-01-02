@@ -38,9 +38,11 @@ namespace
 		case kOhplS2StepGlobalEngine:
 			SomaRegisterGlobalEngineBlock(e);
 			break;
-		default:
+		case kOhplS2StepClasses:
 			SomaInstallImGuiHost();
 			ohpl_s8d_register(e);
+			break;
+		default:
 			cSomaLuxEntity::RegisterNatives(e);
 			cSomaLuxGame::RegisterNatives(e);
 			cSomaSoundEvents::RegisterNatives(e);
@@ -122,7 +124,7 @@ namespace
 		}
 	}
 
-	const OhplS2HostOps gHost = {InternEmpty, RegisterStep, SetReset, SetAssign, SetAdd, SetErase, SetCount, SetSize, SetToArray,
+	const OhplS2HostOps gHost = {InternEmpty, RegisterStep, cSomaLuxEntity::ScriptHosts, SetReset, SetAssign, SetAdd, SetErase, SetCount, SetSize, SetToArray,
 								 RunGlobalFunc, SomaScriptGenBindingCount, GenOp, GlobalFuncs, SomaEasing, Misc, GameId};
 }
 

@@ -17,6 +17,7 @@ struct OhplS2HostOps
 {
 	const void *(*intern_empty)();
 	void (*register_step)(void *, unsigned);
+	const struct OhplSeHosts *(*entity_hosts)();
 	void (*sset_reset)(void *);
 	void (*sset_assign)(void *, void *);
 	void (*sset_add)(void *, const void *);
@@ -33,7 +34,7 @@ struct OhplS2HostOps
 	void (*game_id)(OhplGs6Sink8, void *);
 };
 
-enum { kOhplS2StepLux, kOhplS2StepGlobalEngine, kOhplS2StepClasses };
+enum { kOhplS2StepLux, kOhplS2StepGlobalEngine, kOhplS2StepClasses, kOhplS2StepGame };
 enum { kOhplS2MiscUnderwaterGet, kOhplS2MiscUnderwaterSet, kOhplS2MiscUnderwaterInc, kOhplS2MiscUnderwaterDec, kOhplS2MiscUnderwaterUsers, kOhplS2MiscExecPrint, kOhplS2MiscLog };
 enum { kOhplS2ListErrors, kOhplS2ListWarnings, kOhplS2ListRemaps };
 

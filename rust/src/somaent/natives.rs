@@ -4,6 +4,7 @@ use super::ent_core::Core;
 use super::interact;
 use super::interaction::{self, TYPE_PLAYER, entities};
 use super::methods;
+use super::world;
 use crate::somascript::s2_as::{Engine, Frame, Soma};
 use crate::string::{
     float_to_string, int_to_string, matches_wildcard, to_bool, token_to_float, token_to_int,
@@ -12,7 +13,7 @@ use crate::types::Color;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
-const ENTITY_TYPES: [&str; 6] = [
+pub(super) const ENTITY_TYPES: [&str; 6] = [
     "iLuxEntity",
     "cLuxProp",
     "cLuxArea",
@@ -128,7 +129,7 @@ fn register_vars(s: &Soma, t: &str) {
     });
 }
 
-fn mesh_owner(mesh: *mut c_void) -> Option<*mut c_void> {
+pub(super) fn mesh_owner(mesh: *mut c_void) -> Option<*mut c_void> {
     let mut owner = None;
     for_matching(b"*", |ent| {
         if owner.is_none() && unsafe { (host().mesh)(ent) } == mesh {
@@ -267,7 +268,7 @@ pub(super) fn register_entity(e: Engine, t: &str) {
     });
 }
 
-fn has_type(e: Engine, t: &str) -> bool {
+pub(super) fn has_type(e: Engine, t: &str) -> bool {
     cfg!(test) || e.type_by_name(t.as_bytes()).is_some()
 }
 
@@ -429,24 +430,29 @@ fn register_prop_only(s: &Soma) {
     );
 }
 
-#[allow(clippy::missing_safety_doc)]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_register_props(
-    engine: *mut c_void,
-    core_offset: usize,
+#[repr(C)]
+pub struct Hosts {
     host: *const Host,
-    method_host: *const methods::MethodHost,
-) {
-    CORE_OFFSET.store(core_offset, Ordering::Relaxed);
-    HOST.store(host.cast_mut(), Ordering::Relaxed);
-    methods::set_host(method_host);
+    methods: *const methods::MethodHost,
+    world: *const world::WorldHost,
+    core_offset: usize,
+    extra_offset: usize,
+}
+
+pub(crate) unsafe fn register_natives(engine: *mut c_void, hosts: &Hosts) {
+    CORE_OFFSET.store(hosts.core_offset, Ordering::Relaxed);
+    HOST.store(hosts.host.cast_mut(), Ordering::Relaxed);
+    methods::set_host(hosts.methods);
+    world::set_host(hosts.world, hosts.extra_offset);
     ENGINE.store(engine, Ordering::Relaxed);
-    unsafe { ((*host).set_hooks)(actions::collide_from_contact, &interaction::HOOKS) };
+    unsafe { ((*hosts.host).set_hooks)(actions::collide_from_contact, &interaction::HOOKS) };
     let e = Engine(engine);
+    world::register_mesh(e);
     for t in ENTITY_TYPES.into_iter().filter(|t| has_type(e, t)) {
         methods::register(e, t);
     }
     register_props(e);
+    world::register(e);
 }
 
 #[cfg(test)]

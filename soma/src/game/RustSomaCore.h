@@ -401,10 +401,33 @@ struct OhplSeMethodHost
 	void (*bone_add)(void *, void *);
 };
 
+struct OhplSeWorldHost
+{
+	void *(*vertex_buffer)(void *);
+	void (*buffer_bounds)(void *, cVector3f *, cVector3f *);
+	void (*anim_relative_time)(void *, int, float);
+	void *(*body_extra)(void *, int);
+	void (*custom_material)(void *, OhplSeText, OhplSeText);
+	void (*set_static_physics)(void *, bool);
+	void (*disable_collision_outside)(void *, bool);
+	void (*set_collide_character)(size_t, bool);
+	bool (*collides_character)(size_t);
+	void (*module_call)(void *, OhplSeText, const OhplSeArg *, size_t);
+	int (*joint_type)(void *);
+};
+
+struct OhplSeHosts
+{
+	const OhplSeHost *host;
+	const OhplSeMethodHost *methods;
+	const OhplSeWorldHost *world;
+	size_t core_offset;
+	size_t extra_offset;
+};
+
 extern "C"
 {
 	void ohpl_se_update_move(OhplSeCore *, void *ent, const OhplSeHost *, float dt);
-	void ohpl_se_register_props(void *engine, size_t core_offset, const OhplSeHost *, const OhplSeMethodHost *);
 	void *ohpl_se_attach_entity(void *ent);
 	void ohpl_se_animation_event(void *ent, void *mesh, int type, OhplSeText value, OhplSeText socket);
 	bool ohpl_se_socket_matrix(void *ent, OhplSeText name, cMatrixf *out);

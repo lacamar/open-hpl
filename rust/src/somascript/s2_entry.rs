@@ -10,11 +10,22 @@ use std::ffi::{CStr, c_char, c_int, c_void};
 pub(crate) const STEP_LUX: u32 = 0;
 pub(crate) const STEP_GLOBAL_ENGINE: u32 = 1;
 pub(crate) const STEP_CLASSES: u32 = 2;
+pub(crate) const STEP_GAME: u32 = 3;
 
 fn step(e: Engine, n: u32) {
     if let Some(h) = s2_host::ops() {
         // SAFETY: the host registers on the engine it is handed.
         unsafe { (h.register_step)(e.0, n) };
+    }
+}
+
+fn register_entities(e: Engine) {
+    if let Some(h) = s2_host::ops() {
+        unsafe {
+            if let Some(hosts) = (h.entity_hosts)().as_ref() {
+                crate::somaent::natives::register_natives(e.0, hosts);
+            }
+        }
     }
 }
 
@@ -32,6 +43,8 @@ pub unsafe extern "C" fn ohpl_s2_register_natives(engine: *mut c_void) {
     step(e, STEP_GLOBAL_ENGINE);
     s2_globals::register_after_engine(e);
     step(e, STEP_CLASSES);
+    register_entities(e);
+    step(e, STEP_GAME);
     s1_gen::register(e);
 }
 

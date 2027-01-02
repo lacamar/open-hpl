@@ -23,8 +23,8 @@ const CLASS_NAME: usize = 1;
 const INTERACT_CALLBACK: usize = 6;
 const CONNECTION_CALLBACK: usize = 9;
 
-const TYPE_AREA: i32 = 1;
-const TYPE_LIQUID_AREA: i32 = 2;
+pub(super) const TYPE_AREA: i32 = 1;
+pub(super) const TYPE_LIQUID_AREA: i32 = 2;
 pub(super) const TYPE_PLAYER: i32 = 6;
 
 pub const SHAPE_COMPOUND: i32 = 1;
@@ -301,15 +301,22 @@ unsafe extern "C" fn register_bodies_hook(ents: *const P, n: usize) {
     ids().register_bodies(&bodies);
 }
 
+pub(super) fn object_id(obj: usize, ty: &[u8]) -> OhplS3Id {
+    ids().object_id(&mut HostIds, obj, ty)
+}
+
+pub(super) fn object_from_id(id: OhplS3Id, ty: &[u8]) -> usize {
+    ids().object_from_id(&mut HostIds, id, ty)
+}
+
 unsafe extern "C" fn object_id_hook(obj: usize, ty: Text, out: *mut OhplS3Id) {
     let ty = unsafe { crate::string_ffi::units(ty.p, ty.n) };
-    let id = ids().object_id(&mut HostIds, obj, ty);
-    unsafe { out.write(id) };
+    unsafe { out.write(object_id(obj, ty)) };
 }
 
 unsafe extern "C" fn object_from_id_hook(id: *const OhplS3Id, ty: Text) -> usize {
     let ty = unsafe { crate::string_ffi::units(ty.p, ty.n) };
-    ids().object_from_id(&mut HostIds, unsafe { *id }, ty)
+    object_from_id(unsafe { *id }, ty)
 }
 
 fn shape_info(shape: P) -> Shape {
@@ -322,11 +329,11 @@ fn body_shape(body: usize) -> P {
     unsafe { (host().body_shape)(body) }
 }
 
-struct Found {
-    ent: P,
-    body: usize,
-    dist: f32,
-    is_entity: bool,
+pub(super) struct Found {
+    pub(super) ent: P,
+    pub(super) body: usize,
+    pub(super) dist: f32,
+    pub(super) is_entity: bool,
 }
 
 unsafe extern "C" fn push_hit(user: P, dist: f32, body: usize, _: *const Vector3f) {
@@ -344,7 +351,7 @@ fn contains(body: usize, point: Vector3f) -> bool {
     local.x.abs() <= half.x && local.y.abs() <= half.y && local.z.abs() <= half.z
 }
 
-fn closest_entity(
+pub(super) fn closest_entity(
     map: usize,
     start: Vector3f,
     dir: Vector3f,
