@@ -1,5 +1,5 @@
 Name:           open-hpl
-Version:        1.4.84
+Version:        1.4.85
 Release:        1%{?dist}
 Summary:        Native aarch64 port of Frictional Games' HPL engine
 
@@ -151,6 +151,12 @@ cd amnesia/src
 %{_datadir}/icons/hicolor/128x128/apps/open-hpl-*.png
 
 %changelog
+* Sat Jan 02 2027 Lachlan Marie <lchlnm@pm.me> - 1.4.85-1
+- H2e: cConfigFile and cXmlDocumentTiny load/save ported to Rust
+- ConfigFile.cpp deleted
+- cfg/parse/print_stream seams retired
+- dead xml_probe removed, cfg probe repaired and golden re-recorded. ohpl_xml_doc_error_info stays (Ru
+
 * Sat Jan 02 2027 Lachlan Marie <lchlnm@pm.me> - 1.4.84-1
 - EN2-b2: check message scope, drop nav_ffi module comment
 
