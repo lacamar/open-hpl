@@ -365,6 +365,8 @@ int iLuxEnemy::A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo)
 		cColor color(f[7], f[8], f[9], f[10]);
 		switch(apIo->i[0])
 		{
+		case kOhplAeDraw_LastKnown:
+		case kOhplAeDraw_SightRange:
 		case kOhplAeDraw_Sphere:	pGfx->DrawSphere(cVector3f(f[0], f[1], f[2]), f[6], color); break;
 		case kOhplAeDraw_Line:		pGfx->DrawLine(cVector3f(f[0], f[1], f[2]), cVector3f(f[3], f[4], f[5]), color); break;
 		case kOhplAeDraw_Body:		pEnemy->mpCharBody->GetCurrentBody()->RenderDebugGeometry(pGfx, color); break;

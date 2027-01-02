@@ -25,7 +25,8 @@ unsafe fn vec3(p: *const f32) -> Vector3f {
 }
 
 macro_rules! entry {
-    ($(fn $n:ident($b:ident, $h:ident $(, $a:ident : $t:ty)*) $(-> $r:ty)? $body:block)*) => {$(
+    ($($(#[$m:meta])* fn $n:ident($b:ident, $h:ident $(, $a:ident : $t:ty)*) $(-> $r:ty)? $body:block)*) => {$(
+        $(#[$m])*
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn $n($b: *mut Base, $h: *const Table $(, $a: $t)*) $(-> $r)? {
             // SAFETY: caller contract.
@@ -36,9 +37,13 @@ macro_rules! entry {
 }
 
 entry! {
+    #[cfg(test)]
     fn ohpl_a4_on_update(b, h, dt: f32) { e::on_update(b, &h, dt) }
+    #[cfg(test)]
     fn ohpl_a4_give_damage(b, h, amount: f32, strength: i32) { e::give_damage(b, &h, amount, strength) }
+    #[cfg(test)]
     fn ohpl_a4_alert_of_player_presence(b, h) { e::alert_of_player_presence(b, &h) }
+    #[cfg(test)]
     fn ohpl_a4_show_player_position(b, h) { e::show_player_position(b, &h) }
     fn ohpl_a4_play_anim(b, h, n: *const c_char, looped: bool, fade: f32, speed_dep: bool, speed_mul: f32, sync: bool, override_move: bool, use_move: bool) -> bool {
         e::play_anim(b, &h, name(n), looped, fade, speed_dep, speed_mul, sync, override_move, use_move)
@@ -82,6 +87,7 @@ entry! {
     fn ohpl_a4_outside_start_radius(b, h) -> bool { e::outside_start_radius(b, &h) }
 }
 
+#[cfg(test)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_a4_change_state(b: *mut Base, state: i32) {
     // SAFETY: caller contract.

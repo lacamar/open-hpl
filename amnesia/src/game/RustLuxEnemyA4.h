@@ -174,6 +174,8 @@ enum OhplAeDraw : int32_t
 	kOhplAeDraw_Line,
 	kOhplAeDraw_Body,
 	kOhplAeDraw_Shape,
+	kOhplAeDraw_LastKnown,
+	kOhplAeDraw_SightRange,
 };
 
 struct OhplAeGame
@@ -199,6 +201,8 @@ enum OhplAeLife : uint32_t
 	kOhplAeLife_InFovAtFeet, kOhplAeLife_VisibleAtFeet, kOhplAeLife_ClosestFood, kOhplAeLife_DamageShapeMatrix,
 	kOhplAeLife_End, kOhplAeLife_InstanceVars, kOhplAeLife_ChangePose, kOhplAeLife_TeslaOption, kOhplAeLife_ForceSighting,
 	kOhplAeLife_InRangeOfFood, kOhplAeLife_DisableTriggers, kOhplAeLife_RenderSolid, kOhplAeLife_CreateSave,
+	kOhplAeLife_Update, kOhplAeLife_GiveDamage, kOhplAeLife_ShowPlayerPosition, kOhplAeLife_AlertOfPlayerPresence,
+	kOhplAeLife_ChangeState, kOhplAeLife_SendMessage,
 };
 
 struct OhplAeSave
@@ -256,11 +260,6 @@ template<class T> struct OhplA4Holder
 
 extern "C" {
 uint64_t ohpl_ae_life(OhplA4Base *b, const OhplA4Host *a4, uint32_t op, const OhplA4Io *io);
-void ohpl_a4_on_update(OhplA4Base *b, const OhplA4Host *h, float dt);
-void ohpl_a4_give_damage(OhplA4Base *b, const OhplA4Host *h, float amount, int32_t strength);
-void ohpl_a4_alert_of_player_presence(OhplA4Base *b, const OhplA4Host *h);
-void ohpl_a4_show_player_position(OhplA4Base *b, const OhplA4Host *h);
-void ohpl_a4_change_state(OhplA4Base *b, int32_t state);
 bool ohpl_a4_play_anim(OhplA4Base *b, const OhplA4Host *h, const char *name, bool loop, float fade, bool dependsOnSpeed, float speedMul, bool sync, bool overideMove, bool useMoveWhenOver);
 bool ohpl_a4_play_anim_impl(OhplA4Base *b, const OhplA4Host *h, const char *name, bool loop, float fade, bool dependsOnSpeed, float speedMul, bool sync, bool useMoveWhenOver);
 void ohpl_a4_fade_out_current_anim(OhplA4Base *b, const OhplA4Host *h, float fade);

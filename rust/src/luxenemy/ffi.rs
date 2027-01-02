@@ -38,25 +38,6 @@ unsafe fn v3p(p: *const f32) -> Vector3f {
     unsafe { v_of([*p, *p.add(1), *p.add(2)]) }
 }
 
-/// # Safety
-/// `c` and `h` are live; `v` is three floats.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_send_message(
-    c: *const Ctx,
-    h: *const Table,
-    ty: i32,
-    time: f32,
-    local: bool,
-    v: *const f32,
-    f: f32,
-    i: i32,
-) {
-    env!(e, c, h);
-    // SAFETY: caller contract.
-    let v = unsafe { v3p(v) };
-    e.send(ty, time, local, v, f, i);
-}
-
 #[allow(clippy::missing_safety_doc)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_ga3_mover_speed_mul(c: *const Ctx, h: *const Table) -> f32 {

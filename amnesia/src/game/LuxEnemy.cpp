@@ -382,8 +382,7 @@ void iLuxEnemy::OnMapEnter()
 
 void iLuxEnemy::OnUpdate(float afTimeStep)
 {
-	OhplA4Host h = A4Host();
-	ohpl_a4_on_update(&mA4,&h,afTimeStep);
+	Life(kOhplAeLife_Update, {{}, {}, {afTimeStep}});
 	A4bDump();
 }
 
@@ -391,127 +390,41 @@ void iLuxEnemy::OnUpdate(float afTimeStep)
 
 void iLuxEnemy::OnRenderSolid(cRendererCallbackFunctions* apFunctions)
 {
-	//return;
-	iPhysicsWorld *pPhysicsWorld = GetMap()->GetPhysicsWorld();
-
-	//pPhysicsWorld->RenderShapeDebugGeometry(mpCharBody->GetCurrentShape(), mpCharBody->GetMoveMatrix(), apFunctions->GetLowLevelGfx(),cColor(1,1));
-
-	OhplA4Host host = A4Host();
 	mpNavDraw = apFunctions;
-	cVector3f vBodyPos = mpCharBody->GetPosition();
-	ohpl_a4b_nav_render(mNav, &host, &vBodyPos.x);
-
-	apFunctions->GetLowLevelGfx()->DrawSphere(mvLastKnownPlayerPos, 0.3f, cColor(1,0,0));
-
-
-	////////////////////////////////////////
-	// See max range
-	cLuxPlayer *pPlayer = gpBase->mpPlayer;
-
-	// Set up variables
-	iCharacterBody *pPlayerBody = gpBase->mpPlayer->GetCharacterBody();
-	float fDist = cMath::Vector3Dist(pPlayerBody->GetPosition(), mpCharBody->GetPosition());
-
-	// Check if crouching
-	bool bCrouching = false;
-	if(pPlayer->GetCurrentMoveState() == eLuxMoveState_Normal)
-	{
-		cLuxMoveStateRs *pNormalMove = pPlayer->GetCurrentMoveStateData();
-		if(pNormalMove->IsCrouching())
-		{
-			bCrouching = true;
-		}
-	}
-
-	// Edit Range
-	float fMaxRange = mfSightRange;
-
-	if(pPlayer->GetHelperLightLevel()->GetNormalLightLevel() < mfPlayerInDarknessLightLevel && pPlayer->GetAvgSpeed() < 0.05f)
-		fMaxRange = mfDarknessSightRange;
-
-	if(bCrouching)
-		fMaxRange = fMaxRange * mfCrouchVisibleRangeMul;
-
-	apFunctions->GetLowLevelGfx()->DrawSphere(mpCharBody->GetPosition(), fMaxRange, cColor(0,1,1));
-
 	Life(kOhplAeLife_RenderSolid);
-}
-
-//-----------------------------------------------------------------------
-
-bool iLuxEnemy::CanInteract(iPhysicsBody *apBody)
-{
-	return false;
-}
-
-bool iLuxEnemy::OnInteract(iPhysicsBody *apBody, const cVector3f &avPos)
-{
-	return false;
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::OnConnectionStateChange(iLuxEntity *apEntity, int alState)
-{
-
-}
-
-//-----------------------------------------------------------------------
-
-eLuxFocusCrosshair iLuxEnemy::GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos)
-{
-	return eLuxFocusCrosshair_LastEnum;
-}
-
-//-----------------------------------------------------------------------
-
-iEntity3D* iLuxEnemy::GetAttachEntity()
-{
-	return mpMeshEntity;
 }
 
 //-----------------------------------------------------------------------
 
 void iLuxEnemy::GiveDamage(float afAmount, int alStrength)
 {
-	OhplA4Host h = A4Host();
-	ohpl_a4_give_damage(&mA4,&h,afAmount,alStrength);
+	Life(kOhplAeLife_GiveDamage, {{}, {alStrength}, {afAmount}});
 }
 
 //-----------------------------------------------------------------------
 
 void iLuxEnemy::ShowPlayerPosition()
 {
-	OhplA4Host h = A4Host();
-	ohpl_a4_show_player_position(&mA4,&h);
+	Life(kOhplAeLife_ShowPlayerPosition);
 }
 
 void iLuxEnemy::AlertOfPlayerPresence()
 {
-	OhplA4Host h = A4Host();
-	ohpl_a4_alert_of_player_presence(&mA4,&h);
+	Life(kOhplAeLife_AlertOfPlayerPresence);
 }
 
 //-----------------------------------------------------------------------
 
 void iLuxEnemy::ChangeState(eLuxEnemyState aState)
 {
-	ohpl_a4_change_state(&mA4,(int)aState);
+	Life(kOhplAeLife_ChangeState, {{}, {aState}});
 }
 
 //-----------------------------------------------------------------------
 
 void iLuxEnemy::SendMessage(eLuxEnemyMessage aType, float afTime, bool abLocalScope, const cVector3f& avX,float afX, int alX)
 {
-	OhplA4Host host = A4Host();
-	ohpl_ga3_send_message(&mGa3Ctx, &host, aType, afTime, abLocalScope, &avX.x, afX, alX);
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::PlayScriptedAnimation(const tString &asName, bool abLoop)
-{
-	PlayAnim(asName, abLoop, 0.5f);
+	Life(kOhplAeLife_SendMessage, {{}, {aType, abLocalScope, alX}, {afTime, avX.x, avX.y, avX.z, afX}});
 }
 
 //-----------------------------------------------------------------------

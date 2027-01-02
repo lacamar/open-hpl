@@ -381,14 +381,14 @@ public:
 
 	void OnRenderSolid(cRendererCallbackFunctions* apFunctions);
 
-	bool CanInteract(iPhysicsBody *apBody);
-	bool OnInteract(iPhysicsBody *apBody, const cVector3f &avPos);
+	bool CanInteract(iPhysicsBody *apBody){ return false; }
+	bool OnInteract(iPhysicsBody *apBody, const cVector3f &avPos){ return false; }
 	
-	void OnConnectionStateChange(iLuxEntity *apEntity, int alState);
+	void OnConnectionStateChange(iLuxEntity *apEntity, int alState){}
 
-	eLuxFocusCrosshair GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos);
+	eLuxFocusCrosshair GetFocusCrosshair(iPhysicsBody *apBody, const cVector3f &avPos){ return eLuxFocusCrosshair_LastEnum; }
 
-	iEntity3D* GetAttachEntity();
+	iEntity3D* GetAttachEntity(){ return mpMeshEntity; }
 
 	//////////////////////
 	//Actions
@@ -409,7 +409,7 @@ public:
 	void A4bDump();
 	static int A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo);
 
-	void PlayScriptedAnimation(const tString &asName, bool abLoop);
+	void PlayScriptedAnimation(const tString &asName, bool abLoop){ PlayAnim(asName, abLoop, 0.5f); }
 	void PlayAnim(	const tString &asName, bool abLoop, float afFadeTime, 
 					bool abDependsOnSpeed=false, float afSpeedMul=1.0f,
 					bool abSyncWithPrevFrame=false,

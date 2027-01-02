@@ -13,7 +13,7 @@ use super::nav::OP_DRAW;
 use super::waterlurker::{self, WlHandler};
 use super::{nav, pathfinder, save, tesla, water};
 use crate::engine_api::{body::Body, char::Char};
-use crate::math::{Matrixf, v3};
+use crate::math::{Matrixf, Vector3f, v3};
 use crate::resources::vars::Vars;
 use crate::system::serialize::lookup;
 use std::ffi::c_void;
@@ -47,10 +47,19 @@ pub const LIFE_IN_RANGE_OF_FOOD: u32 = 25;
 pub const LIFE_DISABLE_TRIGGERS: u32 = 26;
 pub const LIFE_RENDER_SOLID: u32 = 27;
 pub const LIFE_CREATE_SAVE: u32 = 28;
+pub const LIFE_UPDATE: u32 = 29;
+pub const LIFE_GIVE_DAMAGE: u32 = 30;
+pub const LIFE_SHOW_PLAYER_POSITION: u32 = 31;
+pub const LIFE_ALERT_OF_PLAYER_PRESENCE: u32 = 32;
+pub const LIFE_CHANGE_STATE: u32 = 33;
+pub const LIFE_SEND_MESSAGE: u32 = 34;
 
 const POSE_CHANGE_DELAY: f32 = 0.5;
 const DRAW_BODY: i32 = 2;
 const DRAW_SHAPE: i32 = 3;
+const DRAW_LAST_KNOWN: i32 = 4;
+const DRAW_SIGHT_RANGE: i32 = 5;
+const DARKNESS_MAX_PLAYER_SPEED: f32 = 0.05;
 
 pub const OP_NODE_CONTAINER: u32 = 130;
 pub const OP_NO_NODE_CONTAINER: u32 = 131;
@@ -245,24 +254,65 @@ fn disable_triggers(b: &Base) {
     }
 }
 
-fn render_solid(b: &Base, h: &H) {
+fn sight_range(c: &Ctx, ga3: &mut dyn Host) -> f32 {
+    let crouching = ga3.player_crouch();
+    let in_dark = ga3.player_light_level() < g(c.in_darkness_light_level)
+        && ga3.player_avg_speed() < DARKNESS_MAX_PLAYER_SPEED;
+    let range = g(if in_dark {
+        c.darkness_sight_range
+    } else {
+        c.sight_range
+    });
+    if crouching {
+        range * g(c.crouch_visible_range_mul)
+    } else {
+        range
+    }
+}
+
+fn render_solid(b: &Base, h: &H, ga3: &mut dyn Host) {
     let Some(c) = (unsafe { b.c.as_ref() }) else {
         return;
     };
     let lurker = b.kind == KIND_LURKER;
-    let draw = |kind: i32, matrix: *mut Matrixf, rgba: [f32; 4]| {
+    let body = ga3.body_pos();
+    if let Some(n) = unsafe { nav::ptr(h.0.nav).as_ref() } {
+        unsafe { nav::render_debug(n, h, body) };
+    }
+    let draw = |kind: i32, matrix: *mut Matrixf, pos: Vector3f, radius: f32, rgba: [f32; 4]| {
         let mut io = Io::new();
         (io.i[0], io.p[0]) = (kind, matrix.cast());
+        io.f[..3].copy_from_slice(&[pos.x, pos.y, pos.z]);
+        io.f[6] = radius;
         io.f[7..11].copy_from_slice(&rgba);
         h.call(OP_DRAW, &mut io);
     };
+    let (none, origin) = (std::ptr::null_mut(), v3(0.0, 0.0, 0.0));
+    let last_known = gv(c.last_known);
+    draw(DRAW_LAST_KNOWN, none, last_known, 0.3, [1.0, 0.0, 0.0, 1.0]);
+    let range = sight_range(c, ga3);
+    draw(DRAW_SIGHT_RANGE, none, body, range, [0.0, 1.0, 1.0, 1.0]);
     if lurker {
-        draw(DRAW_BODY, std::ptr::null_mut(), [1.0; 4]);
+        draw(DRAW_BODY, none, origin, 0.0, [1.0; 4]);
     }
     let state = g(c.cur);
     if state == S_ATTACK_SHORT || (lurker && state == S_BREAK_DOOR) {
         let mut matrix = e::damage_shape_matrix(h, v3(0.0, 0.0, 1.0));
-        draw(DRAW_SHAPE, &raw mut matrix, [1.0, 0.0, 0.0, 1.0]);
+        draw(
+            DRAW_SHAPE,
+            &raw mut matrix,
+            origin,
+            0.0,
+            [1.0, 0.0, 0.0, 1.0],
+        );
+    }
+}
+
+fn send_message(b: &Base, ga3: &mut dyn Host, io: &Io) {
+    if let Some(c) = unsafe { b.c.as_ref() } {
+        let [ty, local, int, _] = io.i;
+        let [time, x, y, z, float, ..] = io.f;
+        Env::new(c, ga3).send(ty, time, local != 0, v3(x, y, z), float, int);
     }
 }
 
@@ -355,7 +405,13 @@ pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, op: u32, io: &Io) -> u64 {
         LIFE_FORCE_SIGHTING => force_tesla_sighting(a4),
         LIFE_IN_RANGE_OF_FOOD => return in_range_of_food(a4, io.p[0] as usize).into(),
         LIFE_DISABLE_TRIGGERS => disable_triggers(b),
-        LIFE_RENDER_SOLID => render_solid(b, a4),
+        LIFE_RENDER_SOLID => render_solid(b, a4, ga3),
+        LIFE_UPDATE => e::on_update(b, a4, io.f[0]),
+        LIFE_GIVE_DAMAGE => e::give_damage(b, a4, io.f[0], io.i[0]),
+        LIFE_SHOW_PLAYER_POSITION => e::show_player_position(b, a4),
+        LIFE_ALERT_OF_PLAYER_PRESENCE => e::alert_of_player_presence(b, a4),
+        LIFE_CHANGE_STATE => e::change_state(b, io.i[0]),
+        LIFE_SEND_MESSAGE => send_message(b, ga3, io),
         LIFE_CREATE_SAVE => return create_save(b.kind),
         LIFE_SEEN_BY_PLAYER => return e::is_seen_by_player(b, a4).into(),
         LIFE_IN_FOV_AT_FEET => return e::in_player_fov_at_feet(a4, gv(io.p[0].cast())).into(),

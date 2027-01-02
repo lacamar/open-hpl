@@ -116,7 +116,12 @@ unsafe extern "C" fn host(ctx: *mut c_void, op: u32, io: *mut A4Io) -> i32 {
         OP_GUI_VALID => return (w.sound_exists && i == SOUND_ID).into(),
         OP_LIGHT_COLOR => io.f[..4].copy_from_slice(&[0.5, 0.25, i as f32, 1.0]),
         OP_SET_LIGHT_COLOR => w.log.push(format!("light {i} {:?}", &io.f[..4])),
-        nav::OP_DRAW => w.log.push(format!("draw {i} {:?}", &io.f[7..11])),
+        nav::OP_DRAW => w.log.push(format!(
+            "draw {i} {:?} {} {:?}",
+            &io.f[7..11],
+            io.f[6],
+            &io.f[..3]
+        )),
         OP_BODY_BV => io.p[1] = (&raw mut *w.bounds).cast(),
         OP_PART_COUNT => {
             assert_eq!(i, PART_PATROL);
@@ -204,13 +209,24 @@ impl World {
         super::super::engine::call(&H(&table), op, io)
     }
 
-    fn life(&mut self, op: u32, i: [i32; 2], p: usize) -> u64 {
+    fn life_io(&mut self, op: u32, io: &A4Io) -> u64 {
         let mut table = Table::to_host(std::ptr::from_mut(self).cast(), host);
         (table.base, table.en, table.nav) = (&raw mut *self.base, self.en, self.nav);
         let h = H(&table);
+        life(&mut self.base, &h, &mut Ga3Via(&h), op, io)
+    }
+
+    fn life_args(&mut self, op: u32, i: [i32; 3], f: [f32; 5]) {
+        let mut io = A4Io::new();
+        io.i[..3].copy_from_slice(&i);
+        io.f[..5].copy_from_slice(&f);
+        self.life_io(op, &io);
+    }
+
+    fn life(&mut self, op: u32, i: [i32; 2], p: usize) -> u64 {
         let mut io = A4Io::new();
         (io.i[0], io.i[1], io.p[0]) = (i[0], i[1], p as *mut c_void);
-        life(&mut self.base, &h, &mut Ga3Via(&h), op, &io)
+        self.life_io(op, &io)
     }
 
     fn run(&mut self, op: u32, i: i32, f: f32) -> (i32, Io) {
@@ -633,10 +649,10 @@ fn food_is_in_range_within_the_detection_height_of_the_feet() {
 #[test]
 fn render_solid_draws_the_lurker_body_and_the_attack_shape() {
     for (kind, state, shapes) in [
-        (KIND_PIG, 3, vec![]),
-        (KIND_PIG, 12, vec![3]),
-        (KIND_PIG, 15, vec![]),
-        (KIND_LURKER, 15, vec![2, 3]),
+        (KIND_PIG, 3, vec![4, 5]),
+        (KIND_PIG, 12, vec![4, 5, 3]),
+        (KIND_PIG, 15, vec![4, 5]),
+        (KIND_LURKER, 15, vec![4, 5, 2, 3]),
     ] {
         let mut w = World::new(kind);
         w.fix.cur = state;
@@ -647,6 +663,85 @@ fn render_solid_draws_the_lurker_body_and_the_attack_shape() {
             .filter_map(|l| l.strip_prefix("draw ")?.split(' ').next()?.parse().ok())
             .collect();
         assert_eq!(drawn, shapes);
+    }
+}
+
+#[test]
+fn render_solid_marks_the_last_known_position_and_the_current_sight_range() {
+    for (light, speed, crouching, range) in [
+        (1.0, 0.0, false, 20),
+        (0.1, 0.0, false, 8),
+        (0.1, 1.0, false, 20),
+        (1.0, 0.0, true, 10),
+        (0.1, 0.0, true, 4),
+    ] {
+        let mut w = World::new(KIND_PIG);
+        w.fix.sight_range = 20.0;
+        w.fix.darkness_sight_range = 8.0;
+        w.fix.in_darkness_light_level = 0.5;
+        w.fix.crouch_visible_range_mul = 0.5;
+        w.fix.last_known = [4.0, 5.0, 6.0];
+        (w.game.light_level, w.game.avg_speed, w.game.crouching) = (light, speed, crouching);
+        w.life(LIFE_RENDER_SOLID, [0, 0], 0);
+        assert_eq!(
+            w.log,
+            [
+                "draw 4 [1.0, 0.0, 0.0, 1.0] 0.3 [4.0, 5.0, 6.0]".to_owned(),
+                format!("draw 5 [0.0, 1.0, 1.0, 1.0] {range} [1.0, 2.0, 3.0]"),
+            ]
+        );
+    }
+}
+
+#[test]
+fn state_and_position_ops_change_the_enemy_words() {
+    let mut w = World::new(KIND_PIG);
+    w.life_args(LIFE_SHOW_PLAYER_POSITION, [0; 3], [0.0; 5]);
+    assert_eq!(w.fix.last_known, [10.0, 1.1, 3.0]);
+
+    w.life_args(LIFE_CHANGE_STATE, [S_BREAK_DOOR, 0, 0], [0.0; 5]);
+    assert_eq!(w.fix.next, S_BREAK_DOOR);
+
+    (w.fix.cur, w.fix.next) = (S_IDLE, S_IDLE);
+    w.fix.last_known = [0.0; 3];
+    w.life_args(LIFE_ALERT_OF_PLAYER_PRESENCE, [0; 3], [0.0; 5]);
+    assert_eq!(w.fix.next, S_SEARCH);
+    assert_eq!(w.fix.last_known, [10.0, 1.1, 3.0]);
+}
+
+#[test]
+fn send_message_queues_every_argument() {
+    let mut w = World::new(KIND_PIG);
+    w.life_args(LIFE_SEND_MESSAGE, [4, 1, 9], [2.0, 1.0, 2.0, 3.0, 5.0]);
+    let queue = unsafe { &*w._ctx.queue };
+    let m = &queue.msgs[0];
+    assert_eq!((m.ty, m.time, m.custom_v), (4, 2.0, [1.0, 2.0, 3.0]));
+    assert_eq!((m.custom_f, m.custom_i), (5.0, 9));
+}
+
+#[test]
+fn give_damage_takes_health_by_strength() {
+    for (strength, health) in [(2, 90.0), (1, 95.0), (0, 100.0)] {
+        let mut w = World::new(KIND_PIG);
+        (w.base.toughness, w.fix.cur) = (2, S_IDLE);
+        w.fix.health = 100.0;
+        w.life_args(
+            LIFE_GIVE_DAMAGE,
+            [strength, 0, 0],
+            [10.0, 0.0, 0.0, 0.0, 0.0],
+        );
+        assert_eq!(w.fix.health, health);
+    }
+}
+
+#[test]
+fn update_runs_the_steps_unless_the_enemy_is_disabled() {
+    for (disabled, steps) in [(true, 0), (false, 1)] {
+        let mut w = World::new(KIND_PIG);
+        w.fix.disabled = disabled;
+        w.life_args(LIFE_UPDATE, [0; 3], [0.25, 0.0, 0.0, 0.0, 0.0]);
+        let first = format!("op {} 0 0.25", a4::OP_UPDATE_STEP);
+        assert_eq!(w.log.iter().filter(|l| **l == first).count(), steps);
     }
 }
 

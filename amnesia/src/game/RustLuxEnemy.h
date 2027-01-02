@@ -101,7 +101,6 @@ enum
 };
 
 extern "C" {
-void ohpl_ga3_send_message(const OhplGa3Ctx *c, const OhplA4Host *h, int ty, float time, bool local, const float *v, float f, int i);
 
 float ohpl_ga3_mover_speed_mul(const OhplGa3Ctx *c, const OhplA4Host *h);
 float ohpl_ga3_mover_move_speed(const OhplA4Host *h);
@@ -120,7 +119,6 @@ uintptr_t ohpl_a4b_nav_path_front(uint64_t nav);
 void ohpl_a4b_nav_stop(uint64_t nav);
 int ohpl_a4b_nav_win_len(uint64_t nav);
 float ohpl_a4b_mover_stuck(uint64_t nav);
-void ohpl_a4b_nav_render(uint64_t nav, const OhplA4Host *h, const float *bodyPos);
 }
 
 struct OhplAeAttack
