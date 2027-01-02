@@ -1157,15 +1157,6 @@ static void *CastEntity3D(iEntity3D *e, const tString &asType)
 	return NULL;
 }
 
-typedef OhplGs1Obb cSomaOBB;
-
-static void PushBox(void *apOut, const cSomaOBB *apBox) { ((std::vector<cSomaOBB> *)apOut)->push_back(*apBox); }
-
-static void EntityBoxes(cSomaLuxEntity *apEnt, std::vector<cSomaOBB> &avOut, bool abShapes = true)
-{
-	gSomaSeHooks.entity_boxes(apEnt, abShapes, PushBox, &avOut);
-}
-
 static std::string_view View(OhplSeText t) { return std::string_view((const char *)t.p, t.n); }
 static OhplSeText Text(const tString &s) { return {(const unsigned char *)s.data(), s.size()}; }
 static cSomaLuxEntity *Ent(void *c) { return (cSomaLuxEntity *)c; }
