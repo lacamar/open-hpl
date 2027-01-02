@@ -1,6 +1,6 @@
 use super::*;
 use crate::math::{IDENTITY, v3};
-use crate::somaent::attach::ohpl_se_attachment_get;
+use crate::somaent::attach::{AttachState, ohpl_se_attachment_get, ohpl_se_attachment_set};
 use crate::somaent::driver::tests::{MESH, log, take};
 use crate::somaent::fake::FakeEnt;
 use crate::somaent::fake::PHYSICS;
@@ -909,9 +909,12 @@ fn attaching_to_nothing_or_itself_drops_the_old_attachment() {
 #[test]
 fn missing_socket_warns_and_follows_the_parent_entity() {
     with_parent(|child, parent| {
+        world(|w| w.parts.camera = 0x60);
         attach(child, parent, 0, b"hook", false, false);
         assert_eq!(take(), ["SOMA: socket 'hook' not found on 'cart'\n"]);
+        unsafe { ohpl_se_update_attachment(child) };
         assert!(attached(child));
+        assert_eq!(WORLD.with_borrow(|w| w.set[0].0), 0x60);
     });
 }
 
@@ -927,10 +930,39 @@ fn body_by_name_takes_the_suffix_match_and_ignores_an_empty_name() {
 }
 
 #[test]
-fn destroying_releases_the_cpp_members_before_the_boxes() {
+fn destroying_releases_the_cpp_members() {
     let mut e = entity();
     let core = Box::into_raw(Box::default());
     let names = Box::into_raw(Box::default());
     unsafe { ohpl_se_destroy(e.ptr(), core, names) };
     assert_eq!(take(), [format!("release {}", e.ptr() as usize)]);
+}
+
+#[test]
+fn saved_attachment_state_reads_back_field_for_field() {
+    let mut e = entity();
+    let state = AttachState {
+        parent: Text::new(b"cart"),
+        socket: Text::new(b"hook"),
+        body: 0x20 as P,
+        parent_prev: moved(1.0, 0.0, 0.0),
+        offset: moved(2.0, 0.0, 0.0),
+        use_rotation: true,
+        locked: false,
+    };
+    let mut read = std::mem::MaybeUninit::uninit();
+    let read = unsafe {
+        ohpl_se_attachment_set(e.ptr(), &state);
+        assert!(ohpl_se_attachment_get(e.ptr(), read.as_mut_ptr()));
+        read.assume_init()
+    };
+    assert_eq!(
+        (shown(read.parent), shown(read.socket)),
+        ("cart".into(), "hook".into())
+    );
+    assert_eq!(read.body as usize, 0x20);
+    assert_eq!((read.parent_prev.m[0][3], read.offset.m[0][3]), (1.0, 2.0));
+    assert_eq!((read.use_rotation, read.locked), (true, false));
+    unsafe { ohpl_se_remove_attachment(e.ptr()) };
+    assert!(!attached(e.ptr()));
 }

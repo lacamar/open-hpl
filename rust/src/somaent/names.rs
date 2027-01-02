@@ -167,7 +167,6 @@ mod tests {
     fn set_get_round_trip() {
         let p = ohpl_se_names_new();
         let mut len = 0;
-        // SAFETY: p is live; buffers outlive the calls.
         unsafe {
             ohpl_se_names_set(p, 3, b"abc".as_ptr(), 3);
             let g = ohpl_se_names_get(p, 3, &mut len);

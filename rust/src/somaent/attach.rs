@@ -21,13 +21,13 @@ pub struct Attachment {
 
 #[repr(C)]
 pub struct AttachState {
-    parent: Text,
-    socket: Text,
-    body: P,
-    parent_prev: Matrixf,
-    offset: Matrixf,
-    use_rotation: bool,
-    locked: bool,
+    pub(super) parent: Text,
+    pub(super) socket: Text,
+    pub(super) body: P,
+    pub(super) parent_prev: Matrixf,
+    pub(super) offset: Matrixf,
+    pub(super) use_rotation: bool,
+    pub(super) locked: bool,
 }
 
 fn matrix_of(ent: P) -> Matrixf {

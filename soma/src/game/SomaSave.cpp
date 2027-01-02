@@ -425,7 +425,7 @@ public:
 		h.has_attach = ohpl_se_attachment_get(p, &a);
 		if (h.has_attach)
 		{
-			const iPhysicsBody *pBody = (const iPhysicsBody *)a.body;
+			iPhysicsBody *pBody = (iPhysicsBody *)a.body;
 			h.attach.parent = s.mPool.Add(a.parent.Str());
 			h.attach.body = s.mPool.Add(pBody ? pBody->GetName() : "");
 			h.attach.socket = s.mPool.Add(a.socket.Str());
