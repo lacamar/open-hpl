@@ -833,3 +833,135 @@ pub(super) fn register(e: Engine) {
     register_object_ids(e);
     register_typed(e);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::v3;
+    use crate::somaent::driver::tests::take;
+    use crate::somaent::fake::{FakeEnt, PHYSICS};
+    use crate::somascript::s2_as::testreg;
+
+    fn native(decl_start: &str, register: impl FnOnce(&Soma)) -> testreg::Entry {
+        register(&Soma(Engine(std::ptr::null_mut())));
+        let all = testreg::REG.with(|r| std::mem::take(&mut *r.borrow_mut()));
+        all.into_iter()
+            .find(|e| e.1.starts_with(decl_start.as_bytes()))
+            .unwrap()
+    }
+
+    fn call(entry: &testreg::Entry, this: P, args: &[*mut c_void]) {
+        let mut f = Frame::mock(this, std::ptr::null_mut());
+        for (i, &a) in args.iter().enumerate() {
+            f.set_slot(i, a);
+        }
+        testreg::call(&entry.2, &f);
+    }
+
+    fn slot<T>(v: &mut T) -> *mut c_void {
+        std::ptr::from_mut(v).cast()
+    }
+
+    #[test]
+    fn move_angular_native_ignores_the_offset_unless_asked_to_use_it() {
+        let mut e = FakeEnt::new();
+        let entry = native("void MoveAngularTo", |s| register_movement(s.0));
+        let mut goal = Matrixf::default();
+        let (mut world, mut local) = (v3(9.0, 9.0, 9.0), v3(1.0, 2.0, 3.0));
+        let (mut goal_p, mut world_p, mut local_p) =
+            (&raw mut goal, &raw mut world, &raw mut local);
+        let name = b"done".to_vec();
+        let (mut one, mut reset) = (1.0f32, false);
+        for use_offset in [false, true] {
+            let mut on = use_offset;
+            let mut text_ref: &[u8] = &name;
+            let mut text = &raw mut text_ref;
+            call(
+                &entry,
+                e.ptr(),
+                &[
+                    slot(&mut goal_p),
+                    slot(&mut one),
+                    slot(&mut one),
+                    slot(&mut one),
+                    slot(&mut reset),
+                    slot(&mut on),
+                    slot(&mut world_p),
+                    slot(&mut local_p),
+                    slot(&mut text),
+                ],
+            );
+            let want = if use_offset {
+                local
+            } else {
+                Vector3f::default()
+            };
+            assert_eq!(e.core.mRotate.pivot, want);
+            assert_eq!(e.names.str_at(ROTATE_CALLBACK), name);
+        }
+    }
+
+    #[test]
+    fn shape_check_follows_the_transform_rotation() {
+        let mut e = FakeEnt::named("zone");
+        e.core.meType = TYPE_AREA;
+        e.core.mvSize = v3(1.0, 1.0, 1.0);
+        let shape = PHYSICS.with_borrow_mut(|p| {
+            p.add_shape(
+                interaction::Shape {
+                    offset: crate::math::IDENTITY,
+                    min: v3(-5.0, -0.1, -0.1),
+                    max: v3(5.0, 0.1, 0.1),
+                    ..Default::default()
+                },
+                Vec::new(),
+            )
+        }) as P;
+        let mut m = crate::math::IDENTITY;
+        m.m[1][3] = 4.0;
+        assert!(!check_shape(e.ptr(), shape, &m));
+        (m.m[0][0], m.m[0][1], m.m[1][0], m.m[1][1]) = (0.0, -1.0, 1.0, 0.0);
+        assert!(check_shape(e.ptr(), shape, &m));
+        e.core.mbActive = false;
+        assert!(!check_shape(e.ptr(), shape, &m));
+        take();
+    }
+
+    #[test]
+    fn animation_target_defaults_to_the_current_one() {
+        let mut e = FakeEnt::new();
+        e.core.mlCurrentAnim = -1;
+        assert!(anim_of(e.ptr(), b"").is_none());
+        e.core.mlCurrentAnim = 2;
+        assert_eq!(anim_of(e.ptr(), b"").map(|a| a.1), Some(2));
+        assert_eq!(anim_of(e.ptr(), b"walk").map(|a| a.1), Some(3));
+    }
+
+    #[test]
+    fn mesh_fade_in_speed_is_instant_for_zero_time() {
+        let mut e = FakeEnt::new();
+        e.core.mfMeshFadeAlpha = 1.0;
+        fade_in_mesh(e.ptr(), 4.0);
+        assert_eq!(
+            (e.core.mfMeshFadeAlpha, e.core.mfMeshFadeSpeed),
+            (0.0, 0.25)
+        );
+        fade_in_mesh(e.ptr(), 0.0);
+        assert_eq!(e.core.mfMeshFadeSpeed, 1000.0);
+        assert_eq!(take(), ["mesh 0", "mesh 0"]);
+    }
+
+    #[test]
+    fn closest_entity_data_is_written_at_the_script_struct_offsets() {
+        let mut data = [0u64; 5];
+        write_closest(data.as_mut_ptr().cast(), 2.5, 7, 9 as P);
+        let [_, _, dist, body, ent] = data;
+        assert_eq!((dist as u32, body, ent), (2.5f32.to_bits(), 7, 9));
+    }
+
+    #[test]
+    fn attach_without_a_parent_reports_failure() {
+        let none = std::ptr::null_mut();
+        assert!(!attach(b"*", none, none, b"", false, false, false));
+    }
+}
