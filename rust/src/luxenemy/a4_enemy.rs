@@ -255,6 +255,7 @@ pub fn fade_out_current_anim_impl(b: &mut Base, h: &H, fade: f32) -> bool {
     b.use_move_anim_when_over
 }
 
+#[cfg(test)]
 pub fn fade_out_current_anim(b: &mut Base, h: &H, fade: f32) {
     if fade_out_current_anim_impl(b, h, fade) {
         mover(b).use_move_state_animations();

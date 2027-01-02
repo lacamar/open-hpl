@@ -20,23 +20,7 @@ pub extern "C" fn ohpl_a4b_nav_path_front(nav: u64) -> usize {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn ohpl_a4b_nav_stop(nav: u64) {
-    // SAFETY: `n` is live for the call.
-    with(nav, (), |n| unsafe {
-        (*n).moving = false;
-        (*n).path.clear();
-        (*n).win.len = 0;
-    });
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn ohpl_a4b_nav_win_len(nav: u64) -> i32 {
     // SAFETY: `n` is live for the call.
     with(nav, 0, |n| unsafe { (*n).win.len })
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ohpl_a4b_mover_stuck(nav: u64) -> f32 {
-    // SAFETY: `n` is live for the call.
-    with(nav, 0.0, |n| unsafe { (*n).mover.stuck_counter })
 }

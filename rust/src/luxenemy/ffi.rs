@@ -5,7 +5,7 @@ use super::a4_state::{Ga3Via, H, Table};
 use super::ctx::{Ctx, Env};
 use super::host::{Io, v_of};
 use super::machine::Msg;
-use super::mover::{MoverParams, MoverState};
+use super::mover::MoverState;
 use super::pathfinder::PfWin;
 use crate::math::Vector3f;
 
@@ -16,13 +16,6 @@ const _: () = {
     assert!(size_of::<MoverState>() == 32);
     assert!(size_of::<PfWin>() == 612);
 };
-
-macro_rules! host {
-    ($h:expr) => {
-        // SAFETY: the pointer is a live table for the call.
-        &mut Ga3Via(&H(unsafe { &*$h }))
-    };
-}
 
 macro_rules! env {
     ($e:ident, $c:expr, $h:expr) => {
@@ -36,30 +29,6 @@ macro_rules! env {
 unsafe fn v3p(p: *const f32) -> Vector3f {
     // SAFETY: `p` points at three floats.
     unsafe { v_of([*p, *p.add(1), *p.add(2)]) }
-}
-
-#[allow(clippy::missing_safety_doc)]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_mover_speed_mul(c: *const Ctx, h: *const Table) -> f32 {
-    let c = unsafe { &*c };
-    let mover = unsafe { c.mover.as_ref() };
-    mover.map_or(1.0, |m| {
-        m.calculate_speed_mul(&MoverParams::of(c), host!(h))
-    })
-}
-
-/// # Safety
-/// `h` is live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_mover_move_speed(h: *const Table) -> f32 {
-    MoverState::move_speed(host!(h))
-}
-
-/// # Safety
-/// `h` is live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_ga3_mover_wanted_speed_amount(h: *const Table) -> f32 {
-    MoverState::wanted_speed_amount(host!(h))
 }
 
 /// Index of the picked node in the host's last iteration, or -1.

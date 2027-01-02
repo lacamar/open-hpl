@@ -74,6 +74,14 @@ pub fn create() -> u64 {
         .map_or(0, Handle::to_bits)
 }
 
+pub fn stop(bits: u64) {
+    if let Some(n) = unsafe { ptr(bits).as_mut() } {
+        n.moving = false;
+        n.path.clear();
+        n.win.len = 0;
+    }
+}
+
 pub fn destroy(bits: u64) {
     if let Some(h) = Handle::from_bits(bits) {
         navs().as_mut().and_then(|a| a.remove(h));

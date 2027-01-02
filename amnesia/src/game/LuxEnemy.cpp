@@ -361,7 +361,6 @@ iLuxEnemy::~iLuxEnemy()
 void iLuxEnemy::SetupAfterLoad(cWorld *apWorld)
 {
 	mNav = Life(kOhplAeLife_SetupAfterLoad);
-	SetMoveSpeed(eLuxEnemyMoveSpeed_Walk);
 }
 
 //-----------------------------------------------------------------------
@@ -429,39 +428,6 @@ void iLuxEnemy::SendMessage(eLuxEnemyMessage aType, float afTime, bool abLocalSc
 
 //-----------------------------------------------------------------------
 
-void iLuxEnemy::PlayAnim(	const tString &asName, bool abLoop, float afFadeTime,
-							bool abDependsOnSpeed, float afSpeedMul,
-							bool abSyncWithPrevFrame,
-							bool abOverideMoveState,
-							bool abUseMoveAnimWhenCurrentIsOver)
-{
-	OhplA4Host h = A4Host();
-	ohpl_a4_play_anim(&mA4,&h,asName.c_str(),abLoop,afFadeTime,abDependsOnSpeed,afSpeedMul,abSyncWithPrevFrame,abOverideMoveState,abUseMoveAnimWhenCurrentIsOver);
-}
-
-//-----------------------------------------------------------------------
-
-bool iLuxEnemy::PlayAnimImpl(	const tString &asName, bool abLoop, float afFadeTime,
-								bool abDependsOnSpeed, float afSpeedMul,
-								bool abSyncWithPrevFrame,
-								bool abUseMoveAnimWhenCurrentIsOver)
-{
-	OhplA4Host h = A4Host();
-	return ohpl_a4_play_anim_impl(&mA4,&h,asName.c_str(),abLoop,afFadeTime,abDependsOnSpeed,afSpeedMul,abSyncWithPrevFrame,abUseMoveAnimWhenCurrentIsOver);
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::FadeOutCurrentAnim(float afFadeTime)
-{
-	OhplA4Host h = A4Host();
-	ohpl_a4_fade_out_current_anim(&mA4,&h,afFadeTime);
-}
-
-//-----------------------------------------------------------------------
-
-//-----------------------------------------------------------------------
-
 cSoundEntity* iLuxEnemy::PlaySound(const tString &asName)
 {
 	if(asName=="") return NULL;
@@ -477,14 +443,6 @@ cSoundEntity* iLuxEnemy::PlaySound(const tString &asName)
 }
 
 //-----------------------------------------------------------------------
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::ResetProperties()
-{
-	OhplA4Host h = A4Host();
-	ohpl_a4_reset_properties(&mA4,&h);
-}
 
 //-----------------------------------------------------------------------
 
@@ -567,7 +525,7 @@ void iLuxEnemy::SetDisabled(bool abX)
 
 	if(mbDisabled)
 	{
-		ohpl_a4b_nav_stop(mNav);
+		Life(kOhplAeLife_NavStop);
 	}
 }
 
@@ -593,7 +551,8 @@ float iLuxEnemy::DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY)
 {
 	if(mbDisabled) return afStartY;
 
-	OhplA4Host host = A4Host();
+	float afStats[4] = {};
+	Life(kOhplAeLife_DebugStats, {{afStats}});
 	float fTowardAmount = 0;
 	Life(kOhplAeLife_PlayerTowardAmount, {{&fTowardAmount}});
 
@@ -609,12 +568,12 @@ float iLuxEnemy::DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY)
 
 	apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), 
 		_W("  Health: %f FOVMul: %f DistFromStart: %f StuckCounter: %f Speed: %f SpeedPercent: %f Vel: %f"),
-		mfHealth, mfFOVMul, cMath::Vector3Dist(mpCharBody->GetFeetPosition(), mvStartPosition), ohpl_a4b_mover_stuck(mNav), ohpl_ga3_mover_move_speed(&host), ohpl_ga3_mover_wanted_speed_amount(&host));
+		mfHealth, mfFOVMul, cMath::Vector3Dist(mpCharBody->GetFeetPosition(), mvStartPosition), afStats[0], afStats[1], afStats[2]);
 	afStartY += 14;
 
 	apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), 
 		_W("  DistToPlayer: %f PlayerDirAmount: %f CurrentPatrolNode: %d MoverSpeedMul: %f"), GetPlayerDistance(), fTowardAmount,
-						mlCurrentPatrolNode, ohpl_ga3_mover_speed_mul(&mGa3Ctx, &host));
+						mlCurrentPatrolNode, afStats[3]);
 	afStartY += 14;
 
 	//apSet->DrawFont(apFont, cVector3f(5,afStartY,10),13,cColor(1,1), 
@@ -633,32 +592,9 @@ float iLuxEnemy::DrawDebug(cGuiSet *apSet,iFontData *apFont,float afStartY)
 
 //-----------------------------------------------------------------------
 
-void iLuxEnemy::UpdateAnimation(float afTimeStep)
-{
-	OhplA4Host h = A4Host();
-	ohpl_a4_update_animation(&mA4,&h,afTimeStep);
-}
-
-//-----------------------------------------------------------------------
-
 bool iLuxEnemy::TriggersDisabled()
 {
 	return mbDisableTriggers || gpBase->mpPlayer->GetHelperFlashback()->IsActive();
-}
-
-//-----------------------------------------------------------------------
-
-bool iLuxEnemy::Attack(const cEnemyAttackSizeData &aSizeData, const cEnemyAttackDamageData &aDamageData, float afDamageMul)
-{
-	OhplA4Host h = A4Host();
-	return ohpl_a4_attack(&mA4,&h,&aSizeData,&aDamageData,afDamageMul);
-}
-
-//-----------------------------------------------------------------------
-
-void iLuxEnemy::SetMoveSpeed(eLuxEnemyMoveSpeed aType)
-{
-	ohpl_a4_set_move_speed(&mA4,(int)aType);
 }
 
 //-----------------------------------------------------------------------

@@ -8,7 +8,7 @@ use super::host::Host;
 use super::machine::{Handler, Msg, Queue, STATE_LAST, update_state_machine};
 use super::manpig::{MSG_CHANGE_POSE, S_ATTACK_SHORT, S_BREAK_DOOR, S_IDLE, S_PATROL};
 use super::manpig::{PigHandler, update_check_in_lantern};
-use super::mover::{MOVE_NONE, MoverParams};
+use super::mover::{MOVE_NONE, MoverParams, MoverState};
 use super::nav::OP_DRAW;
 use super::waterlurker::{self, WlHandler};
 use super::{nav, pathfinder, save, tesla, water};
@@ -53,12 +53,17 @@ pub const LIFE_SHOW_PLAYER_POSITION: u32 = 31;
 pub const LIFE_ALERT_OF_PLAYER_PRESENCE: u32 = 32;
 pub const LIFE_CHANGE_STATE: u32 = 33;
 pub const LIFE_SEND_MESSAGE: u32 = 34;
+pub const LIFE_PLAY_ANIM: u32 = 35;
+pub const LIFE_RESET_PROPERTIES: u32 = 36;
+pub const LIFE_NAV_STOP: u32 = 37;
+pub const LIFE_DEBUG_STATS: u32 = 38;
 
 const POSE_CHANGE_DELAY: f32 = 0.5;
 const DRAW_BODY: i32 = 2;
 const DRAW_SHAPE: i32 = 3;
 const DRAW_LAST_KNOWN: i32 = 4;
 const DRAW_SIGHT_RANGE: i32 = 5;
+const MOVE_SPEED_WALK: i32 = 0;
 const DARKNESS_MAX_PLAYER_SPEED: f32 = 0.05;
 
 pub const OP_NODE_CONTAINER: u32 = 130;
@@ -128,6 +133,9 @@ fn setup_after_load(b: &Base, h: &H, ga3: &mut dyn Host) -> u64 {
         && !n.is_null()
     {
         unsafe { nav::fill_ctx(n, c) };
+    }
+    if !b.c.is_null() {
+        e::set_move_speed(b, MOVE_SPEED_WALK);
     }
     match b.kind {
         KIND_LURKER => hide_lurker(h),
@@ -308,6 +316,21 @@ fn render_solid(b: &Base, h: &H, ga3: &mut dyn Host) {
     }
 }
 
+fn debug_stats(b: &Base, h: &H, ga3: &mut dyn Host) -> [f32; 4] {
+    let stuck = unsafe { nav::ptr(h.0.nav).as_ref() }.map_or(0.0, |n| n.mover.stuck_counter);
+    let speed_mul = unsafe { b.c.as_ref() }
+        .and_then(|c| unsafe { c.mover.as_ref() }.map(|m| (c, m)))
+        .map_or(1.0, |(c, m)| {
+            m.calculate_speed_mul(&MoverParams::of(c), ga3)
+        });
+    [
+        stuck,
+        MoverState::move_speed(ga3),
+        MoverState::wanted_speed_amount(ga3),
+        speed_mul,
+    ]
+}
+
 fn send_message(b: &Base, ga3: &mut dyn Host, io: &Io) {
     if let Some(c) = unsafe { b.c.as_ref() } {
         let [ty, local, int, _] = io.i;
@@ -412,6 +435,23 @@ pub fn life(b: &mut Base, a4: &H, ga3: &mut dyn Host, op: u32, io: &Io) -> u64 {
         LIFE_ALERT_OF_PLAYER_PRESENCE => e::alert_of_player_presence(b, a4),
         LIFE_CHANGE_STATE => e::change_state(b, io.i[0]),
         LIFE_SEND_MESSAGE => send_message(b, ga3, io),
+        LIFE_PLAY_ANIM => {
+            e::play_anim(
+                b,
+                a4,
+                io.p[0],
+                io.i[0] != 0,
+                io.f[0],
+                false,
+                1.0,
+                false,
+                true,
+                true,
+            );
+        }
+        LIFE_RESET_PROPERTIES => e::reset_properties(b, a4),
+        LIFE_NAV_STOP => nav::stop(a4.0.nav),
+        LIFE_DEBUG_STATS => s(io.p[0].cast(), debug_stats(b, a4, ga3)),
         LIFE_CREATE_SAVE => return create_save(b.kind),
         LIFE_SEEN_BY_PLAYER => return e::is_seen_by_player(b, a4).into(),
         LIFE_IN_FOV_AT_FEET => return e::in_player_fov_at_feet(a4, gv(io.p[0].cast())).into(),

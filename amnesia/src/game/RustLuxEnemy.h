@@ -102,10 +102,6 @@ enum
 
 extern "C" {
 
-float ohpl_ga3_mover_speed_mul(const OhplGa3Ctx *c, const OhplA4Host *h);
-float ohpl_ga3_mover_move_speed(const OhplA4Host *h);
-float ohpl_ga3_mover_wanted_speed_amount(const OhplA4Host *h);
-
 int ohpl_ga3_search_for_player_node(const OhplGa3Ctx *c, const OhplA4Host *h, int iters, float a, float b, float d, const float (*p)[4]);
 int ohpl_ga3_patrol_around_player_node(const OhplGa3Ctx *c, const OhplA4Host *h, int iters, float a, float b, float d, const float (*p)[3],
 									   const float *start);
@@ -116,9 +112,7 @@ bool ohpl_ga3_line_of_sight(const OhplGa3Ctx *c, const OhplA4Host *h, const floa
 extern "C" {
 uintptr_t ohpl_a4b_nav_cand(uint64_t nav, int idx);
 uintptr_t ohpl_a4b_nav_path_front(uint64_t nav);
-void ohpl_a4b_nav_stop(uint64_t nav);
 int ohpl_a4b_nav_win_len(uint64_t nav);
-float ohpl_a4b_mover_stuck(uint64_t nav);
 }
 
 struct OhplAeAttack

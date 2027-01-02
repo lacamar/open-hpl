@@ -440,7 +440,7 @@ void OhplMapHostOp(int32_t alOp, OhplA13A *a)
 		case 1: pEnemy->SendMessage((eLuxEnemyMessage)a->i[1], a->f[0], a->i[2] != 0, Vec(&a->f[1]), a->f[4], a->i[3]); break;
 		case 2: pEnemy->SendMessage(eLuxEnemyMessage_SoundHeard, 0, false, Vec(&a->f[0]), a->f[3], 0); break;
 		case 3: a->r = (uintptr_t)pEnemy->GetPathFront(); break;
-		case 4: pEnemy->SetActive(false); pEnemy->ResetProperties(); break;
+		case 4: pEnemy->SetActive(false); pEnemy->Life(kOhplAeLife_ResetProperties); break;
 		}
 		break;
 	}

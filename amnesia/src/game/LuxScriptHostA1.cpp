@@ -531,8 +531,8 @@ extern "C" void OhplA1HostCall2(unsigned op, const OhplA1Arg *a, size_t n, OhplA
 	case ENEMY_SEEN: r->SetB(Enemy(a[0])->GetIsSeenByPlayer()); break;
 	case ENEMY_STATE_NAME: r->p = &Enemy(a[0])->GetCurrentEnemyStateName(); break;
 	case ENEMY_CLEAR_PATROL: Enemy(a[0])->ClearPatrolNodes(); break;
-	case ENEMY_PLAY_ANIM: Enemy(a[0])->PlayAnim(OhplA1Str(a[1]), a[2].B(), a[3].F()); break;
-	case ENEMY_SCRIPTED_ANIM: Enemy(a[0])->PlayScriptedAnimation(OhplA1Str(a[1]), a[2].B()); break;
+	case ENEMY_PLAY_ANIM: Enemy(a[0])->Life(kOhplAeLife_PlayAnim, {{(void*)OhplA1Str(a[1]).c_str()}, {a[2].B()}, {a[3].F()}}); break;
+	case ENEMY_SCRIPTED_ANIM: Enemy(a[0])->Life(kOhplAeLife_PlayAnim, {{(void*)OhplA1Str(a[1]).c_str()}, {a[2].B()}, {0.5f}}); break;
 	case ENEMY_MESSAGE: Enemy(a[0])->SendMessage(a[1].I() == 0 ? eLuxEnemyMessage_TimeOut : eLuxEnemyMessage_StopPatrolAnimation, a[2].F()); break;
 	case ENEMY_ACTIVATION_DISTANCE: Enemy(a[0])->SetActivationDistance(a[1].F()); break;
 	case ENEMY_BLIND: Enemy(a[0])->SetBlind(a[1].B()); break;

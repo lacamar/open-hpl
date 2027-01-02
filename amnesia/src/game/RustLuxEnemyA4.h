@@ -203,6 +203,7 @@ enum OhplAeLife : uint32_t
 	kOhplAeLife_InRangeOfFood, kOhplAeLife_DisableTriggers, kOhplAeLife_RenderSolid, kOhplAeLife_CreateSave,
 	kOhplAeLife_Update, kOhplAeLife_GiveDamage, kOhplAeLife_ShowPlayerPosition, kOhplAeLife_AlertOfPlayerPresence,
 	kOhplAeLife_ChangeState, kOhplAeLife_SendMessage,
+	kOhplAeLife_PlayAnim, kOhplAeLife_ResetProperties, kOhplAeLife_NavStop, kOhplAeLife_DebugStats,
 };
 
 struct OhplAeSave
@@ -260,13 +261,6 @@ template<class T> struct OhplA4Holder
 
 extern "C" {
 uint64_t ohpl_ae_life(OhplA4Base *b, const OhplA4Host *a4, uint32_t op, const OhplA4Io *io);
-bool ohpl_a4_play_anim(OhplA4Base *b, const OhplA4Host *h, const char *name, bool loop, float fade, bool dependsOnSpeed, float speedMul, bool sync, bool overideMove, bool useMoveWhenOver);
-bool ohpl_a4_play_anim_impl(OhplA4Base *b, const OhplA4Host *h, const char *name, bool loop, float fade, bool dependsOnSpeed, float speedMul, bool sync, bool useMoveWhenOver);
-void ohpl_a4_fade_out_current_anim(OhplA4Base *b, const OhplA4Host *h, float fade);
-void ohpl_a4_reset_properties(OhplA4Base *b, const OhplA4Host *h);
-void ohpl_a4_update_animation(OhplA4Base *b, const OhplA4Host *h, float dt);
-bool ohpl_a4_attack(OhplA4Base *b, const OhplA4Host *h, const void *size, const void *damage, float mul);
-void ohpl_a4_set_move_speed(OhplA4Base *b, int32_t speed);
 }
 
 #endif

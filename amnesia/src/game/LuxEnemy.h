@@ -409,22 +409,8 @@ public:
 	void A4bDump();
 	static int A4Call(void *apEnemy, unsigned alOp, OhplA4Io *apIo);
 
-	void PlayScriptedAnimation(const tString &asName, bool abLoop){ PlayAnim(asName, abLoop, 0.5f); }
-	void PlayAnim(	const tString &asName, bool abLoop, float afFadeTime, 
-					bool abDependsOnSpeed=false, float afSpeedMul=1.0f,
-					bool abSyncWithPrevFrame=false,
-					bool abOverideMoveState=true,
-					bool abUseMoveAnimWhenCurrentIsOver=true);
-	void FadeOutCurrentAnim(float afFadeTime);
-	bool PlayAnimImpl(	const tString &asName, bool abLoop, float afFadeTime,
-						bool abDependsOnSpeed, float afSpeedMul,
-						bool abSyncWithPrevFrame,
-						bool abUseMoveAnimWhenCurrentIsOver);
-    
 	cSoundEntity* PlaySound(const tString &asName);
 
-
-	void ResetProperties();
 
 	void FadeToSmoke(bool abPlaySound);
 
@@ -525,11 +511,6 @@ public:
 	virtual void SetupSaveData(iLuxEntity_SaveData *apSaveData);
 
 protected:
-    //////////////////////////////
-	// Update and related
-
-	void UpdateAnimation(float afTimeStep);
-
 	//////////////////////////////
 	// Callbacks
 	virtual void OnResetProperties(){}
@@ -537,10 +518,6 @@ protected:
 	/////////////////////////////////////
 	// Helpers
 	bool TriggersDisabled();
-
-	bool Attack(const cEnemyAttackSizeData &aSizeData, const cEnemyAttackDamageData &aDamageData, float afDamageMul=1.0f);
-
-	void SetMoveSpeed(eLuxEnemyMoveSpeed aType);
 
 	cAINode *GetSearchForPlayerNode(int alMaxIterations=5, float afMaxAngleMul=1.0f, float afMinDistMul=1.0f, float afMaxDistMul=1.0f);
 	cAINode *GetPatrolAroundPlayerNode(int alMaxIterations=5, float afMaxAngleMul=1.0f, float afMinDistMul=1.0f, float afMaxDistMul=1.0f);

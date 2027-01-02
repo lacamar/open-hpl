@@ -683,6 +683,132 @@ mod life_tests {
     }
 }
 
+mod life_op_tests {
+    use super::super::a4_state::{
+        Base, H, Io as A4Io, OP_ANIM_FADE_OUT, OP_ANIM_SET_LOOP, OP_BODY_SET_FEET,
+        OP_ON_RESET_PROPERTIES, Table,
+    };
+    use super::super::life::*;
+    use super::super::nav;
+    use super::*;
+    use std::ffi::c_void;
+
+    const OLD_ANIM: usize = 0x100;
+    const NEW_ANIM: usize = 0x200;
+
+    type Calls = Vec<(u32, i32, f32)>;
+
+    unsafe extern "C" fn record(ctx: *mut c_void, op: u32, io: *mut A4Io) -> i32 {
+        let (calls, io) = unsafe { (&mut *ctx.cast::<Calls>(), &mut *io) };
+        calls.push((op, io.i[0], io.f[0]));
+        io.p[1] = NEW_ANIM as *mut c_void;
+        0
+    }
+
+    fn run(b: &mut Base, nav_bits: u64, ga3: &mut Fake, op: u32, io: &A4Io) -> Calls {
+        let mut calls = Calls::new();
+        let mut t = Table::to_host((&raw mut calls).cast(), record);
+        t.nav = nav_bits;
+        life(b, &H(&t), ga3, op, io);
+        calls
+    }
+
+    fn base(c: &mut Ctx) -> Base {
+        let mut b: Base = unsafe { std::mem::zeroed() };
+        b.c = c;
+        b
+    }
+
+    #[test]
+    fn setup_after_load_starts_at_walk_speed() {
+        let mut f = Fix::new();
+        f.def_forward_speed = [[2.0, 7.0], [9.0, 9.0]];
+        let mut c = f.ctx();
+        let mut b = base(&mut c);
+        let mut t = Table::to_host((&raw mut b).cast(), record);
+        t.nav = 0;
+        let bits = life(
+            &mut b,
+            &H(&t),
+            &mut Fake::new(),
+            LIFE_SETUP_AFTER_LOAD,
+            &A4Io::new(),
+        );
+        assert_eq!(f.forward_speed, 2.0);
+        nav::destroy(bits);
+    }
+
+    #[test]
+    fn play_anim_fades_over_and_sets_loop() {
+        let mut f = Fix::new();
+        let mut c = f.ctx();
+        let mut b = base(&mut c);
+        b.use_animations = true;
+        b.cur_anim = OLD_ANIM as *mut c_void;
+        let mut io = A4Io::new();
+        (io.p[0], io.i[0], io.f[0]) = (c"Idle".as_ptr().cast_mut().cast(), 1, 0.7);
+        let calls = run(&mut b, 0, &mut Fake::new(), LIFE_PLAY_ANIM, &io);
+        assert_eq!(b.cur_anim as usize, NEW_ANIM);
+        assert!(calls.contains(&(OP_ANIM_FADE_OUT, 0, 0.7)));
+        assert!(
+            calls
+                .iter()
+                .any(|&(op, on, _)| op == OP_ANIM_SET_LOOP && on == 1)
+        );
+        assert!(b.use_move_anim_when_over);
+        assert_eq!((b.anim_speed_mul, b.anim_speed_dependant), (1.0, false));
+    }
+
+    #[test]
+    fn reset_properties_clears_senses_and_returns_to_start() {
+        let mut f = Fix::new();
+        (f.detected, f.can_see, f.los_count) = (true, true, 3);
+        let mut c = f.ctx();
+        let mut b = base(&mut c);
+        let calls = run(
+            &mut b,
+            0,
+            &mut Fake::new(),
+            LIFE_RESET_PROPERTIES,
+            &A4Io::new(),
+        );
+        assert_eq!((f.detected, f.can_see, f.los_count), (false, false, 0));
+        let ops: Vec<u32> = calls.iter().map(|c| c.0).collect();
+        assert!(ops.contains(&OP_BODY_SET_FEET) && ops.contains(&OP_ON_RESET_PROPERTIES));
+    }
+
+    #[test]
+    fn nav_stop_drops_the_path() {
+        let mut f = Fix::new();
+        let mut c = f.ctx();
+        let mut b = base(&mut c);
+        let bits = nav::create();
+        let n = unsafe { &mut *nav::ptr(bits) };
+        (n.moving, n.win.len) = (true, 2);
+        n.path.push(1);
+        run(&mut b, bits, &mut Fake::new(), LIFE_NAV_STOP, &A4Io::new());
+        assert!(!n.moving && n.path.is_empty() && n.win.len == 0);
+        nav::destroy(bits);
+    }
+
+    #[test]
+    fn debug_stats_report_mover_state() {
+        let mut f = Fix::new();
+        let mut c = f.ctx();
+        let mut b = base(&mut c);
+        let bits = nav::create();
+        unsafe { (*nav::ptr(bits)).mover.stuck_counter = 2.5 };
+        let mut ga3 = Fake::new();
+        (ga3.vel, ga3.move_speed) = (v3(3.0, 9.0, 4.0), 10.0);
+        let mut stats = [0.0f32; 4];
+        let mut io = A4Io::new();
+        io.p[0] = stats.as_mut_ptr().cast();
+        run(&mut b, bits, &mut ga3, LIFE_DEBUG_STATS, &io);
+        assert_eq!(stats, [2.5, 5.0, 0.5, 1.0]);
+        nav::destroy(bits);
+    }
+}
+
 mod step_tests {
     use super::super::a4_enemy as e;
     use super::super::a4_state::{Base, H, Io as A4Io, Table};
