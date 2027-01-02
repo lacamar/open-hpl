@@ -63,7 +63,6 @@ const DRAW_BODY: i32 = 2;
 const DRAW_SHAPE: i32 = 3;
 const DRAW_LAST_KNOWN: i32 = 4;
 const DRAW_SIGHT_RANGE: i32 = 5;
-const MOVE_SPEED_WALK: i32 = 0;
 const DARKNESS_MAX_PLAYER_SPEED: f32 = 0.05;
 
 pub const OP_NODE_CONTAINER: u32 = 130;
@@ -135,7 +134,7 @@ fn setup_after_load(b: &Base, h: &H, ga3: &mut dyn Host) -> u64 {
         unsafe { nav::fill_ctx(n, c) };
     }
     if !b.c.is_null() {
-        e::set_move_speed(b, MOVE_SPEED_WALK);
+        e::set_move_speed(b, e::MOVE_SPEED_WALK);
     }
     match b.kind {
         KIND_LURKER => hide_lurker(h),

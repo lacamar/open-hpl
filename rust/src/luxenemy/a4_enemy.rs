@@ -27,7 +27,7 @@ pub const STATE_DEAD: i32 = 16;
 pub(super) const SOUND_SILENT: i32 = 0;
 const MUSIC_SEARCH: i32 = 0;
 const MUSIC_ATTACK: i32 = 1;
-const MOVE_SPEED_WALK: i32 = 0;
+pub const MOVE_SPEED_WALK: i32 = 0;
 
 pub(super) const STEP_PF: i32 = 0;
 pub(super) const STEP_MOVER: i32 = 1;

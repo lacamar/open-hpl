@@ -725,8 +725,8 @@ mod life_op_tests {
         f.def_forward_speed = [[2.0, 7.0], [9.0, 9.0]];
         let mut c = f.ctx();
         let mut b = base(&mut c);
-        let mut t = Table::to_host((&raw mut b).cast(), record);
-        t.nav = 0;
+        let mut calls = Calls::new();
+        let t = Table::to_host((&raw mut calls).cast(), record);
         let bits = life(
             &mut b,
             &H(&t),
@@ -755,7 +755,7 @@ mod life_op_tests {
                 .iter()
                 .any(|&(op, on, _)| op == OP_ANIM_SET_LOOP && on == 1)
         );
-        assert!(b.use_move_anim_when_over);
+        assert!(b.use_move_anim_when_over && f.mover.override_move);
         assert_eq!((b.anim_speed_mul, b.anim_speed_dependant), (1.0, false));
     }
 
@@ -794,6 +794,8 @@ mod life_op_tests {
     #[test]
     fn debug_stats_report_mover_state() {
         let mut f = Fix::new();
+        (f.mover.turning, f.mover.turn_goal_angle) = (true, 1.0);
+        (f.cfg.turn_min_break_angle, f.cfg.turn_break_mul) = (0.5, 0.25);
         let mut c = f.ctx();
         let mut b = base(&mut c);
         let bits = nav::create();
@@ -804,7 +806,7 @@ mod life_op_tests {
         let mut io = A4Io::new();
         io.p[0] = stats.as_mut_ptr().cast();
         run(&mut b, bits, &mut ga3, LIFE_DEBUG_STATS, &io);
-        assert_eq!(stats, [2.5, 5.0, 0.5, 1.0]);
+        assert_eq!(stats, [2.5, 5.0, 0.5, 0.75]);
         nav::destroy(bits);
     }
 }
