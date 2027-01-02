@@ -4,6 +4,7 @@
 //! the ops and plans returned here.
 
 pub(crate) mod actions;
+pub mod attach;
 pub mod driver;
 pub mod effects;
 pub mod ent_core;

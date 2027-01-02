@@ -1182,10 +1182,17 @@ static const OhplSeMethodHost gSeMethodHost = {
 	+[](void *c, const cMatrixf *m) { Ent(c)->SetMatrix(*m); },
 	+[](void *c, bool b) { Ent(c)->mbSaved = b; },
 	+[](void *c, bool on, bool fade) { Ent(c)->SetEffectsActive(on, fade); },
-	+[](void *c, void *parent, void *body, OhplSeText sock, bool r, bool snap, bool locked) { Ent(c)->AttachTo(Ent(parent), (iPhysicsBody *)body, sock.Str(), r, snap, locked); },
-	+[](void *c) { Ent(c)->UpdateAttachment(); },
-	+[](void *c) { Ent(c)->RemoveAttachment(); },
-	+[](void *c, OhplSeText n) { return (void *)Ent(c)->GetBodyFromName(n.Str()); },
+	+[](void *b) { ((iPhysicsBody *)b)->Enable(); },
+	+[](void *c) {
+		cSomaLuxEntity *p = Ent(c);
+		ForgetLightConnections(p);
+		delete p->mpCameraNode;
+		for (cSomaLuxEntity::cSocket &sock : p->mvSockets)
+			delete sock.mpNode;
+		SomaForgetCritter(p);
+		SomaDestroyAgent(p);
+		SomaFreePropBlock("cLuxCritter", p->mpCritterProps);
+	},
 	+[](void *c) { return (void *)Ent(c)->GetMainBody(); },
 	+[](void *c) { return (void *)SomaAgentBody(Ent(c)); },
 	+[](void *b) { return Text(((iPhysicsBody *)b)->GetName()); },
@@ -1307,100 +1314,6 @@ static const OhplSeMethodHost gSeMethodHost = {
 	+[](void *b, cMatrixf *m) { *m = ((cBoneState *)b)->GetWorldMatrix(); },
 	+[](void *b, void *e) { ((cBoneState *)b)->AddEntity(static_cast<iEntity3D *>(e)); },
 };
-
-bool cSomaLuxEntity::GetAttachmentParentMatrix(cMatrixf &a_mtxOut)
-{
-	cSomaLuxEntity *pParent = cSomaLuxMap::GetCurrent() ? cSomaLuxMap::GetCurrent()->GetEntity(mpAttachment->msParent) : NULL;
-	if (pParent == NULL)
-		return false;
-	if (mpAttachment->mpBody)
-	{
-		if (std::find(pParent->mvBodies.begin(), pParent->mvBodies.end(), mpAttachment->mpBody) == pParent->mvBodies.end())
-			return false;
-		a_mtxOut = mpAttachment->mpBody->GetLocalMatrix();
-		return true;
-	}
-	if (mpAttachment->msSocket != "" && pParent->GetSocketMatrix(mpAttachment->msSocket, a_mtxOut))
-		return true;
-	a_mtxOut = pParent->GetMatrix();
-	return true;
-}
-
-iPhysicsBody *cSomaLuxEntity::GetBodyFromName(const tString &asName)
-{
-	for (iPhysicsBody *b : mvBodies)
-		if (ohpl_gs1_body_name_matches((const unsigned char *)b->GetName().data(), b->GetName().size(), (const unsigned char *)asName.data(), asName.size()))
-			return b;
-	return NULL;
-}
-
-void cSomaLuxEntity::AttachTo(cSomaLuxEntity *apParent, iPhysicsBody *apBody, const tString &asSocket, bool abUseRotation, bool abSnap, bool abLocked)
-{
-	RemoveAttachment();
-	if (apParent == NULL || apParent == this)
-		return;
-	mpAttachment = new cAttachment();
-	mpAttachment->msParent = apParent->GetName();
-	mpAttachment->mpBody = asSocket == "" ? (apBody ? apBody : apParent->GetMainBody()) : NULL;
-	mpAttachment->msSocket = asSocket;
-	if (asSocket != "" && apParent->GetSocketMatrix(asSocket, mpAttachment->m_mtxParentPrev) == false)
-		Warning("SOMA: socket '%s' not found on '%s'\n", asSocket.c_str(), apParent->GetName().c_str());
-	mpAttachment->mbUseRotation = abUseRotation;
-	mpAttachment->mbLocked = abLocked;
-	cMatrixf mtxParent;
-	if (GetAttachmentParentMatrix(mtxParent) == false)
-		mtxParent = cMatrixf::Identity;
-	if (abSnap)
-		SetMatrix(mtxParent);
-	mpAttachment->m_mtxParentPrev = mtxParent;
-	if (abLocked)
-		mpAttachment->m_mtxOffset = RelativeMatrix(mtxParent, GetMatrix());
-}
-
-void cSomaLuxEntity::RemoveAttachment()
-{
-	delete mpAttachment;
-	mpAttachment = NULL;
-}
-
-// iLuxEntity::UpdateEntityAttachment: locked children are posed rigidly, unlocked ones get the parent's motion
-void cSomaLuxEntity::UpdateAttachment()
-{
-	if (mpCameraNode)
-		mpCameraNode->SetMatrix(GetMatrix());
-	if (mpAttachment == NULL)
-		return;
-	cMatrixf mtxParent;
-	if (GetAttachmentParentMatrix(mtxParent) == false)
-	{
-		RemoveAttachment();
-		return;
-	}
-	cAttachment *a = mpAttachment;
-	cMatrixf mtxOld = GetMatrix(), mtxNew;
-	if (ohpl_gs1_attachment_step(&mtxParent, &a->m_mtxParentPrev, &a->m_mtxOffset, &mtxOld, a->mbUseRotation, a->mbLocked, &mtxNew) == false)
-		return;
-	SetMatrix(mtxNew);
-	a->m_mtxParentPrev = mtxParent;
-	for (iPhysicsBody *pBody : mvBodies)
-		pBody->Enable();
-	cMatrixf mtxAdd = cMath::MatrixMul(GetMatrix(), cMath::MatrixInverse(mtxOld));
-	Call("void OnAttachmentUpdate(const cMatrixf&in a_mtxTransformAdd)", [&](asIScriptContext *c) { c->SetArgObject(0, &mtxAdd); });
-}
-
-cSomaLuxEntity::~cSomaLuxEntity()
-{
-	ForgetLightConnections(this);
-	delete mpAttachment;
-	delete mpCameraNode;
-	for (cSocket &sock : mvSockets)
-		delete sock.mpNode;
-	SomaForgetCritter(this);
-	SomaDestroyAgent(this);
-	SomaFreePropBlock("cLuxCritter", mpCritterProps);
-	ohpl_se_core_free(mpCore);
-	ohpl_se_names_free(mpNames);
-}
 
 void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 {
@@ -1573,7 +1486,7 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 				  cSomaLuxEntity *pParent = pMap ? pMap->GetEntity(parent) : NULL;
 				  bool bFound = false;
 				  if (pParent)
-					  ForMatching(n, [&](cSomaLuxEntity *p) { p->AttachTo(pParent, pParent->GetBodyFromName(body), "", r, snap, l); bFound = true; });
+					  ForMatching(n, [&](cSomaLuxEntity *p) { ohpl_se_attach_to(p, pParent, ohpl_se_body_by_name(pParent, Text(body)), {}, r, snap, l); bFound = true; });
 				  return bFound;
 			  });
 	SOMA_FUNC(e, "bool Entity_AttachToSocket(const tString &in asName, const tString &in asParentName, const tString &in asParentSocketName, bool abUseRotation, bool abSnapToParent=true)",
@@ -1581,12 +1494,12 @@ void cSomaLuxEntity::RegisterNatives(asIScriptEngine *e)
 				  cSomaLuxEntity *pParent = Find(parent);
 				  bool bFound = false;
 				  if (pParent)
-					  ForMatching(n, [&](cSomaLuxEntity *p) { p->AttachTo(pParent, NULL, sock, r, snap, false); bFound = true; });
+					  ForMatching(n, [&](cSomaLuxEntity *p) { ohpl_se_attach_to(p, pParent, NULL, Text(sock), r, snap, false); bFound = true; });
 				  return bFound;
 			  });
 	SOMA_FUNC(e, "bool Entity_RemoveEntityAttachment(const tString &in asName)", +[](S n) {
 		bool bFound = false;
-		ForMatching(n, [&](cSomaLuxEntity *p) { p->RemoveAttachment(); bFound = true; });
+		ForMatching(n, [&](cSomaLuxEntity *p) { ohpl_se_remove_attachment(p); bFound = true; });
 		return bFound;
 	});
 	SOMA_FUNC(e, "void Entity_WakeUp(const tString&in asName)", +[](S n) { ForMatching(n, [](cSomaLuxEntity *p) { p->WakeUp(); }); });

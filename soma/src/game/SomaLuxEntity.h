@@ -37,7 +37,7 @@ private:
 class cSomaLuxEntity : public cSomaLuxScriptable, public cMeshEntityCallback
 {
 public:
-	~cSomaLuxEntity();
+	~cSomaLuxEntity() { ohpl_se_destroy(this, mpCore, mpNames); }
 	OhplSeCore *mpCore = ohpl_se_core_new();
 	OhplSeNames *mpNames = ohpl_se_names_new();
 	enum eSeStr { eSeStr_Name, eSeStr_ClassName, eSeStr_ScriptClassName, eSeStr_FileName, eSeStr_ParentName, eSeStr_AnimLoopSound, eSeStr_InteractCallback, eSeStr_AnimMessageCallback, eSeStr_LookAtCallback, eSeStr_ConnectionCallback, eSeStr_MoveCallback, eSeStr_RotateCallback, eSeStr_AnimCallback, eSeStr_OnGuiFunc, eSeStr_LastEnum };
@@ -114,22 +114,6 @@ public:
 	bool GetSocketMatrix(const tString &asName, cMatrixf &a_mtxOut) { return ohpl_se_socket_matrix(this, {(const unsigned char *)asName.data(), asName.size()}, &a_mtxOut); }
 	cNode3D *GetSocketNode(int alIdx) { return (cNode3D *)ohpl_se_socket_node(this, alIdx); }
 	void UpdateSocketNodes() { ohpl_se_update_socket_nodes(this); }
-
-	// iLuxEntity::AttachToEntity/AttachToSocket, driven from the parent after updates
-	struct cAttachment
-	{
-		tString msParent;
-		iPhysicsBody *mpBody = NULL;
-		tString msSocket;
-		bool mbUseRotation = false, mbLocked = false;
-		cMatrixf m_mtxParentPrev, m_mtxOffset;
-	};
-	cAttachment *mpAttachment = NULL;
-	iPhysicsBody *GetBodyFromName(const tString &asName);
-	void AttachTo(cSomaLuxEntity *apParent, iPhysicsBody *apBody, const tString &asSocket, bool abUseRotation, bool abSnap, bool abLocked);
-	void RemoveAttachment();
-	bool GetAttachmentParentMatrix(cMatrixf &a_mtxOut);
-	void UpdateAttachment();
 
 	void AfterAnimationUpdate(cMeshEntity *, float) override {}
 	bool OnAnimationEvent(cMeshEntity *apMesh, cAnimationEvent *apEvent) override

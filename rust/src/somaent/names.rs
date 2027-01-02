@@ -1,5 +1,6 @@
 //! Name and callback strings of `cSomaLuxEntity`; the C++ shell holds one box and indexes it by `eSeStr`.
 
+use super::attach::Attachment;
 use super::gui_screen::Target;
 use super::interact::Link;
 use super::procanim::Anim;
@@ -15,6 +16,7 @@ pub struct Names {
     pub(super) screen: Target,
     pub(super) links: Vec<Link>,
     pub(super) loop_sound: usize,
+    pub(super) attach: Option<Box<Attachment>>,
 }
 
 impl Names {
@@ -49,16 +51,6 @@ impl Names {
 #[unsafe(no_mangle)]
 pub extern "C" fn ohpl_se_names_new() -> *mut Names {
     Box::into_raw(Box::default())
-}
-
-/// # Safety
-/// `p` came from `ohpl_se_names_new` and is not used afterwards.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_names_free(p: *mut Names) {
-    if !p.is_null() {
-        // SAFETY: caller contract.
-        drop(unsafe { Box::from_raw(p) });
-    }
 }
 
 /// # Safety
@@ -191,7 +183,7 @@ mod tests {
             assert!(ohpl_se_var_at(p, 2, &mut k, &mut kl, &mut len).is_null());
             ohpl_se_var_clear(p);
             assert!(ohpl_se_var_at(p, 0, &mut k, &mut kl, &mut len).is_null());
-            ohpl_se_names_free(p);
+            drop(Box::from_raw(p));
         }
     }
 }

@@ -421,17 +421,18 @@ public:
 		for (float f : p->mvDynamicMass)
 			s.mDynMass.push_back(f);
 		h.dyn_mass = Sl(s.mDynMass);
-		cSomaLuxEntity::cAttachment *a = p->mpAttachment;
-		h.has_attach = a != NULL;
-		if (a)
+		OhplSeAttachment a;
+		h.has_attach = ohpl_se_attachment_get(p, &a);
+		if (h.has_attach)
 		{
-			h.attach.parent = s.mPool.Add(a->msParent);
-			h.attach.body = s.mPool.Add(a->mpBody ? a->mpBody->GetName() : "");
-			h.attach.socket = s.mPool.Add(a->msSocket);
-			h.attach.use_rotation = a->mbUseRotation;
-			h.attach.locked = a->mbLocked;
-			CopyF(h.attach.parent_prev, a->m_mtxParentPrev);
-			CopyF(h.attach.offset, a->m_mtxOffset);
+			const iPhysicsBody *pBody = (const iPhysicsBody *)a.body;
+			h.attach.parent = s.mPool.Add(a.parent.Str());
+			h.attach.body = s.mPool.Add(pBody ? pBody->GetName() : "");
+			h.attach.socket = s.mPool.Add(a.socket.Str());
+			h.attach.use_rotation = a.use_rotation;
+			h.attach.locked = a.locked;
+			CopyF(h.attach.parent_prev, a.parent_prev);
+			CopyF(h.attach.offset, a.offset);
 		}
 		for (iPhysicsJoint *j : p->Joints())
 		{
@@ -898,25 +899,23 @@ public:
 				}
 			}
 			if (p)
-				p->RemoveAttachment();
+				ohpl_se_remove_attachment(p);
 			if (e->has_attach)
 			{
-				cSomaLuxEntity::cAttachment a;
-				a.msParent = FromRS(e->attach.parent);
-				tString sBody = FromRS(e->attach.body);
-				a.msSocket = FromRS(e->attach.socket);
-				a.mbUseRotation = e->attach.use_rotation;
-				a.mbLocked = e->attach.locked;
-				FromF(a.m_mtxParentPrev, e->attach.parent_prev);
-				FromF(a.m_mtxOffset, e->attach.offset);
-				cSomaLuxEntity *pParent = apMap->GetEntity(a.msParent);
+				const tString sParent = FromRS(e->attach.parent), sBody = FromRS(e->attach.body), sSocket = FromRS(e->attach.socket);
+				OhplSeAttachment a = {{(const unsigned char *)sParent.data(), sParent.size()}, {(const unsigned char *)sSocket.data(), sSocket.size()}, NULL};
+				a.use_rotation = e->attach.use_rotation;
+				a.locked = e->attach.locked;
+				FromF(a.parent_prev, e->attach.parent_prev);
+				FromF(a.offset, e->attach.offset);
+				cSomaLuxEntity *pParent = apMap->GetEntity(sParent);
 				if (p && pParent)
 				{
 					for (iPhysicsBody *b : pParent->mvBodies)
 						if (b->GetName() == sBody)
-							a.mpBody = b;
-					if (sBody == "" || a.mpBody)
-						p->mpAttachment = new cSomaLuxEntity::cAttachment(a);
+							a.body = b;
+					if (sBody == "" || a.body)
+						ohpl_se_attachment_set(p, &a);
 				}
 			}
 		}

@@ -1,7 +1,10 @@
 use super::*;
 use crate::math::{IDENTITY, v3};
+use crate::somaent::attach::ohpl_se_attachment_get;
 use crate::somaent::driver::tests::{MESH, log, take};
 use crate::somaent::fake::FakeEnt;
+use crate::somaent::fake::PHYSICS;
+use crate::somalux::roster::Roster;
 use crate::somascript::s2_as::testreg;
 use std::cell::RefCell;
 
@@ -203,8 +206,8 @@ unsafe extern "C" fn set_active(_: P, _: bool) {
     unreachable!("set_active")
 }
 
-unsafe extern "C" fn set_matrix(_: P, _: *const Matrixf) {
-    unreachable!("set_matrix")
+unsafe extern "C" fn set_matrix(_: P, m: *const Matrixf) {
+    log(format!("pose {}", unsafe { (*m).m[0][3] }));
 }
 
 unsafe extern "C" fn set_saved(_: P, _: bool) {
@@ -215,20 +218,12 @@ unsafe extern "C" fn set_effects(_: P, on: bool, fade: bool) {
     log(format!("effects {on} {fade}"));
 }
 
-unsafe extern "C" fn attach(_: P, _: P, _: P, _: Text, _: bool, _: bool, _: bool) {
-    unreachable!("attach")
+unsafe extern "C" fn enable_body(b: P) {
+    log(format!("enable {}", b as usize));
 }
 
-unsafe extern "C" fn update_attachment(_: P) {
-    unreachable!("update_attachment")
-}
-
-unsafe extern "C" fn remove_attachment(_: P) {
-    unreachable!("remove_attachment")
-}
-
-unsafe extern "C" fn body_by_name(_: P, _: Text) -> P {
-    unreachable!("body_by_name")
+unsafe extern "C" fn release(e: P) {
+    log(format!("release {}", e as usize));
 }
 
 unsafe extern "C" fn main_body(_: P) -> P {
@@ -343,10 +338,8 @@ static FAKE: MethodHost = MethodHost {
     set_matrix,
     set_saved,
     set_effects,
-    attach,
-    update_attachment,
-    remove_attachment,
-    body_by_name,
+    enable_body,
+    release,
     main_body,
     soma_body,
     body_name,
@@ -846,4 +839,98 @@ fn gui_setup_colours_the_screen_or_warns_about_a_missing_sub_mesh() {
     e.imgui = 0x30;
     create_and_setup_gui(e.ptr(), b"screen", &mul, &clear, &offline, &size);
     assert!(take().is_empty());
+}
+
+fn with_parent(run: impl FnOnce(P, P)) {
+    let mut child = entity();
+    let mut parent = FakeEnt::named("cart");
+    parent.bodies = vec![0x20];
+    child.bodies = vec![0x30];
+    let mut roster = Box::<Roster>::default();
+    parent.join(&mut roster);
+    PHYSICS.with_borrow_mut(|p| p.current_map = &raw const *roster as usize);
+    world(|w| {
+        w.body_names = vec![(0x20, "cart_wheel")];
+        w.subs = vec![(0x20, moved(4.0, 0.0, 0.0))];
+    });
+    run(child.ptr(), parent.ptr());
+    PHYSICS.with_borrow_mut(|p| p.current_map = 0);
+}
+
+fn attach(child: P, parent: P, body: usize, socket: &[u8], snap: bool, locked: bool) {
+    unsafe {
+        ohpl_se_attach_to(
+            child,
+            parent,
+            body as P,
+            Text::new(socket),
+            true,
+            snap,
+            locked,
+        )
+    };
+}
+
+fn attached(ent: P) -> bool {
+    let mut state = std::mem::MaybeUninit::uninit();
+    unsafe { ohpl_se_attachment_get(ent, state.as_mut_ptr()) }
+}
+
+#[test]
+fn attached_child_follows_its_parent_body_and_lets_go_when_the_body_leaves() {
+    with_parent(|child, parent| {
+        attach(child, parent, 0x20, b"", true, true);
+        assert_eq!(take(), ["pose 4"]);
+        unsafe { ohpl_se_update_attachment(child) };
+        assert!(take().is_empty());
+        world(|w| w.subs = vec![(0x20, moved(9.0, 0.0, 0.0))]);
+        unsafe { ohpl_se_update_attachment(child) };
+        let seen = take();
+        assert_eq!(seen[..2], ["pose 5", "enable 48"]);
+        assert!(seen[2].starts_with("call void OnAttachmentUpdate"));
+        unsafe { &mut *parent.cast::<FakeEnt>() }.bodies.clear();
+        unsafe { ohpl_se_update_attachment(child) };
+        assert!(take().is_empty() && !attached(child));
+    });
+}
+
+#[test]
+fn attaching_to_nothing_or_itself_drops_the_old_attachment() {
+    with_parent(|child, parent| {
+        for target in [std::ptr::null_mut(), child] {
+            attach(child, parent, 0x20, b"", false, false);
+            assert!(attached(child));
+            attach(child, target, 0, b"", false, false);
+            assert!(!attached(child));
+        }
+    });
+}
+
+#[test]
+fn missing_socket_warns_and_follows_the_parent_entity() {
+    with_parent(|child, parent| {
+        attach(child, parent, 0, b"hook", false, false);
+        assert_eq!(take(), ["SOMA: socket 'hook' not found on 'cart'\n"]);
+        assert!(attached(child));
+    });
+}
+
+#[test]
+fn body_by_name_takes_the_suffix_match_and_ignores_an_empty_name() {
+    with_parent(|_, parent| {
+        let find = |n: &[u8]| unsafe { ohpl_se_body_by_name(parent, Text::new(n)) } as usize;
+        assert_eq!(
+            (find(b"wheel"), find(b"cart_wheel"), find(b"")),
+            (0x20, 0x20, 0)
+        );
+    });
+}
+
+#[test]
+fn destroying_releases_the_cpp_members_before_the_boxes() {
+    let mut e = entity();
+    let core = Box::into_raw(Box::default());
+    let names = Box::into_raw(Box::default());
+    unsafe { ohpl_se_destroy(e.ptr(), core, names) };
+    assert_eq!(take(), [format!("release {}", e.ptr() as usize)]);
 }

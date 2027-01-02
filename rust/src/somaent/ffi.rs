@@ -215,19 +215,6 @@ pub extern "C" fn ohpl_gs1_play_plan(
 }
 
 /// # Safety
-/// The strings hold their lengths in bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_body_name_matches(
-    body: *const u8,
-    body_len: usize,
-    want: *const u8,
-    want_len: usize,
-) -> bool {
-    // SAFETY: caller contract.
-    unsafe { logic::body_name_matches(units(body, body_len), units(want, want_len)) }
-}
-
-/// # Safety
 /// Pointers are valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ohpl_gs1_relative_matrix(
@@ -237,41 +224,6 @@ pub unsafe extern "C" fn ohpl_gs1_relative_matrix(
 ) {
     // SAFETY: caller contract.
     unsafe { wr(out, geom::relative_matrix(&rd(base), &rd(m))) }
-}
-
-/// Writes the matrix to set and returns true, or returns false when nothing changes.
-///
-/// # Safety
-/// Pointers are valid.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_gs1_attachment_step(
-    parent: *const Matrixf,
-    prev: *const Matrixf,
-    offset: *const Matrixf,
-    cur: *const Matrixf,
-    use_rotation: bool,
-    locked: bool,
-    out: *mut Matrixf,
-) -> bool {
-    // SAFETY: caller contract.
-    let r = unsafe {
-        geom::attachment_step(
-            &rd(parent),
-            &rd(prev),
-            &rd(offset),
-            &rd(cur),
-            use_rotation,
-            locked,
-        )
-    };
-    match r {
-        Some(m) => {
-            // SAFETY: caller contract.
-            unsafe { wr(out, m) };
-            true
-        }
-        None => false,
-    }
 }
 
 #[repr(C)]

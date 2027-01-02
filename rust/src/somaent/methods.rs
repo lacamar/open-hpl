@@ -1,3 +1,6 @@
+use super::attach::{
+    ohpl_se_attach_to, ohpl_se_body_by_name, ohpl_se_remove_attachment, ohpl_se_update_attachment,
+};
 use super::driver::{Arg, Text};
 use super::ent_core::{Core, Id};
 use super::names::Names;
@@ -58,7 +61,7 @@ pub struct Socket {
 #[repr(C)]
 #[derive(Default)]
 pub struct AttachParts {
-    camera: usize,
+    pub(super) camera: usize,
     main_body: usize,
     mesh: usize,
     player_body: usize,
@@ -70,16 +73,14 @@ pub struct MethodHost {
     var_ref: unsafe extern "C" fn(P, Text) -> P,
     script_class: unsafe extern "C" fn(P) -> Text,
     set_active: unsafe extern "C" fn(P, bool),
-    set_matrix: unsafe extern "C" fn(P, *const Matrixf),
+    pub(super) set_matrix: unsafe extern "C" fn(P, *const Matrixf),
     set_saved: unsafe extern "C" fn(P, bool),
     set_effects: unsafe extern "C" fn(P, bool, bool),
-    attach: unsafe extern "C" fn(P, P, P, Text, bool, bool, bool),
-    update_attachment: unsafe extern "C" fn(P),
-    remove_attachment: unsafe extern "C" fn(P),
-    body_by_name: unsafe extern "C" fn(P, Text) -> P,
-    main_body: unsafe extern "C" fn(P) -> P,
+    pub(super) enable_body: unsafe extern "C" fn(P),
+    pub(super) release: unsafe extern "C" fn(P),
+    pub(super) main_body: unsafe extern "C" fn(P) -> P,
     soma_body: unsafe extern "C" fn(P) -> P,
-    body_name: unsafe extern "C" fn(P) -> Text,
+    pub(super) body_name: unsafe extern "C" fn(P) -> Text,
     body_id: unsafe extern "C" fn(P) -> i32,
     joints: unsafe extern "C" fn(P, *mut usize) -> *const P,
     wake: unsafe extern "C" fn(P),
@@ -87,12 +88,12 @@ pub struct MethodHost {
     limit_max_speed: unsafe extern "C" fn(P, bool) -> f32,
     set_limit_sound: unsafe extern "C" fn(P, bool, Text, f32, f32),
     sub_mesh: unsafe extern "C" fn(P, i32) -> P,
-    local_matrix: unsafe extern "C" fn(P, *mut Matrixf),
+    pub(super) local_matrix: unsafe extern "C" fn(P, *mut Matrixf),
     world_matrix: unsafe extern "C" fn(P, *mut Matrixf),
-    set_entity_matrix: unsafe extern "C" fn(P, *const Matrixf),
+    pub(super) set_entity_matrix: unsafe extern "C" fn(P, *const Matrixf),
     set_entity_position: unsafe extern "C" fn(P, *const Vector3f),
     add_child: unsafe extern "C" fn(P, P),
-    attach_parts: unsafe extern "C" fn(P, *mut AttachParts),
+    pub(super) attach_parts: unsafe extern "C" fn(P, *mut AttachParts),
     call_int: unsafe extern "C" fn(P, Text, i32, P) -> i32,
     anim_playing: unsafe extern "C" fn(P) -> bool,
     play_animation: unsafe extern "C" fn(P, Text, f32, bool, Text) -> i32,
@@ -104,7 +105,7 @@ pub struct MethodHost {
     create_gui: unsafe extern "C" fn(P, *const Vector2f, *const Color, *const Color),
     setup_gui_screen: unsafe extern "C" fn(P, Text) -> bool,
     set_gui_3d: unsafe extern "C" fn(P, *const Color),
-    warning: unsafe extern "C" fn(Text),
+    pub(super) warning: unsafe extern "C" fn(Text),
     clear_gui_input: unsafe extern "C" fn(),
     set_input_focus: unsafe extern "C" fn(P, bool),
     script_focus: unsafe extern "C" fn() -> P,
@@ -137,11 +138,11 @@ pub(super) fn set_host(m: *const MethodHost) {
     METHODS.store(m.cast_mut(), Ordering::Relaxed);
 }
 
-fn mh() -> &'static MethodHost {
+pub(super) fn mh() -> &'static MethodHost {
     unsafe { &*METHODS.load(Ordering::Relaxed) }
 }
 
-fn bytes<'a>(t: Text) -> &'a [u8] {
+pub(super) fn bytes<'a>(t: Text) -> &'a [u8] {
     unsafe { crate::string_ffi::units(t.p, t.n) }
 }
 
@@ -149,7 +150,7 @@ fn core<'a>(f: &Frame) -> &'a mut Core {
     core_at(f.this)
 }
 
-fn names<'a>(ent: P) -> &'a mut Names {
+pub(super) fn names<'a>(ent: P) -> &'a mut Names {
     unsafe { &mut *(host().names)(ent) }
 }
 
@@ -172,7 +173,7 @@ fn map_of(ent: P) -> usize {
     unsafe { (host().map_or_current)(ent) }
 }
 
-fn bodies_of<'a>(ent: P) -> &'a [P] {
+pub(super) fn bodies_of<'a>(ent: P) -> &'a [P] {
     let mut n = 0;
     let p = unsafe { (host().bodies)(ent, &mut n) };
     if p.is_null() {
@@ -471,7 +472,7 @@ fn attach_event_entity(ent: P, socket_name: &[u8], entity: P) {
     }
 }
 
-fn socket_matrix(ent: P, name: &[u8]) -> Option<Matrixf> {
+pub(super) fn socket_matrix(ent: P, name: &[u8]) -> Option<Matrixf> {
     let s = sockets(ent).find(|s| bytes(s.name) == name)?;
     let mut base = Matrixf::default();
     if !s.bone.is_null() {
@@ -599,6 +600,16 @@ fn animation_event(ent: P, mesh: P, kind: i32, value: &[u8], socket_name: &[u8])
     if let Some(entity) = created.filter(|e| !e.is_null()) {
         unsafe { (h.dont_save)(entity) };
         attach_event_entity(ent, socket_name, entity);
+    }
+}
+
+#[allow(clippy::missing_safety_doc)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ohpl_se_destroy(ent: P, core: *mut Core, names: *mut Names) {
+    unsafe {
+        (mh().release)(ent);
+        drop(Box::from_raw(core));
+        drop(Box::from_raw(names));
     }
 }
 
@@ -742,7 +753,7 @@ fn register_bodies(s: &Soma, t: &str) {
         "void AttachToEntity(iLuxEntity@ apEntity, iPhysicsBody@ apTargetBody, bool abUseRotation, bool abSnapToParent, bool abLocked=false)",
         |f| {
             unsafe {
-                (mh().attach)(f.this, f.handle_arg(0), f.handle_arg(1), Text::new(b""), f.arg(2), f.arg(3), f.arg(4))
+                ohpl_se_attach_to(f.this, f.handle_arg(0), f.handle_arg(1), Text::new(b""), f.arg(2), f.arg(3), f.arg(4))
             };
             f.release_handles();
         },
@@ -752,16 +763,16 @@ fn register_bodies(s: &Soma, t: &str) {
         "void AttachToSocket(iLuxEntity@ apEntity, const tString&in asSocket, bool abUseRotation, bool abSnapToParent, bool abLocked=false)",
         |f| {
             unsafe {
-                (mh().attach)(f.this, f.handle_arg(0), std::ptr::null_mut(), Text::new(f.str_arg(1)), f.arg(2), f.arg(3), f.arg(4))
+                ohpl_se_attach_to(f.this, f.handle_arg(0), std::ptr::null_mut(), Text::new(f.str_arg(1)), f.arg(2), f.arg(3), f.arg(4))
             };
             f.release_handles();
         },
     );
     s.method_new(t, "void UpdateEntityAttachment()", |f| unsafe {
-        (mh().update_attachment)(f.this)
+        ohpl_se_update_attachment(f.this)
     });
     s.method_new(t, "void RemoveEntityAttachment()", |f| unsafe {
-        (mh().remove_attachment)(f.this)
+        ohpl_se_remove_attachment(f.this)
     });
     s.method_new(
         t,
@@ -774,7 +785,7 @@ fn register_bodies(s: &Soma, t: &str) {
     s.method_new(
         t,
         "iPhysicsBody@ GetBodyFromName(const tString&in asName)",
-        |f| f.ret(unsafe { (mh().body_by_name)(f.this, Text::new(f.str_arg(0))) }),
+        |f| f.ret(unsafe { ohpl_se_body_by_name(f.this, Text::new(f.str_arg(0))) }),
     );
     s.method_new(t, "cMeshEntity@ GetMeshEntity()", |f| {
         f.ret(unsafe { (host().mesh)(f.this) })

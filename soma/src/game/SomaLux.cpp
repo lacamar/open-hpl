@@ -237,8 +237,11 @@ bool cSomaLuxMap::CreateScript(cSomaScriptRuntime *apRuntime, const tString &asS
 	{
 		cResourceVarsObject &v = pEnt->mInstanceVars;
 		if (cSomaLuxEntity *pParent = GetEntity(v.GetVarString("ParentAttachEntity", "")))
-			pEnt->AttachTo(pParent, pParent->GetBodyFromName(v.GetVarString("ParentAttachBody", "")), v.GetVarString("ParentAttachSocket", ""),
-						   v.GetVarBool("ParentAttachUseRotation", true), v.GetVarBool("ParentAttachSnap", false), v.GetVarBool("ParentAttachLocked", false));
+		{
+			const tString sBody = v.GetVarString("ParentAttachBody", ""), sSocket = v.GetVarString("ParentAttachSocket", "");
+			ohpl_se_attach_to(pEnt, pParent, ohpl_se_body_by_name(pParent, {U(sBody), sBody.size()}), {U(sSocket), sSocket.size()},
+							  v.GetVarBool("ParentAttachUseRotation", true), v.GetVarBool("ParentAttachSnap", false), v.GetVarBool("ParentAttachLocked", false));
+		}
 	}
 	for (cSomaLuxEntity *pEnt : GetEntities().Vec())
 		pEnt->Call("void OnAfterWorldLoad()");
@@ -509,7 +512,7 @@ static int32_t EntOp(cSomaLuxEntity *pEnt, OhplS5Io *io, const tString &asIn)
 	case kOhplS9Ent_SOCKETS: pEnt->UpdateSocketNodes(); return 0;
 	case kOhplS9Ent_MOVE: pEnt->UpdateMove(fDt); return 0;
 	case kOhplS9Ent_CHAR_COLLISION: pEnt->UpdateCharCollision(); return 0;
-	case kOhplS9Ent_ATTACHMENT: pEnt->UpdateAttachment(); return 0;
+	case kOhplS9Ent_ATTACHMENT: ohpl_se_update_attachment(pEnt); return 0;
 	case kOhplS9Ent_LOOKS_AT: return gSomaSeHooks.player_looks_at(pEnt);
 	case kOhplS9Ent_COLL_NUM: return (int32_t)pEnt->mvCollideCallbacks.size();
 	case kOhplS9Ent_COLL_GET:

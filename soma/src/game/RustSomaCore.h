@@ -315,6 +315,14 @@ struct OhplSeHost
 	void (*camera_axes)(cVector3f *up, cVector3f *right);
 };
 
+struct OhplSeAttachment
+{
+	OhplSeText parent, socket;
+	void *body;
+	hpl::cMatrixf parent_prev, offset;
+	bool use_rotation, locked;
+};
+
 struct OhplSeSocket
 {
 	OhplSeText name;
@@ -337,10 +345,8 @@ struct OhplSeMethodHost
 	void (*set_matrix)(void *, const cMatrixf *);
 	void (*set_saved)(void *, bool);
 	void (*set_effects)(void *, bool, bool);
-	void (*attach)(void *, void *, void *, OhplSeText, bool, bool, bool);
-	void (*update_attachment)(void *);
-	void (*remove_attachment)(void *);
-	void *(*body_by_name)(void *, OhplSeText);
+	void (*enable_body)(void *);
+	void (*release)(void *);
 	void *(*main_body)(void *);
 	void *(*soma_body)(void *);
 	OhplSeText (*body_name)(void *);
@@ -406,10 +412,15 @@ extern "C"
 	void ohpl_se_update_socket_nodes(void *ent);
 	void ohpl_se_draw_screens(const void *ents, size_t, const hpl::cCamera *, const hpl::cFrustum *, void *functions, hpl::OhplRenderState *, const hpl::OhplRfBackend *);
 	OhplSeCore *ohpl_se_core_new();
-	void ohpl_se_core_free(OhplSeCore *);
+	void ohpl_se_destroy(void *ent, OhplSeCore *, struct OhplSeNames *);
 	struct OhplSeNames;
 	OhplSeNames *ohpl_se_names_new();
-	void ohpl_se_names_free(OhplSeNames *);
+	void *ohpl_se_body_by_name(void *ent, OhplSeText name);
+	void ohpl_se_attach_to(void *ent, void *parent, void *body, OhplSeText socket, bool use_rotation, bool snap, bool locked);
+	void ohpl_se_remove_attachment(void *ent);
+	void ohpl_se_update_attachment(void *ent);
+	bool ohpl_se_attachment_get(void *ent, OhplSeAttachment *out);
+	void ohpl_se_attachment_set(void *ent, const OhplSeAttachment *);
 	void ohpl_se_proc_add(OhplSeNames *, OhplSeText name, const OhplSeTrack *, size_t);
 	const unsigned char *ohpl_se_names_get(const OhplSeNames *, size_t, size_t *len);
 	const unsigned char *ohpl_se_var_get(OhplSeNames *, const unsigned char *, size_t, bool insert, size_t *len);

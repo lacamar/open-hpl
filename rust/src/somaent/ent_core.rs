@@ -262,16 +262,6 @@ pub extern "C" fn ohpl_se_core_new() -> *mut Core {
     Box::into_raw(Box::new(Core::default()))
 }
 
-/// # Safety
-/// `p` came from `ohpl_se_core_new` and is not used afterwards.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn ohpl_se_core_free(p: *mut Core) {
-    if !p.is_null() {
-        // SAFETY: caller contract.
-        drop(unsafe { Box::from_raw(p) });
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
